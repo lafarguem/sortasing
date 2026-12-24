@@ -6,10 +6,13 @@ It's told {"do": …}:
   keep / discard  (take)   a take too short to be sure it's one
   answer  (take, answer)   which song a take is (see phone.Session.answer())
   file-waiting             file the takes waiting to be
+  download                 the models, after "models"
 
 It says {"event": …}:
   ready  (library, microphone)     it can record
-  setup  (why)                     it can't, until Woodshed is set up
+  setup  (why)                     it can't, until what's wrong with the settings is put right
+  models  (names, bytes)           it can't, until these are downloaded
+  downloading  (done)              how much of them is, from 0 to 1; null if it stopped, and "error" says why
   recording / level (seconds, db) / recorded
   takes  (takes)                   those of this session (phone.Session; also "short": keep or discard it?)
   waiting  (count)                 takes recorded before, not filed
@@ -23,17 +26,32 @@ others wait to be filed.
 import json
 import os
 import queue
+import subprocess
 import sys
 import threading
+import time
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
-from woodshed import audio, config, filing, library as lib, models, phone
+from woodshed import audio, config, filing, library as lib, microphones, models, phone
 from woodshed.library import Library
 from woodshed.listener import Listener
 
 LEVELS_PER_SECOND = 20
+DOWNLOAD_EVERY = 0.5  # seconds between two looks at how far the models' download is
+
+
+def _suggested_microphone() -> str | None:
+    """The one `shed init` would suggest; None for the system's default if there's none."""
+    import sounddevice as sd
+
+    names = [d["name"] for d in sd.query_devices() if d["max_input_channels"] > 0]
+    if not names:
+        return None
+    default = sd.default.device[0]
+    return microphones.suggest(names, microphones.connections(), None,
+                               sd.query_devices(default)["name"] if default >= 0 else None)
 
 
 class Session(phone.Session):
@@ -96,18 +114,19 @@ class App:
         self.microphone: str | None = None
         self._recording: threading.Thread | None = None
         self._stop = threading.Event()
-        self._why: str | None = None  # why it can't record
+        self._why: dict | None = None  # why it can't record: what was said of it
+        self._download: subprocess.Popen | None = None
 
     def open(self) -> None:
-        if not config.exists():
-            return self._unready("Woodshed isn't set up yet: run `shed init` in a terminal, then open the app again.")
         try:
+            if not config.exists():
+                config.save(config.Config(device=_suggested_microphone()))
             settings = config.load()
         except config.Unreadable as e:
-            return self._unready(str(e))
+            return self._unready("setup", why=str(e))
         settings.genius_token = os.environ.get("GENIUS_ACCESS_TOKEN") or settings.genius_token
         if settings.take_format not in lib.FORMATS:
-            return self._unready(f"take_format in {config.PATH} must be {' or '.join(lib.FORMATS)}.")
+            return self._unready("setup", why=f"take_format in {config.PATH} must be {' or '.join(lib.FORMATS)}.")
         self.songs = Library(Path(os.environ.get("WOODSHED_DIR") or settings.library), settings.take_format)
         self.microphone = os.environ.get("WOODSHED_DEVICE") or settings.device
         self._lock = filing.recover(self.songs)
@@ -120,16 +139,44 @@ class App:
         try:
             models.check()
         except models.NotDownloaded as e:
-            return self._unready(f"{e} Run `shed init` in a terminal to download, then open the app again.")
+            return self._unready("models", names=e.names, bytes=sum(models.SIZES.get(name, 0) for name in e.names))
         self.filer.start()
 
-    def _unready(self, why: str) -> None:
-        self._why = why
-        self.say("setup", why=why)
+    def _unready(self, event: str, **why) -> None:
+        self._why = {"event": event, **why}
+        self.say(**self._why)
+
+    def download(self) -> None:
+        """Downloads the models, in a process of its own: this one has been told to stay offline."""
+        if self._download or not self._why or self._why["event"] != "models":
+            return
+        online = {key: value for key, value in os.environ.items() if key != "HF_HUB_OFFLINE"}
+        self._download = subprocess.Popen([sys.executable, "-m", "woodshed.models"], env=online,
+                                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                          text=True, errors="replace")
+        threading.Thread(target=self._follow_download, args=(self._download, self._why["bytes"]), daemon=True).start()
+
+    def _follow_download(self, download: subprocess.Popen, size: int) -> None:
+        said: list[str] = []
+        reading = threading.Thread(target=lambda: said.extend(download.stderr), daemon=True)
+        reading.start()
+        before = models.downloaded_bytes()
+        while download.poll() is None:
+            self.say("downloading", done=min(0.99, max(0, models.downloaded_bytes() - before) / max(size, 1)))
+            time.sleep(DOWNLOAD_EVERY)
+        reading.join()
+        self._download = None
+        if download.returncode:
+            why = next((line.strip() for line in reversed(said) if line.strip()), "it stopped")
+            self.say("downloading", done=None)
+            return self.say("error", text=f"The models couldn't be downloaded: {why}")
+        self._why = None
+        self.hello()
+        self._check_models()
 
     def hello(self) -> None:
         if self._why:
-            return self.say("setup", why=self._why)
+            return self.say(**self._why)
         if self.songs is None:
             return
         self.say("ready", library=str(self.songs.root), microphone=self.microphone)
@@ -151,12 +198,14 @@ class App:
         what, take = asked.get("do"), asked.get("take")
         if what == "hello":
             self.hello()
+        elif what == "stop":  # even if it was found meanwhile that the models are missing
+            self._stop.set()
+        elif what == "download":
+            self.download()
         elif self.songs is None or self._why:
             return
         elif what == "record":
             self.record()
-        elif what == "stop":
-            self._stop.set()
         elif what == "answer":
             self.session.answer(take, asked.get("answer"))
         elif what in ("keep", "discard") and self.session.status(take) == "short":
@@ -234,6 +283,8 @@ class App:
         self.filer.takes.put(raw)
 
     def close(self) -> None:
+        if self._download:
+            self._download.terminate()  # it goes on from there the next time
         self._stop.set()
         if self._recording:
             self._recording.join()  # the take is kept

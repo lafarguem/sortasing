@@ -39,6 +39,20 @@ lines, then the Genius id of the song they found, to ask whether it's a cover. T
 goes online are when you ask it to find a song's original on YouTube
 (see [Rating against the original melody](#rating-against-the-original-melody)), or to get a tab from Songsterr.
 
+## The desktop app
+
+A first version of Woodshed as a Mac app records takes, files them and shows how they rated. It needs a Mac with
+Apple Silicon and macOS 14, but neither Homebrew nor a terminal. Download the `.dmg` from the
+[latest release](https://github.com/lafarguem/woodshed/releases/latest) and drag Woodshed into Applications.
+
+- **The first time, macOS refuses to open it,** as it isn't signed with a paid Apple account. Allow it in System
+  Settings → Privacy & Security → Open Anyway. macOS may ask for the microphone again after an update.
+- **The first launch installs what it needs** (about 3 GB with the models), in
+  `~/Library/Application Support/io.github.lafarguem.woodshed`. It shares its settings, library and models with
+  `shed`, if you use both.
+
+Everything else is in the terminal for now.
+
 ## Setup
 
 Needs a Mac with Apple Silicon.

@@ -1,27 +1,57 @@
-//! Woodshed's window. The work is done by its Python side (src/woodshed/desktop.py), which this starts, and which
-//! the page talks to in JSON lines: what the page sends goes to its stdin, and what it says on stdout comes back
-//! to the page as "woodshed" events. It stops by itself when its stdin closes, so when the app does.
-
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+//! Woodshed's window. The work is done by its Python side (src/woodshed/desktop.py), which this installs
+//! (install.rs) and starts, and which the page talks to in JSON lines: what the page sends goes to its stdin, and
+//! what it says on stdout comes back to the page as "woodshed" events. It stops by itself when its stdin closes, so
+//! when the app does.
+//!
+//! This adds a few events of its own: "install" (first: nothing is installed yet; else an update needs other
+//! packages), "installing" (doing), "installed", "install-failed" (why), and "stopped" (why).
 
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::thread;
 
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
-/// This checkout's own Python environment, until the app installs one (WOODSHED_PYTHON picks another).
-const PYTHON: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../.venv/bin/python");
-/// Where ffmpeg is found: an app opened from the Finder isn't given these.
-const PROGRAMS: &str = "/opt/homebrew/bin:/usr/local/bin";
+mod install;
+use install::{Installation, Working};
+
+/// Run by `tauri dev`: this checkout's own Python, with the ffmpeg on your PATH.
+const CHECKOUT_PYTHON: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../.venv/bin/python");
 /// How much of what Python last said on stderr is shown if it stops.
 const LAST_WORDS: usize = 12;
 
 #[derive(Default)]
 struct Engine(Mutex<Option<ChildStdin>>);
+
+#[derive(Default)]
+struct Installing(AtomicBool);
+
+fn say(app: &AppHandle, said: Value) {
+    let _ = app.emit("woodshed", said);
+}
+
+/// Python, ready to run; None if it has to be installed first. WOODSHED_PYTHON picks another than the app's.
+fn python(app: &AppHandle) -> Result<Option<Command>, String> {
+    if let Ok(chosen) = std::env::var("WOODSHED_PYTHON") {
+        return Ok(Some(Command::new(chosen)));
+    }
+    if tauri::is_dev() {
+        return Ok(Some(Command::new(CHECKOUT_PYTHON)));
+    }
+    let installation = Installation::of(app)?;
+    if installation.is_current()? {
+        return Ok(Some(installation.python()));
+    }
+    say(
+        app,
+        json!({"event": "install", "first": installation.is_first()}),
+    );
+    Ok(None)
+}
 
 /// Starts Python, or if it's running already (the page was reloaded), has it say everything again.
 #[tauri::command]
@@ -30,16 +60,16 @@ fn start(app: AppHandle, engine: State<Engine>) -> Result<(), String> {
     if let Some(running) = stdin.as_mut() {
         return tell(running, &json!({"do": "hello"}));
     }
-    let python = std::env::var("WOODSHED_PYTHON").unwrap_or_else(|_| PYTHON.into());
-    let path = std::env::var("PATH").unwrap_or_default();
-    let mut child = Command::new(&python)
+    let Some(mut python) = python(&app)? else {
+        return Ok(());
+    };
+    let mut child = python
         .args(["-m", "woodshed.desktop"])
-        .env("PATH", format!("{PROGRAMS}:{path}"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("Can't start Woodshed's Python ({python}): {e}"))?;
+        .map_err(|e| format!("Can't start Woodshed's Python: {e}"))?;
     *stdin = child.stdin.take();
     let (stdout, stderr) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
 
@@ -57,14 +87,35 @@ fn start(app: AppHandle, engine: State<Engine>) -> Result<(), String> {
     thread::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             if let Ok(said) = serde_json::from_str::<Value>(&line) {
-                let _ = app.emit("woodshed", said);
+                say(&app, said);
             }
         }
         // It only stops by itself with the app: otherwise, something went wrong.
         let _ = child.wait();
         *app.state::<Engine>().0.lock().unwrap() = None;
         let why = last_words.join().unwrap_or_default();
-        let _ = app.emit("woodshed", json!({"event": "stopped", "why": why}));
+        say(&app, json!({"event": "stopped", "why": why}));
+    });
+    Ok(())
+}
+
+/// Installs what "install" said is needed.
+#[tauri::command]
+fn install(app: AppHandle, installing: State<Installing>) -> Result<(), String> {
+    if installing.0.swap(true, Ordering::SeqCst) {
+        return Ok(()); // the page was reloaded meanwhile
+    }
+    thread::spawn(move || {
+        let done = Installation::of(&app).and_then(|installation| {
+            installation.install(&app.state::<Working>(), |doing| {
+                say(&app, json!({"event": "installing", "doing": doing}))
+            })
+        });
+        app.state::<Installing>().0.store(false, Ordering::SeqCst);
+        match done {
+            Ok(()) => say(&app, json!({"event": "installed"})),
+            Err(why) => say(&app, json!({"event": "install-failed", "why": why})),
+        }
     });
     Ok(())
 }
@@ -85,7 +136,16 @@ fn tell(stdin: &mut ChildStdin, asked: &Value) -> Result<(), String> {
 fn main() {
     tauri::Builder::default()
         .manage(Engine::default())
-        .invoke_handler(tauri::generate_handler![start, send])
-        .run(tauri::generate_context!())
-        .expect("Woodshed couldn't open its window");
+        .manage(Installing::default())
+        .manage(Working::default())
+        .invoke_handler(tauri::generate_handler![start, install, send])
+        .build(tauri::generate_context!())
+        .expect("Woodshed couldn't open its window")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                if let Some(mut uv) = app.state::<Working>().0.lock().unwrap().take() {
+                    let _ = uv.kill();
+                }
+            }
+        });
 }

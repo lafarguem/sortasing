@@ -72,3 +72,12 @@ def test_a_songs_reference_moves_with_its_folder(tmp_path, tone):
     assert list(songs.songs()) == ["Renamed"] and songs.takes_of("Renamed")  # the reference isn't a take
     assert songs.remove_reference("Renamed") and songs.reference("Renamed") is None
     assert not songs.remove_reference("Renamed")
+
+
+def test_a_recording_is_dated_by_what_it_says_of_itself(tmp_path):
+    from conftest import recording
+
+    memo = recording(tmp_path, "memo.m4a", seconds=1, when="2026-03-01T10:20:30Z")
+    assert audio.recorded_at(memo) == datetime.fromisoformat("2026-03-01T10:20:30+00:00").astimezone().replace(tzinfo=None)
+    undated = recording(tmp_path, "undated.wav", seconds=1)
+    assert abs((audio.recorded_at(undated) - datetime.now()).total_seconds()) < 60

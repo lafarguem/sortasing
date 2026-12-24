@@ -1,6 +1,6 @@
 """Decoding, encoding and silence trimming, all through ffmpeg."""
 
-import json
+import re
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -90,11 +90,12 @@ def to_wav(src: Path, dst: Path) -> None:
 def recorded_at(path: Path) -> datetime:
     """When a file was recorded: its embedded creation time (e.g. Voice Memos), else its file date."""
     try:
-        out = _run(["ffprobe", "-v", "error", "-show_entries", "format_tags=creation_time", "-of", "json", str(path)])
-        stamp = json.loads(out).get("format", {}).get("tags", {}).get("creation_time")
-        if stamp:
-            return datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone().replace(tzinfo=None)
-    except (AudioError, ValueError):
+        # What ffmpeg says of a file, the whole of it before each of its streams (which have dates of their own).
+        said = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-i", str(path)], capture_output=True).stderr
+        whole = said.decode(errors="replace").split("  Stream #")[0]
+        if stamp := re.search(r"^ +creation_time *: (\S+)", whole, re.M):
+            return datetime.fromisoformat(stamp[1].replace("Z", "+00:00")).astimezone().replace(tzinfo=None)
+    except (FileNotFoundError, ValueError):
         pass
     st = path.stat()
     return datetime.fromtimestamp(getattr(st, "st_birthtime", st.st_mtime))

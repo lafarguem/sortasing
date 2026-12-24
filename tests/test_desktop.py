@@ -131,18 +131,66 @@ def test_what_is_missing_is_said(shed, monkeypatch):
     monkeypatch.setattr(models, "missing", lambda: ["Whisper"])
     app = desktop.App(window := Window())
     app.open()
-    window.wait(lambda: window.last("setup"))
-    assert "Whisper isn't downloaded" in window.last("setup")["why"]
+    window.wait(lambda: window.last("models"))
+    assert window.last("models")["names"] == ["Whisper"]
     app.do({"do": "record"})
     assert not window.last("recording")
 
+    config.PATH.write_text("nonsense")
+    app = desktop.App(window := Window())
+    app.open()
+    assert "Can't read" in window.last("setup")["why"]
+
+
+def test_the_models_are_downloaded_when_asked_then_it_can_record(shed, monkeypatch):
+    missing, runs = [models.RMVPE], []
+
+    class Download(subprocess.Popen):
+        def __init__(self, command, env, **how):
+            runs.append((command[1:], "HF_HUB_OFFLINE" in env))
+            fails = len(runs) == 1
+            if not fails:
+                missing.clear()
+            super().__init__([sys.executable, "-c", "import sys; sys.exit('no network')" if fails else ""], env=env, **how)
+
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    monkeypatch.setattr(models, "missing", lambda: list(missing))
+    monkeypatch.setattr(models, "downloaded_bytes", lambda: 0)
+    monkeypatch.setattr(desktop, "DOWNLOAD_EVERY", 0.01)
+    monkeypatch.setattr(desktop.subprocess, "Popen", Download)
+    app = desktop.App(window := Window())
+    app.open()
+    window.wait(lambda: window.last("models"))
+    assert window.last("models")["bytes"] == models.SIZES[models.RMVPE]
+    app.do({"do": "download"})
+    window.wait(lambda: window.last("error"))
+    assert "no network" in window.last("error")["text"] and window.last("downloading")["done"] is None
+    app.do({"do": "download"})
+    window.wait(lambda: app.filer.is_alive())
+    assert runs == [(["-m", "woodshed.models"], False)] * 2
+    assert [s["event"] for s in window.said if s["event"] in ("ready", "error")] == ["ready", "error", "ready"]
+    app.close()
+
+
+def test_the_first_time_it_picks_a_microphone(shed, monkeypatch):
+    import sounddevice as sd
+
+    devices = [{"name": "Earbuds", "max_input_channels": 1}, {"name": "MacBook Pro Microphone", "max_input_channels": 1}]
+    monkeypatch.setattr(sd, "query_devices", lambda device=None: devices if device is None else devices[device])
+    monkeypatch.setattr(sd.default, "device", [0, 1])
+    monkeypatch.setattr(desktop.microphones, "connections", lambda: {
+        "Earbuds": "coreaudio_device_type_bluetooth", "MacBook Pro Microphone": "coreaudio_device_type_builtin"})
+    monkeypatch.setenv("WOODSHED_DIR", str(shed.library.root))
     config.PATH.unlink()
     app = desktop.App(window := Window())
     app.open()
-    assert "shed init" in window.last("setup")["why"]
+    assert window.last("ready")["microphone"] == "MacBook Pro Microphone" == config.load().device
+    app.close()
 
 
 def test_it_talks_in_json_lines_and_stops_with_the_app(tmp_path):
+    (tmp_path / "woodshed").mkdir()
+    (tmp_path / "woodshed" / "config.toml").write_text("nonsense")
     done = subprocess.run([sys.executable, "-m", "woodshed.desktop"], input='nonsense\n[]\n{"do": "hello"}\n', text=True,
                           capture_output=True, timeout=30, env={"XDG_CONFIG_HOME": str(tmp_path), "PATH": "/usr/bin"})
     assert done.returncode == 0

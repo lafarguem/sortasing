@@ -1,5 +1,5 @@
-# Pushing a vX.Y.Z tag runs the tests, then creates a GitHub release and publishes
-# Formula/woodshed.rb to lafarguem/homebrew-tap. `gh workflow run release.yml` runs only the tests.
+# Pushing a vX.Y.Z tag runs the tests and builds the desktop app, then creates a GitHub release with the app's .dmg
+# and publishes Formula/woodshed.rb to lafarguem/homebrew-tap. `gh workflow run release.yml` only tests and builds.
 name: release
 
 on:
@@ -38,8 +38,25 @@ jobs:
           uv run --frozen python -c "from huggingface_hub import hf_hub_download; from woodshed import rmvpe; hf_hub_download(rmvpe.HF_REPO, rmvpe.WEIGHTS)"
           uv run --frozen pytest
 
+  app:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build the app, with Woodshed's version
+        working-directory: desktop
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' ../pyproject.toml)
+          npx --yes @tauri-apps/cli@2 build --config "{\"version\": \"$version\"}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app
+          path: desktop/src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+
   release:
-    needs: test
+    needs: [test, app]
     if: startsWith(github.ref, 'refs/tags/v')  # not when only the tests are run
     runs-on: ubuntu-latest
     permissions:
@@ -58,8 +75,13 @@ jobs:
             exit 1
           fi
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: app
+          path: app
+
       - name: Create the GitHub release
-        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes app/*.dmg
 
       - name: Render the formula
         run: |

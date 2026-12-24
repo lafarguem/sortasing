@@ -6,6 +6,7 @@ const { listen } = window.__TAURI__.event;
 const $ = (id) => document.getElementById(id);
 
 let ready = false, recording = false, home = "";
+let settingUp = false;  // you said to install everything: the models are downloaded without asking again
 const cards = new Map();  // take id -> [what it shows, its element]: one that hasn't changed is left as it is
 
 const send = (what, more = {}) => invoke("send", { asked: { do: what, ...more } }).catch(say);
@@ -104,9 +105,63 @@ function showTakes(takes) {
   }
 }
 
+/** The one thing to do before it can record: `text` on its button. */
+function offer(text, act) {
+  $("again").textContent = text;
+  $("again").hidden = false;
+  $("again").onclick = () => { $("again").hidden = true; $("note").hidden = true; act(); };
+}
+
+/** How far something is, from 0 to 1; undefined when there's no telling, null when it's over. */
+function progress(done) {
+  $("progress").hidden = done === null;
+  if (done === undefined) $("progress").removeAttribute("value"); else $("progress").value = done ?? 0;
+}
+
+function install() {
+  say("Installing…");
+  progress();
+  invoke("install").catch(failed);
+}
+
+function failed(why) {
+  progress(null);
+  say(`Couldn't install what Woodshed needs.\n${why}`);
+  offer("Try again", install);
+}
+
+function download() {
+  say("Downloading the models…");
+  progress();
+  send("download");
+}
+
 const heard = {
+  install({ first }) {
+    if (!first) return install();  // an update needs it
+    say("Woodshed works on this Mac, without sending your takes anywhere. First, it has to install what it needs: "
+        + "about 3 GB, once.");
+    offer("Install", () => { settingUp = true; install(); });
+  },
+  installing({ doing }) { say(doing); },
+  installed() { progress(null); start(); },
+  "install-failed"({ why }) { failed(why); },
+  models({ names, bytes }) {
+    ready = false;
+    showRecording(false);
+    if (settingUp) { settingUp = false; return download(); }
+    say(`To recognize and rate your takes, Woodshed needs to download ${names.join(", ")}: `
+        + `${(bytes / 1e9).toFixed(1)} GB, once.`);
+    offer("Download", download);
+  },
+  downloading({ done }) {
+    if (done === null) { progress(null); say(""); return offer("Try again", download); }
+    say(`Downloading the models… ${Math.floor(done * 100)}%`);
+    progress(done);
+  },
   ready({ library, microphone }) {
     ready = true;
+    progress(null);
     home = `Recording from ${microphone || "your default microphone"}, into ${library}`;
     say(home);
     showRecording(false);
@@ -131,17 +186,16 @@ const heard = {
     ready = false;
     showRecording(false);
     say(`Woodshed stopped unexpectedly.\n${why}`);
-    $("again").hidden = false;
+    offer("Start again", start);
   },
 };
 
 async function start() {
   $("again").hidden = true;
   say("Starting…");
-  try { await invoke("start"); } catch (e) { say(e); $("again").hidden = false; }
+  try { await invoke("start"); } catch (e) { say(e); offer("Start again", start); }
 }
 
 $("record").onclick = () => send(recording ? "stop" : "record");
 $("waiting").onclick = () => { $("waiting").hidden = true; send("file-waiting"); };
-$("again").onclick = start;
 listen("woodshed", ({ payload }) => heard[payload.event]?.(payload)).then(start);

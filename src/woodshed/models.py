@@ -4,6 +4,7 @@ recognition works offline (apart from the Genius lookup)."""
 from woodshed import isolate, transcribe
 
 WHISPER, DEMUCS, RMVPE = "Whisper (lyrics)", "Demucs (voice isolation)", "RMVPE (pitch)"
+SIZES = {WHISPER: 1_614_000_000, DEMUCS: 84_000_000, RMVPE: 181_000_000}  # to download, in bytes
 
 
 class NotDownloaded(Exception):
@@ -67,3 +68,23 @@ def download() -> None:
     snapshot_download(transcribe.MODEL)
     get_hf_model(isolate.MODEL)  # from HF_REPO, and no fallback: a failed download should say so
     hf_hub_download(rmvpe.HF_REPO, rmvpe.WEIGHTS)
+
+
+def downloaded_bytes() -> int:
+    """How much room the models' cache takes: how far a download() going on elsewhere has got."""
+    import os
+
+    from huggingface_hub import constants
+
+    total = 0
+    for folder, _, files in os.walk(constants.HF_HUB_CACHE):
+        for name in files:
+            try:
+                total += os.lstat(os.path.join(folder, name)).st_blocks * 512
+            except FileNotFoundError:
+                pass  # a part, just put in its place
+    return total
+
+
+if __name__ == "__main__":  # for the desktop app, whose own process is offline (see desktop.py)
+    download()
