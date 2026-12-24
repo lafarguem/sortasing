@@ -4,6 +4,7 @@ A take whose song isn't clear is for the caller to ask about: song_options() giv
 import fcntl
 import queue
 import threading
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -263,24 +264,48 @@ def recover(songs: Library) -> IO | None:
     return lock
 
 
+@dataclass
+class Found:
+    """A recording you already have, for a Filer to file: it's left where it is."""
+    id: str  # in the page's session
+    path: Path
+    recorded: datetime
+    source: str  # its lib.fingerprint()
+    heard: Heard | None = None  # once listened to, if its song isn't clear: it's asked once the others are filed,
+    candidates: list[genius.Candidate] | None = None  # which may make it clear, without asking Genius again
+
+
 class Filer(threading.Thread):
-    """Files the takes a page sends, one at a time, in the order they came (each can help recognize the next)."""
+    """Files the takes a page sends, one at a time, in the order they came (each can help recognize the next), and
+    the recordings Found."""
 
     def __init__(self, songs: Library, settings: config.Config, session: phone.Session, language: str | None,
                  listener: Listener):
         super().__init__(daemon=True)  # a second Ctrl+C mustn't wait for it
         self.songs, self.settings, self.session = songs, settings, session
         self.language, self.listener = language, listener
-        self.takes: queue.Queue[Path | None] = queue.Queue()
+        self.takes: queue.Queue[Path | Found | None] = queue.Queue()
         self.busy = False
 
     def run(self) -> None:
-        while (raw := self.takes.get()) is not None:
+        unsure: deque[Found] = deque()
+        while True:
+            try:
+                raw = self.takes.get(block=not unsure)
+            except queue.Empty:
+                raw = unsure.popleft()
+            if raw is None:
+                break
             self.busy = True
             try:
-                file_sent(raw, self.songs, self.settings, self.session, self.language, self.listener)
+                if not isinstance(raw, Found):
+                    file_sent(raw, self.songs, self.settings, self.session, self.language, self.listener)
+                elif not file_found(raw, self.songs, self.settings, self.session, self.language, self.listener):
+                    unsure.append(raw)
             finally:
                 self.busy = False
+        for found in unsure:
+            found.heard.take.unlink(missing_ok=True)
 
 
 def file_sent(raw: Path, songs: Library, settings: config.Config, session: phone.Session,
@@ -301,12 +326,7 @@ def file_sent(raw: Path, songs: Library, settings: config.Config, session: phone
         heard = listen(filing, recorded, songs, language, True, listener, format_chosen(raw))
         choice, ranked, candidates = recognize(heard.lines, songs, settings.genius_token, listener)
         if choice is None:
-            options = song_options(ranked, candidates[0] if candidates else None, songs)
-            listener.asking()
-            if (answer := session.ask(take, [f"{name} ({where})" for _, name, where in options])) is None:
-                raise _Stopped
-            choice = (options[answer["option"]][0] if "option" in answer
-                      else Choice(None) if "unsorted" in answer else choice_named(answer["name"], songs))
+            choice = _asked(take, ranked, candidates, songs, session, listener)
         filed = save(heard, choice, songs, listener, lib.fingerprint(filing))
     except _Stopped:
         filing.rename(raw)
@@ -322,6 +342,50 @@ def file_sent(raw: Path, songs: Library, settings: config.Config, session: phone
             heard.take.unlink(missing_ok=True)  # if it wasn't filed
     filing.unlink()
     session.update(take, status="filed", result=report(filed, config.load().references()))
+
+
+def _asked(take: str, ranked: list[tuple[str, float]], candidates: list[genius.Candidate], songs: Library,
+           session: phone.Session, listener: Listener) -> Choice | None:
+    """Which song the page says the take is. None if it's to be skipped (only one that's "optional")."""
+    options = song_options(ranked, candidates[0] if candidates else None, songs)
+    listener.asking()
+    if (answer := session.ask(take, [f"{name} ({where})" for _, name, where in options])) is None:
+        raise _Stopped
+    if "skip" in answer:
+        return None
+    return (options[answer["option"]][0] if "option" in answer
+            else Choice(None) if "unsorted" in answer else choice_named(answer["name"], songs))
+
+
+def file_found(found: Found, songs: Library, settings: config.Config, session: phone.Session,
+               language: str | None, listener: Listener) -> bool:
+    """File a recording you already have. False if its song isn't clear: given again, that's asked."""
+    first = found.heard is None
+    session.update(found.id, status="filing")
+    try:
+        if first:
+            found.heard = listen(found.path, found.recorded, songs, language, True, listener)
+        choice, ranked, candidates = recognize(found.heard.lines, songs, settings.genius_token, listener,
+                                               found.candidates)
+        if choice is None and first:
+            found.candidates = candidates
+            session.update(found.id, status="unsure")
+            return False
+        choice = choice or _asked(found.id, ranked, candidates, songs, session, listener)
+        if choice is None:
+            songs.remember_skipped(found.source, found.path, "you skipped it")
+            session.update(found.id, status="skipped")
+        else:
+            filed = save(found.heard, choice, songs, listener, found.source)
+            session.update(found.id, status="filed", result=report(filed, settings.references()))
+    except _Stopped:
+        session.update(found.id, status="unsure")
+    except Exception as e:
+        session.update(found.id, status="failed", error=f"{str(e).splitlines()[-1] if str(e) else type(e).__name__}")
+        listener.filing_failed(str(e))
+    if found.heard:
+        found.heard.take.unlink(missing_ok=True)  # if it wasn't filed
+    return True
 
 
 def report(filed: Filed, references: rating.References) -> dict:

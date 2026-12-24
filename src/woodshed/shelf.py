@@ -1,6 +1,6 @@
 """What the desktop app shows of your library, ready to be sent to its window (desktop.py)."""
 
-import shlex
+from pathlib import Path
 
 from woodshed import feedback, filing, library as lib, melody, rating
 from woodshed.library import Library, Take
@@ -49,7 +49,15 @@ def _reference(library: Library, title: str) -> dict | None:
         return None
     return {"shown": str(reference), "added": f"{reference.added:%Y-%m-%d}", "outdated": reference.melody is None,
             "replayed": bool(reference.melody and reference.contour),
-            "again": f"shed reference {shlex.quote(title)} {shlex.quote(reference.file)}"}
+            "again": _again(reference.file), "tab": reference.tab and reference.tab.get("track"),
+            "contour": bool(reference.contour)}
+
+
+def _again(source: str) -> dict | None:
+    """What sets the reference again, if the recording it was made from can still be got."""
+    if source.startswith(("https://", "http://")):
+        return {"link": source}
+    return {"file": source} if Path(source).expanduser().is_file() else None
 
 
 def _lines(comparisons: list[melody.Comparison], reference: lib.Reference | None, references: rating.References,

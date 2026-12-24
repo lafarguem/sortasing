@@ -8,8 +8,10 @@ import time
 
 import pytest
 from conftest import SONGS, add_take, mishear, recording
+from test_melody import LINES, sing
 
-from woodshed import config, desktop, filing, models, recorder
+from woodshed import config, desktop, filing, models, recorder, youtube
+from woodshed.rating import Metrics
 
 
 class Window:
@@ -318,3 +320,124 @@ def test_a_move_that_fails_keeps_the_library_where_it_was(app, shed, tone, tmp_p
     assert config.load().library == before
     app.do({"do": "songs"})  # and the window goes on
     app.window.wait(lambda: app.window.last("songs"))
+
+
+VIDEO = youtube.Video("https://www.youtube.com/watch?v=a1", "Harbor Lights (Official Audio)", "The Originals", 201, "1994")
+
+
+@pytest.fixture
+def harbor(app, shed, tone):
+    from datetime import datetime
+
+    add_take(shed.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES, metrics=Metrics(20, 0.02))
+    shed.melody = sing()
+    return app
+
+
+def referring(app, **asked):
+    """What setting the reference last said, once it's over."""
+    before = len(app.window.said)
+    app.do({"title": "Harbor Lights", **asked})
+
+    def over():
+        return next((s for s in app.window.said[before:] if s["event"] == "reference" and "doing" not in s), None)
+    app.window.wait(over)
+    return over()
+
+
+def test_a_reference_is_found_on_youtube_set_and_removed(harbor, shed, monkeypatch):
+    searched, folders = [], []
+
+    def download(url, folder):
+        folders.append(folder)
+        return shutil.copy(harbor.mic, folder / "original.wav") and folder / "original.wav", VIDEO.title
+
+    monkeypatch.setattr(youtube, "search", lambda query, results=5: searched.append(query) or [VIDEO])
+    monkeypatch.setattr(youtube, "download", download)
+    harbor.do({"do": "search", "title": "Harbor Lights", "artist": "The Originals"})
+    harbor.window.wait(lambda: harbor.window.last("videos"))
+    found = harbor.window.last("videos")
+    assert searched == ["The Originals Harbor Lights official audio"] and found["videos"] == [
+        {"link": VIDEO.url, "title": VIDEO.title, "channel": "The Originals", "about": "1994", "length": "3:21"}]
+
+    harbor.do({"do": "song", "title": "Harbor Lights"})
+    said = referring(harbor, do="reference", link=VIDEO.url, artist="The Originals")
+
+    assert said["said"].startswith("Rated against the melody of Harbor Lights (Official Audio) from now on (6 lines")
+    assert shed.library.reference("Harbor Lights").file == VIDEO.url and not folders[0].exists()
+    assert shed.library.artist("Harbor Lights") == "The Originals"
+    harbor.window.wait(lambda: (harbor.window.last("song") or {}).get("reference")
+                       and harbor.window.last("song")["unrated"] == 0)  # its take's melody is followed by itself
+    assert harbor.window.last("song")["reference"]["again"] == {"link": VIDEO.url}
+    referring(harbor, do="remove-reference")
+    assert not shed.library.has_reference("Harbor Lights")
+
+
+def test_a_recording_that_sounds_like_another_song_is_asked_about(harbor, shed):
+    shed.melody = sing(song=["completely other words are sung here all along"] * 6, tune=[[0] * 8] * 6)
+    assert referring(harbor, do="reference", file=str(harbor.mic))["unlike"] == ""
+    assert not shed.library.has_reference("Harbor Lights")
+    assert "said" in referring(harbor, do="keep-reference")
+    assert shed.library.has_reference("Harbor Lights")
+
+
+def test_why_a_reference_isnt_set_is_said(harbor, shed, tmp_path, monkeypatch):
+    assert "isn't a link" in referring(harbor, do="reference", link="--exec=rm")["why"]
+    (tmp_path / "notes.mp3").write_text("not audio")
+    assert "can't be used" in referring(harbor, do="reference", file=str(tmp_path / "notes.mp3"))["why"]
+    shed.melody = sing(order=[0, 1])
+    assert "Only 14 words" in referring(harbor, do="reference", file=str(harbor.mic))["why"]
+    assert "reference first" in referring(harbor, do="tab")["why"]
+    shed.melody = sing()
+    referring(harbor, do="reference", file=str(harbor.mic))
+    assert "Songsterr couldn't be reached" in referring(harbor, do="tab")["why"]
+    monkeypatch.setattr(youtube, "search", lambda query: (_ for _ in ()).throw(youtube.YouTubeError("no network")))
+    assert "no network" in referring(harbor, do="search")["why"]
+
+
+def added(app, *paths):
+    before = len(app.window.said)
+    app.do({"do": "add", "paths": [str(path) for path in paths]})
+    app.window.wait(lambda: any(s["event"] == "note" for s in app.window.said[before:]))
+    return next(s for s in app.window.said[before:] if s["event"] == "note")["text"]
+
+
+def test_recordings_are_added_and_those_unclear_asked_about_last(app, shed, tmp_path, rng):
+    memos = tmp_path / "memos"
+    memos.mkdir()
+    memo, other = recording(memos, "a.m4a"), recording(memos, "b.mp3")
+    shed.heard = mishear(SONGS["Harbor Lights"], 0.2, rng)
+    assert added(app, memos) == "2 recordings to file."
+    app.window.wait(lambda: sorted(t["status"] for t in app.window.last("takes")["takes"]) == ["question", "unsure"])
+    first = next(t for t in app.window.last("takes")["takes"] if t["status"] == "question")
+    assert first["optional"] and first["name"] in ("a.m4a", "b.mp3")
+    app.do({"do": "answer", "take": first["id"], "answer": {"name": "Harbor Lights"}})
+    # The other one is of the same song: that's clear now.
+    app.window.wait(lambda: [t["status"] for t in app.window.last("takes")["takes"]] == ["filed", "filed"])
+    assert len(shed.library.songs()["Harbor Lights"]) == 2 and memo.exists() and other.exists()
+    assert added(app, memos) == "0 recordings to file (left out: 2 already filed)."
+
+
+def test_a_recording_found_in_a_folder_can_be_skipped(app, shed, tmp_path):
+    memos = tmp_path / "memos"
+    memos.mkdir()
+    recording(memos, "a.m4a")
+    added(app, memos)
+    app.window.wait(lambda: app.window.status() == "question")
+    app.do({"do": "answer", "take": app.window.last("takes")["takes"][0]["id"], "answer": {"skip": True}})
+    app.window.wait(lambda: app.window.status() == "skipped")
+    assert not shed.library.songs() and list(shed.library.skipped().values()) == ["you skipped it"]
+    assert "1 you skipped it" in added(app, memos)
+    assert not [p for p in shed.library.root.rglob("*.m*") if p.is_file()]
+
+
+@pytest.mark.parametrize("version, assets, told", [("0.14.0", ["Woodshed.dmg"], True), ("0.15.0", ["Woodshed.dmg"], False),
+                                                   ("0.14.0", [], False), ("0.0.0", ["Woodshed.dmg"], False)])
+def test_a_newer_version_is_told_of(app, monkeypatch, version, assets, told):
+    import io
+
+    monkeypatch.setenv("WOODSHED_APP_VERSION", version)
+    release = {"tag_name": "v0.15.0", "assets": [{"name": name} for name in assets]}
+    monkeypatch.setattr(desktop.urllib.request, "urlopen", lambda *args, **how: io.BytesIO(json.dumps(release).encode()))
+    app._news()
+    assert (app.window.last("update") == {"event": "update", "version": "0.15.0"}) == told

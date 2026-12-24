@@ -232,8 +232,7 @@ const GONE = APP ? "Woodshed didn't answer: close it, and open it again." : "You
 const GONE_MEANWHILE = APP ? GONE : GONE_MEANWHILE;
 const ALLOW = APP ? "The microphone isn't allowed: allow Woodshed in System Settings → Privacy & Security → Microphone, then "
   : "The microphone isn't allowed: allow it for this page (the icon next to the address), then ";
-const SET_REFERENCE = APP ? "set a song's reference (for now, in a terminal: shed reference). One set before Woodshed 0.9 has " +
-  "to be set again." : "set a song's reference on your Mac with shed reference (again, if it was set before Woodshed 0.9).";
+const SET_REFERENCE = APP ? "open a song in the Library, and set its reference. One set before Woodshed 0.9 has to be set again." : "set a song's reference on your Mac with shed reference (again, if it was set before Woodshed 0.9).";
 const $ = (id) => document.getElementById(id);
 const button = $("record"), status = $("status");
 let recorder = null, stream = null, chunks = [], started = 0, ticker = 0, wakeLock = null, audioContext = null;

@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from woodshed import along, isolate, replay, songsterr
 
 MIN_WORDS = 20  # fewer words heard in a reference recording, and there's no melody to follow
+TRACK_HINT = ": --track picks a track by its name instead"  # in what keep_tab() says, for the terminal
 RECENT_REGISTER = 5  # where your voice sits, to sing along, is judged on your latest takes of the song
 
 
@@ -121,8 +122,7 @@ def keep_tab(songs: Library, song: str, placed, source: str, shown: str) -> str:
     time_lyrics(songs, song)  # by the words under the tab's notes, if it writes them
     key = "" if not placed.key else (f", written {abs(placed.key)} semitone{'' if abs(placed.key) == 1 else 's'} "
                                      f"{'under' if placed.key > 0 else 'over'} the recording (a capo?)")
-    close = "" if not placed.close else (f" “{placed.close}” fit nearly as well: --track picks a track by its name "
-                                         "instead.")
+    close = "" if not placed.close else (f" “{placed.close}” fit nearly as well{TRACK_HINT}.")
     return (f"Singing along to “{song}” now goes by the {len(placed.notes)} notes of “{placed.track.name}” in "
             f"{shown}{key}.{close}")
 
@@ -143,6 +143,35 @@ def lay_songsterr(songs: Library, song: str, tab: "songsterr.Song", contour: lis
     if placed is None:
         return None, not_the_melody(shown, song, track)
     return keep_tab(songs, song, placed, tab.url or f"songsterr:{tab.id}", shown), ""
+
+
+def find_on_songsterr(songs: Library, song: str, contour: list, track: str | None,
+                      listener: Listener) -> tuple[str | None, str]:
+    """Looks for the song's tab on Songsterr, and lays the first that fits over its recording, as lay_songsterr()."""
+    from woodshed import songsterr
+    from woodshed import tab as tabs
+
+    artist = songs.artist(song)
+    try:
+        with listener.step(f"Looking for “{song}” on Songsterr…"):
+            ids = songsterr.find(song, artist)
+        why = f"Songsterr has no tab called “{song}”" if not ids else ""
+        for song_id in ids:
+            said, why = lay_songsterr(songs, song, songsterr.fetch(song_id), contour, track, listener)
+            if said:
+                return said, ""
+    except tabs.TabError as e:
+        why = str(e)[:1].upper() + str(e)[1:]
+    return None, why
+
+
+def sings_something_else(songs: Library, song: str, sung: melody.Melody) -> tuple[bool, str | None]:
+    """Whether the words sung in a recording hardly match your takes of the song, and which of your songs they
+    clearly are instead, if any."""
+    ranked = songs.match(sung.lines)
+    likeliest = ranked[0][0] if lib.is_confident(sung.lines, ranked) else None
+    matches = dict(ranked).get(song, 0.0) >= lib.MATCH_SCORE or not any(t.transcript for t in songs.takes_of(song))
+    return not matches, likeliest if likeliest != song else None
 
 
 def refresh_tabs(songs: Library, listener: Listener) -> None:

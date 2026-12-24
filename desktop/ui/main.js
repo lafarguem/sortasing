@@ -7,6 +7,8 @@ const $ = (id) => document.getElementById(id);
 
 let ready = false, recording = false, home = "";
 let settingUp = false;  // you said to install everything: the models are downloaded without asking again
+let kinds = [];  // of files that hold recordings
+let filed = 0;  // how many of the takes shown are
 const cards = new Map();  // take id -> [what it shows, its element]: one that hasn't changed is left as it is
 
 const send = (what, more = {}) => invoke("send", { asked: { do: what, ...more } }).catch(say);
@@ -25,6 +27,10 @@ function toast(text) {
   clearTimeout(toasting);
   if (text) toasting = setTimeout(() => toast(""), 8000);
 }
+
+/** Asks for files of these kinds (extensions), or for a folder: their paths, none if it's cancelled. */
+const pick = (title, extensions = [], several = false) =>
+  invoke("pick", { title, extensions, several }).catch((why) => { toast(String(why)); return []; });
 
 function make(tag, text, name) {
   const made = document.createElement(tag);
@@ -60,6 +66,7 @@ function question(take) {
   form.append(name, make("button", "File"));
   form.onsubmit = (e) => { e.preventDefault(); if (name.value.trim()) answer({ name: name.value.trim() }); };
   box.append(form, button("Leave it in Unsorted", () => answer({ unsorted: true })));
+  if (take.optional) box.append(button("Skip it, and don't ask again", () => answer({ skip: true })));
   return box;
 }
 
@@ -76,7 +83,9 @@ function lines(heading, found, name) {
 
 function card(take) {
   const made = make("article", undefined, "take"), head = make("header");
-  head.append(make("span", new Date(take.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })),
+  const started = new Date(take.started);
+  head.append(make("span", take.name ? `${take.name} · ${started.toLocaleDateString()}`
+                : started.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })),
               make("span", clock(take.seconds)));
   made.append(head);
   if (take.status === "filed") {
@@ -96,7 +105,8 @@ function card(take) {
   } else if (take.status === "failed") {
     made.append(make("p", `Couldn't file it: ${take.error}`));
   } else {
-    made.append(make("p", take.status === "filing" ? "Filing…" : "Waiting to be filed", "dim"));
+    made.append(make("p", { filing: "Filing…", skipped: "Skipped", unsure: "Not sure which song this is: you'll be asked "
+      + "once the others are filed" }[take.status] || "Waiting to be filed", "dim"));
   }
   return made;
 }
@@ -168,8 +178,9 @@ const heard = {
     say(`Downloading the models… ${Math.floor(done * 100)}%`);
     progress(done);
   },
-  ready({ library, microphone }) {
+  ready({ library, microphone, recordings }) {
     ready = true;
+    kinds = recordings;
     progress(null);
     home = `Recording from ${microphone || "your default microphone"}, into ${library}`;
     say(home);
@@ -183,7 +194,17 @@ const heard = {
     $("level").className = db > -1 ? "clipping" : db > -9 ? "loud" : "";
   },
   recorded() { showRecording(false); say(home); },
-  takes({ takes }) { showTakes(takes); },
+  takes({ takes }) {
+    showTakes(takes);
+    const now = takes.filter((take) => take.status === "filed").length;
+    if (now > filed && view === "library") openLibrary();
+    filed = now;
+  },
+  update({ version }) {
+    $("update").firstElementChild.textContent = `Woodshed ${version} is out.`;
+    $("update").lastElementChild.onclick = () => invoke("open_release").catch((why) => toast(String(why)));
+    $("update").hidden = false;
+  },
   waiting({ count }) {
     $("waiting").hidden = !count;
     $("waiting").textContent = `File ${count} take${count === 1 ? "" : "s"} recorded earlier`;
@@ -198,6 +219,8 @@ const heard = {
   restart() { say("Opening your library…"); show("record"); invoke("restart"); },
   stopped({ why, asked }) {
     ready = false;
+    about.clear();
+    looked.clear();
     if (asked) { $("takes").replaceChildren(); cards.clear(); start(); return; }
     showRecording(false);
     say(`Woodshed stopped unexpectedly.\n${why}`);
@@ -240,6 +263,15 @@ function showPage(url) {
   frame.src = url;
   $("page-view").replaceChildren(frame);
 }
+
+/** Files recordings you already have: the Record view shows how it goes, and asks which songs they are. */
+function add(paths) {
+  if (!paths.length || !ready) return;
+  show("record");
+  send("add", { paths });
+}
+
+listen("tauri://drag-drop", ({ payload }) => add(payload.paths || []));
 
 for (const tab of document.querySelectorAll("#tabs button")) tab.onclick = () => show(tab.dataset.tab);
 

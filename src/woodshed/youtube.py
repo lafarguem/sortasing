@@ -3,7 +3,8 @@
 It's only used when you ask (`shed reference`), and only downloads the video you pick. The download is
 deleted once its melody has been followed: what's kept, in the song's folder, is the melody and the recording as
 two mp3s to sing along to, its singer and the rest (library.set_reference()). yt-dlp is left to
-you, not bundled, because YouTube keeps changing and yt-dlp needs updating every few weeks to keep up.
+you, not bundled, because YouTube keeps changing and yt-dlp needs updating every few weeks to keep up. (The desktop
+app installs its own, and updates it: ytdlp.py.)
 
 YouTube sometimes turns away a video's audio (HTTP 403) that it serves a moment later: the addresses yt-dlp is
 given for it can be refused, and asking again gets new ones. So a download refused that way, or cut off, is tried
@@ -11,16 +12,55 @@ again (_PAUSES); an older yt-dlp is refused far more often, and is told to be up
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
 class YouTubeError(Exception):
     pass
+
+
+class Refused(YouTubeError):
+    """YouTube turned yt-dlp away, however many times it was tried: a newer one may do."""
+
+
+@dataclass
+class Program:
+    """The yt-dlp to run."""
+    command: list[str] = field(default_factory=lambda: ["yt-dlp"])
+    missing: str = "yt-dlp is not installed (brew install yt-dlp)"
+    old: str = "brew upgrade yt-dlp"
+    beside: Path | None = None  # where the programs it runs are, if not on the PATH
+
+
+program = Program()
+_running: set[subprocess.Popen] = set()
+
+
+def run(command: list[str], env: dict | None = None) -> subprocess.CompletedProcess:
+    """Runs it to the end, or until stop()."""
+    with subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=True, errors="replace") as child:
+        _running.add(child)
+        try:
+            out, err = child.communicate()
+        except BaseException:  # Ctrl+C
+            child.kill()
+            raise
+        finally:
+            _running.discard(child)
+    return subprocess.CompletedProcess(command, child.returncode, out, err)
+
+
+def stop() -> None:
+    """Stops what's being got."""
+    for child in list(_running):
+        child.kill()
 
 
 @dataclass
@@ -33,14 +73,16 @@ class Video:
 
 
 def available() -> bool:
-    return shutil.which("yt-dlp") is not None
+    return shutil.which(program.command[0]) is not None
 
 
 def _run(args: list[str]) -> str:
     try:
-        done = subprocess.run(["yt-dlp", "--no-warnings", *args], capture_output=True, text=True)
+        path = os.environ.get("PATH", "")
+        done = run([*program.command, "--no-warnings", *args],
+                   {**os.environ, "PATH": f"{program.beside}:{path}" if program.beside else path})
     except FileNotFoundError:
-        raise YouTubeError("yt-dlp is not installed (brew install yt-dlp)") from None
+        raise YouTubeError(program.missing) from None
     if done.returncode:
         lines = done.stderr.strip().splitlines()
         raise YouTubeError(lines[-1].removeprefix("ERROR: ") if lines else f"yt-dlp failed ({done.returncode})")
@@ -79,8 +121,9 @@ def download(url: str, folder: Path) -> tuple[Path, str]:
             if not _PASSING.search(str(e)):
                 raise
             if pause is None:
-                hint = " (an older yt-dlp is often turned away: brew upgrade yt-dlp)" if "403" in str(e) else ""
-                raise YouTubeError(f"{e}, {len(_PAUSES) + 1} times{hint}") from None
+                refused = "403" in str(e)
+                hint = f" (an older yt-dlp is often turned away: {program.old})" if refused else ""
+                raise (Refused if refused else YouTubeError)(f"{e}, {len(_PAUSES) + 1} times{hint}") from None
             time.sleep(pause)
     saved = [p for p in folder.glob("original.*") if p.suffix != ".part"]
     if not saved:

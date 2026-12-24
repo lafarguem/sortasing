@@ -137,7 +137,7 @@ def init():
     try:
         settings = config.load()
     except config.Unreadable:  # start over, rather than leave no way to fix it but a text editor
-        console.print(f"[yellow]Can't read {escape(_tilde(config.PATH))}, so starting from the defaults.[/yellow]\n")
+        console.print(f"[yellow]Can't read {escape(lib.tilde(config.PATH))}, so starting from the defaults.[/yellow]\n")
         settings = config.Config()
     console.print("[bold]Let's set up Woodshed.[/bold] Press Enter to keep the value in brackets.\n")
 
@@ -146,7 +146,7 @@ def init():
     folder = Path(Prompt.ask("Folder", default=settings.library)).expanduser()
     _offer_move(before, folder)
     folder.mkdir(parents=True, exist_ok=True)
-    settings.library = _tilde(folder)
+    settings.library = lib.tilde(folder)
     settings.take_format = _pick_format(settings.take_format)
 
     console.print("\n[bold]2. Which microphone do you record with?[/bold]")
@@ -180,7 +180,7 @@ def init():
         settings.pitch_weight_percent = _ask_share(settings.pitch_weight_percent)
 
     config.save(settings)
-    console.print(f"\n[green]✓[/green] Saved to {escape(_tilde(config.PATH))}")
+    console.print(f"\n[green]✓[/green] Saved to {escape(lib.tilde(config.PATH))}")
 
     if missing := models.missing():
         console.print(f"Downloading {', '.join(missing)} (about 1.9 GB, only once)…")
@@ -818,7 +818,7 @@ def reference(
     if song is None:
         console.print("Nothing was changed.")
         return
-    refs.keep(songs, song, sung, contour, stems, link or _tilde(recording), title or recording.name, title,
+    refs.keep(songs, song, sung, contour, stems, link or lib.tilde(recording), title or recording.name, title,
               settings.genius_token, terminal)
     console.print(f"See how your takes compare: shed progress {escape(shlex.quote(song))}")
     if tab or songsterr:
@@ -869,8 +869,7 @@ def _batch_references(names: list[str], library: Path | None, language: str | No
             except typer.Exit:  # said why
                 failed.append(song)
                 continue
-        ranked = dict(songs.match(sung.lines))
-        if ranked.get(song, 0.0) < lib.MATCH_SCORE and any(t.transcript for t in songs.takes_of(song)):
+        if refs.sings_something_else(songs, song, sung)[0]:
             console.print(f"[yellow]Its lyrics hardly match your takes of “{escape(song)}”: it isn't kept.[/yellow] "
                           f"To keep it anyway: shed reference {escape(shlex.quote(song))} {escape(link)}")
             failed.append(song)
@@ -922,7 +921,7 @@ def _set_tab(songs: Library, song: str, file: Path | Literal["songsterr"] | None
     if placed is None:
         console.print(f"[red]{escape(refs.not_the_melody(file.name, song, track))}[/red]")
         raise typer.Exit(1)
-    console.print(f"[green]✓[/green] {escape(refs.keep_tab(songs, song, placed, _tilde(file), file.name))}")
+    console.print(f"[green]✓[/green] {escape(refs.keep_tab(songs, song, placed, lib.tilde(file), file.name))}")
 
 
 def _tab_from_songsterr(songs: Library, song: str, contour: list, track: str | None = None, wait: bool = True) -> bool:
@@ -948,20 +947,13 @@ def _tab_from_songsterr(songs: Library, song: str, contour: list, track: str | N
         console.print(f"[red]{escape(message)}[/red] Waiting for another tab (Ctrl+C stops).")
         return False, f"{message} Try another tab of it."
 
-    artist = next((t.artist for t in reversed(songs.takes_of(song)) if t.artist), None)
+    artist = songs.artist(song)
     query = f"{artist} {song}" if artist else song
     # Songsterr is asked first; the bookmark is for when it doesn't answer, or has the song under another name.
-    try:
-        with console.status(f"Looking for “{escape(song)}” on Songsterr…"):
-            ids = songsterr.find(song, artist)
-        why = f"Songsterr has no tab called “{song}”" if not ids else ""
-        for song_id in ids:
-            said, why = lay(songsterr.fetch(song_id))
-            if said:
-                console.print(f"[green]✓[/green] {escape(said)}")
-                return True
-    except tabs.TabError as e:
-        why = str(e)[:1].upper() + str(e)[1:]
+    said, why = refs.find_on_songsterr(songs, song, contour, track, terminal)
+    if said:
+        console.print(f"[green]✓[/green] {escape(said)}")
+        return True
     if not wait:
         console.print(f"[yellow]{escape(why.rstrip('.'))}.[/yellow]")
         return False
@@ -991,7 +983,7 @@ def _pick_original(song: str, songs: Library) -> str | None:
     """The link of the video you say is the song's original recording, among those YouTube finds for it. When it
     isn't there (the song's artist is wrong, or unknown), you can say who sings the original, and it looks again:
     that artist is then kept for the song, once you pick one of the videos found."""
-    known = artist = next((t.artist for t in reversed(songs.takes_of(song)) if t.artist), None)
+    known = artist = songs.artist(song)
     while True:
         query = f"{artist} {song}" if artist else song
         with console.status(f"Looking for “{escape(query)}” on YouTube…"):
@@ -1326,7 +1318,7 @@ def _settings() -> config.Config:
     settings = config.load()
     settings.genius_token = os.environ.get("GENIUS_ACCESS_TOKEN") or settings.genius_token
     if settings.take_format not in lib.FORMATS:
-        console.print(f"[yellow]take_format in {escape(_tilde(config.PATH))} must be {' or '.join(lib.FORMATS)}. "
+        console.print(f"[yellow]take_format in {escape(lib.tilde(config.PATH))} must be {' or '.join(lib.FORMATS)}. "
                       "Run `shed init` to choose again.[/yellow]")
         raise typer.Exit(1)
     return settings
@@ -1361,29 +1353,29 @@ def _offer_move(old: Path, new: Path) -> None:
     if not lib.contents(old):
         return
     if new.resolve().is_relative_to(old.resolve()):
-        console.print(f"[yellow]{escape(_tilde(new))} is inside your library, so your recordings stay in "
-                      f"{escape(_tilde(old))}. Move them in Finder if you want them there.[/yellow]")
+        console.print(f"[yellow]{escape(lib.tilde(new))} is inside your library, so your recordings stay in "
+                      f"{escape(lib.tilde(old))}. Move them in Finder if you want them there.[/yellow]")
         return
     if clashes := lib.clashes(old, new):
-        console.print(f"[yellow]{escape(_tilde(new))} already has {escape(', '.join(clashes))}, so your recordings "
-                      f"stay in {escape(_tilde(old))}. Merge the two folders in Finder.[/yellow]")
+        console.print(f"[yellow]{escape(lib.tilde(new))} already has {escape(', '.join(clashes))}, so your recordings "
+                      f"stay in {escape(lib.tilde(old))}. Merge the two folders in Finder.[/yellow]")
         return
-    console.print(f"Your recordings are in {escape(_tilde(old))}. Left there, Woodshed won't see them.")
+    console.print(f"Your recordings are in {escape(lib.tilde(old))}. Left there, Woodshed won't see them.")
     if _interactive():
-        move = widgets.pick(console, [f"Move them to {_tilde(new)}", f"Leave them in {_tilde(old)}"]) == 0
+        move = widgets.pick(console, [f"Move them to {lib.tilde(new)}", f"Leave them in {lib.tilde(old)}"]) == 0
     else:
-        move = Confirm.ask(f"Move them to {escape(_tilde(new))}?", default=True)
+        move = Confirm.ask(f"Move them to {escape(lib.tilde(new))}?", default=True)
     if not move:
         return
     try:
         with console.status("Moving your recordings…"):
             lib.move(old, new)
     except OSError as e:
-        console.print(f"[red]Couldn't move everything: {escape(str(e))}[/red] What moved is in {escape(_tilde(new))}, "
-                      f"the rest still in {escape(_tilde(old))}. Nothing was saved: finish in Finder, then run "
+        console.print(f"[red]Couldn't move everything: {escape(str(e))}[/red] What moved is in {escape(lib.tilde(new))}, "
+                      f"the rest still in {escape(lib.tilde(old))}. Nothing was saved: finish in Finder, then run "
                       "shed init again.")
         raise typer.Exit(1)
-    console.print(f"[green]✓[/green] Moved your recordings to {escape(_tilde(new))}")
+    console.print(f"[green]✓[/green] Moved your recordings to {escape(lib.tilde(new))}")
 
 
 def _pick_format(current: str) -> str:
@@ -1486,11 +1478,6 @@ def _ask_range(label: str, best: float, worst: float, limit: float | None = None
             return new_best, new_worst
         console.print("[yellow]The 10/10 value must be below the 0/10 value" +
                       (f", and at most {limit:g}." if limit else ".") + "[/yellow]")
-
-
-def _tilde(path: Path) -> str:
-    path = path.expanduser().resolve()
-    return f"~/{path.relative_to(Path.home())}" if path.is_relative_to(Path.home()) else str(path)
 
 
 def _summarize(tally: Counter[str], dry_run: bool) -> None:

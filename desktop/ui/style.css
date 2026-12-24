@@ -112,3 +112,16 @@ fieldset label { display: block; margin-top: 10px; }
 .points input { width: 100%; }
 .said:empty { display: none; }
 .main { align-self: flex-start; background: var(--fg); color: var(--bg); font-weight: 600; }
+
+#update { flex: none; margin: 0; padding: 8px 16px; text-align: center; border-bottom: 1px solid var(--line); background: var(--card); }
+#update[hidden] { display: none; }
+#update button { padding: 4px 12px; margin-left: 8px; }
+.wrap { flex-wrap: wrap; }
+.referring { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.referring p { margin: 0; }
+.referring form { display: flex; gap: 8px; }
+.referring form input { flex: 1; min-width: 0; }
+.referring > button { align-self: flex-start; }
+.referring .failed { color: var(--accent); }
+.referring .songs span { min-width: 0; }
+.about { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

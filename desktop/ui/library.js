@@ -52,7 +52,8 @@ function showSongs() {
   find.value = search;
   const order = button(byDate ? "Latest first" : "A to Z", () => { byDate = !byDate; showSongs(); });
   order.title = "Change the order";
-  head.append(find, order);
+  head.append(find, order, button("Add recordings…", async () => add(await pick("Recordings to add", kinds, true))),
+              button("Add a folder…", async () => add(await pick("A folder to pick the songs out of"))));
   const fill = () => {
     const found = songs.filter((song) => song.title.toLowerCase().includes(search.toLowerCase()));
     if (byDate) found.sort((a, b) => (b.latest || "").localeCompare(a.latest || ""));
@@ -77,10 +78,11 @@ function showSong() {
   const doing = make("p", unrated ? `${unrated} take${unrated === 1 ? " isn't" : "s aren't"} rated yet.` : "", "dim");
   doing.id = "doing";
   const against = make("p", !reference ? "Pitch is rated against the song's scale: it has no reference recording."
-    : reference.outdated ? `Its reference has to be set again: ${reference.again}`
-    : `Pitch is rated against the melody of ${reference.shown} (set ${reference.added}).`, "dim against");
+    : reference.outdated ? `Its reference, ${reference.shown}, has to be set again: it was analyzed by an older Woodshed.`
+    : `Pitch is rated against the melody of ${reference.shown} (set ${reference.added}).`
+      + (reference.tab ? ` Singing along goes by its tab (“${reference.tab}”).` : ""), "dim against");
   library.replaceChildren(head, doing, ...charted(takes), ...takesShown(title, takes, reference),
-                          ...linesShown(sung), against);
+                          ...linesShown(sung), make("h2", "Reference"), against, referring(title, reference));
 }
 
 /** How the takes rated, first to latest: a line, with each take to point at. The takes listed below say the same. */
@@ -229,4 +231,92 @@ function linesShown(sung) {
   }
   return [make("h2", "Line by line"), make("p", "Over your latest takes, each line against where the rest of its take sits "
     + "(100¢ is a semitone).", "dim"), table];
+}
+
+// A song's reference: the recording it's rated against. Python says how setting it goes, for each song.
+const about = new Map();  // title -> what it last said
+const looked = new Map();  // title -> the videos found for it
+
+heard.reference = (said) => { about.set(said.title, said); refer(said.title); };
+heard.videos = (said) => { about.delete(said.title); looked.set(said.title, said); refer(said.title); };
+
+function refer(title) {
+  const shown = library.querySelector(".referring");
+  if (shown && opened && opened.title === title) shown.replaceWith(referring(title, opened.reference));
+  else if (about.get(title)?.said || about.get(title)?.why) toast(`${title}: ${about.get(title).said || about.get(title).why}`);
+}
+
+function referring(title, reference) {
+  const box = make("div", undefined, "referring"), said = about.get(title), found = looked.get(title);
+  const ask = (what, more = {}) => {
+    about.set(title, { doing: "Waiting for its turn…" });
+    looked.delete(title);
+    send(what, { title, ...more });
+    refer(title);
+  };
+  if (said?.doing) {
+    box.append(make("p", said.doing, "dim"), make("progress"));
+    return box;
+  }
+  if (said?.unlike !== undefined) {
+    const row = make("div", undefined, "row");
+    row.append(button("Use it anyway", () => ask("keep-reference")),
+               button("Don't", () => { about.delete(title); send("drop-reference", { title }); refer(title); }));
+    box.append(make("p", said.unlike ? `Its lyrics sound like “${said.unlike}”, not “${title}”.`
+                    : `Its lyrics hardly match your takes of “${title}”.`), row);
+    return box;
+  }
+  if (said?.why || said?.said) box.append(make("p", said.why || said.said, said.why ? "failed" : "dim"));
+  if (found) { box.append(...videos(title, found, ask)); return box; }
+
+  const row = make("div", undefined, "row wrap");
+  if (reference?.outdated && reference.again) row.append(button("Set it again", () => ask("reference", reference.again)));
+  row.append(button(reference ? "Find another on YouTube" : "Find the original on YouTube", () => ask("search")),
+    button("Use a recording…", async () => {
+      const [file] = await pick(`A recording of “${title}”`, kinds);
+      if (file) ask("reference", { file });
+    }));
+  if (reference?.contour) {
+    row.append(button("Get its tab from Songsterr", () => ask("tab")),
+      button("Use a tab…", async () => {
+        const [file] = await pick(`A Guitar Pro tab of “${title}”`, ["gp"]);
+        if (file) ask("tab", { file });
+      }));
+    if (reference.tab) row.append(button("Forget the tab", () => send("remove-tab", { title })));
+  }
+  if (reference) {
+    row.append(button("Remove the reference", (event) => {  // twice, as it can take a minute to set again
+      const pressed = event.currentTarget;
+      if (pressed.dataset.sure) return send("remove-reference", { title });
+      pressed.dataset.sure = "yes";
+      pressed.textContent = "Remove it?";
+    }));
+  }
+  box.append(row);
+  return box;
+}
+
+function videos(title, { artist, videos: found }, ask) {
+  const list = make("div", undefined, "songs");
+  for (const video of found) {
+    const row = button("", () => ask("reference", { link: video.link, artist })), text = make("span");
+    text.append(make("strong", video.title), make("div", [video.channel, video.length, video.about].filter(Boolean).join(" · "),
+                                                  "dim about"));
+    row.append(text);
+    list.append(row);
+  }
+  const line = (label, name, act, text) => {
+    const form = make("form"), input = make("input");
+    input.placeholder = label;
+    input.setAttribute("aria-label", label);
+    form.append(input, make("button", name));
+    form.onsubmit = (event) => { event.preventDefault(); if (input.value.trim()) act(input.value.trim()); };
+    if (text) input.value = text;
+    return form;
+  };
+  return [make("p", found.length ? "Which one is the original? A live or acoustic version has another melody."
+               : "YouTube found nothing.", "dim"), list,
+    line("Who sings the original", "Search again", (name) => ask("search", { artist: name }), artist),
+    line("Or paste a link", "Use it", (link) => ask("reference", { link })),
+    button("Cancel", () => { looked.delete(title); refer(title); })];
 }

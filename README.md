@@ -38,22 +38,27 @@ Everything runs on your Mac. Only step 4 goes online, and it sends only a few ly
 lines, then the Genius id of the song they found, to ask whether it's a cover. The only other times Woodshed
 goes online are when you ask it to find a song's original on YouTube
 (see [Rating against the original melody](#rating-against-the-original-melody)), or to get a tab from Songsterr.
+The desktop app also asks GitHub whether there's a newer version when it opens, and keeps the yt-dlp it installs up to
+date from PyPI.
 
 ## The desktop app
 
 Woodshed is also a Mac app. It records takes, files them and shows how they rated; its other tabs are your library
 (each song's takes to play, how they've gone over time, and line by line), singing along, replaying a take over the
-melody, a tuner, and the settings. It needs a Mac with
-Apple Silicon and macOS 14, but neither Homebrew nor a terminal. Download the `.dmg` from the
-[latest release](https://github.com/lafarguem/woodshed/releases/latest) and drag Woodshed into Applications.
+melody, a tuner, and the settings. It needs a Mac with Apple Silicon and macOS 14, but neither Homebrew nor a
+terminal. Download the `.dmg` from the [latest release](https://github.com/lafarguem/woodshed/releases/latest) and
+drag Woodshed into Applications.
 
 - **The first time, macOS refuses to open it,** as it isn't signed with a paid Apple account. Allow it in System
   Settings → Privacy & Security → Open Anyway. macOS may ask for the microphone again after an update.
 - **The first launch installs what it needs** (about 3 GB with the models), in
   `~/Library/Application Support/io.github.lafarguem.woodshed`. It shares its settings, library and models with
   `shed`, if you use both.
-
-Setting a song's reference, adding files you already have and everything else are in the terminal for now.
+- **Recordings you already have** are added from the Library, or dropped onto the window: files, or a folder to pick
+  the songs out of. The originals are left where they are.
+- **A song's reference** is set at the bottom of its page in the Library: found on YouTube, or a recording of yours. The
+  first time, it installs yt-dlp for that (about 110 MB), which it then keeps up to date by itself.
+- **When a newer version is out,** it says so, and opens the page to download it from.
 
 ## Setup
 

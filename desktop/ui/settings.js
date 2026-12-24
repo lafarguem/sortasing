@@ -34,7 +34,7 @@ heard.settings = ({ settings, defaults, microphones }) => {
 
   const where = make("div", undefined, "row"), shown = make("span", folder, "path");
   where.append(shown, button("Change…", async () => {
-    const picked = await invoke("pick_folder", { title: "Where should your recordings go?" });
+    const [picked] = await pick("Where should your recordings go?");
     if (picked) { folder = picked; shown.textContent = picked; }
   }));
   section("Library folder", where);

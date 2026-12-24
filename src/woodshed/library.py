@@ -175,6 +175,12 @@ def _read(path: Path, song: str, melody: bool = False) -> Take:
                 tags[_ARTIST] or None)
 
 
+def tilde(path: Path) -> str:
+    """The path, with ~ for your home folder."""
+    path = path.expanduser().resolve()
+    return f"~/{path.relative_to(Path.home())}" if path.is_relative_to(Path.home()) else str(path)
+
+
 def fingerprint(path: Path) -> str:
     """Tells a recording apart from any other, whatever it's called or wherever it's moved."""
     digest = hashlib.sha256()
@@ -324,6 +330,10 @@ class Library:
         data = json.loads(path.read_text())
         data["lyrics"] = lyrics
         path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+
+    def artist(self, song: str) -> str | None:
+        """Who sings the original, as far as its latest takes say."""
+        return next((t.artist for t in reversed(self.takes_of(song)) if t.artist), None)
 
     def genius_id(self, song: str) -> int | None:
         """The song Genius recognized the most of its takes as."""

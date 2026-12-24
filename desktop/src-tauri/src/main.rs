@@ -23,6 +23,7 @@ use install::{Installation, Working};
 
 /// Run by `tauri dev`: this checkout's own Python, with the ffmpeg on your PATH.
 const CHECKOUT_PYTHON: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../.venv/bin/python");
+const RELEASE: &str = "https://github.com/lafarguem/woodshed/releases/latest";
 /// How much of what Python last said on stderr is shown if it stops.
 const LAST_WORDS: usize = 12;
 
@@ -65,7 +66,18 @@ fn start(app: AppHandle, engine: State<Engine>) -> Result<(), String> {
     let Some(mut python) = python(&app)? else {
         return Ok(());
     };
+    // What it installs by itself (src/woodshed/ytdlp.py), and which version of the app this is.
+    if let (Ok(data), Ok(program)) = (app.path().app_data_dir(), std::env::current_exe()) {
+        let uv = program.with_file_name("uv");
+        if uv.exists() {
+            python.env("WOODSHED_DATA", data).env("WOODSHED_UV", uv);
+        }
+    }
     let mut child = python
+        .env(
+            "WOODSHED_APP_VERSION",
+            app.package_info().version.to_string(),
+        )
         .args(["-m", "woodshed.desktop"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -146,19 +158,56 @@ fn send(asked: Value, engine: State<Engine>) -> Result<(), String> {
     }
 }
 
-/// Asks for a folder, in macOS's own dialog. None if it's closed without picking one.
+/// Asks for files with one of these `extensions`, or without any, for a folder, in macOS's own dialog. None are
+/// returned if it's closed without picking.
 #[tauri::command]
-async fn pick_folder(app: AppHandle, title: String) -> Result<Option<PathBuf>, String> {
+async fn pick(
+    app: AppHandle,
+    title: String,
+    extensions: Vec<String>,
+    several: bool,
+) -> Result<Vec<PathBuf>, String> {
     let (picked, picking) = std::sync::mpsc::channel();
     app.run_on_main_thread(move || {
-        let dialog = rfd::AsyncFileDialog::new().set_title(title).pick_folder();
+        let dialog = rfd::AsyncFileDialog::new().set_title(title);
+        let (folder, file, files);
+        if extensions.is_empty() {
+            (folder, file, files) = (Some(dialog.pick_folder()), None, None);
+        } else {
+            let dialog = dialog.add_filter("Files", &extensions);
+            if several {
+                (folder, file, files) = (None, None, Some(dialog.pick_files()));
+            } else {
+                (folder, file, files) = (None, Some(dialog.pick_file()), None);
+            }
+        }
         tauri::async_runtime::spawn(async move {
-            let _ = picked.send(dialog.await.map(|folder| folder.path().to_path_buf()));
+            let mut found = Vec::new();
+            if let Some(folder) = folder {
+                found.extend(folder.await);
+            }
+            if let Some(file) = file {
+                found.extend(file.await);
+            }
+            if let Some(files) = files {
+                found.extend(files.await.unwrap_or_default());
+            }
+            let _ = picked.send(found.iter().map(|f| f.path().to_path_buf()).collect());
         });
     })
     .map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || picking.recv().unwrap_or(None))
+    tauri::async_runtime::spawn_blocking(move || picking.recv().unwrap_or_default())
         .await
+        .map_err(|e| e.to_string())
+}
+
+/// Opens the page the latest version is downloaded from, in the browser.
+#[tauri::command]
+fn open_release() -> Result<(), String> {
+    Command::new("open")
+        .arg(RELEASE)
+        .spawn()
+        .map(|_| ())
         .map_err(|e| e.to_string())
 }
 
@@ -176,7 +225,8 @@ fn main() {
             restart,
             install,
             send,
-            pick_folder
+            pick,
+            open_release
         ])
         .build(tauri::generate_context!())
         .expect("Woodshed couldn't open its window")

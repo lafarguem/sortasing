@@ -89,7 +89,7 @@ class Session:
 
     def ask(self, take: str, options: list[str]) -> dict | None:
         """Which song the take is, as answered on the phone: {"option": index}, {"name": typed} or {"unsorted":
-        True}. Waits for the answer; None if `shed serve` stops first."""
+        True}, or for a take that's "optional" {"skip": True}. Waits for the answer; None if `shed serve` stops first."""
         self.update(take, status="question", options=options)
         with self._changed:
             while take not in self._answers and not self._stopped:
@@ -102,7 +102,8 @@ class Session:
         """Whether it was waiting for one."""
         with self._changed:
             entry = self._takes.get(take)
-            if not entry or entry["status"] != "question" or not _valid(answer, len(entry["options"])):
+            if not entry or entry["status"] != "question" or not (
+                    _valid(answer, len(entry["options"])) or entry.get("optional") and answer == {"skip": True}):
                 return False
             self._answers[take] = answer
             self._changed.notify_all()
