@@ -63,6 +63,8 @@ class Session:
     "kept" (to be filed later, by `shed add`), "waiting" (to be filed here), "filing", "question" (which song it is,
     with "options"), "filed" (with a "result") or "failed" (with an "error"). Kept in memory only."""
 
+    waits = "It waits on your Mac, to be filed with shed add"  # what's said of a take that couldn't be filed
+
     def __init__(self):
         self._takes: dict[str, dict] = {}
         self._answers: dict[str, dict] = {}

@@ -1,8 +1,9 @@
-"""Microphone capture to a WAV file, with a live level meter."""
+"""Microphone capture to a WAV file, with a live level meter in the terminal."""
 
 import queue
 import time
 import wave
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -31,9 +32,10 @@ def _meter(elapsed: float, db: float, auto_stop: float | None) -> Text:
     return text
 
 
-def record(dest: Path, console: Console, device: int | str | None = None,
-           channels: int = 1, auto_stop: float | None = None) -> None:
-    """Record from the microphone into `dest` (16-bit WAV) until a key is pressed."""
+def capture(dest: Path, device: int | str | None, channels: int, stopped: Callable[[], bool],
+            heard: Callable[[float, float], None], auto_stop: float | None = None) -> None:
+    """Record from the microphone into `dest` (16-bit WAV) until `stopped()`, or Ctrl+C. `heard(seconds, db)` is told
+    how long it has recorded, and how loud the last moment was."""
     rate = int(sd.query_devices(device, "input")["default_samplerate"])
     blocks: queue.Queue[np.ndarray] = queue.Queue()
 
@@ -52,9 +54,9 @@ def record(dest: Path, console: Console, device: int | str | None = None,
         wav.setframerate(rate)
         started = last_sound = time.monotonic()
         heard_anything = False
-        with stream, keypress() as pressed, Live(console=console, transient=True, refresh_per_second=15) as live:
+        with stream:
             try:
-                while not pressed():
+                while not stopped():
                     try:
                         db = write(wav, blocks.get(timeout=0.1))
                     except queue.Empty:
@@ -64,8 +66,16 @@ def record(dest: Path, console: Console, device: int | str | None = None,
                         last_sound, heard_anything = now, True
                     elif auto_stop and heard_anything and now - last_sound > auto_stop:
                         break
-                    live.update(_meter(now - started, db, auto_stop))
+                    heard(now - started, db)
             except KeyboardInterrupt:
                 pass
         while not blocks.empty():
             write(wav, blocks.get_nowait())
+
+
+def record(dest: Path, console: Console, device: int | str | None = None,
+           channels: int = 1, auto_stop: float | None = None) -> None:
+    """capture() until a key is pressed, with a level meter in the terminal."""
+    with keypress() as pressed, Live(console=console, transient=True, refresh_per_second=15) as live:
+        capture(dest, device, channels, pressed, lambda seconds, db: live.update(_meter(seconds, db, auto_stop)),
+                auto_stop)

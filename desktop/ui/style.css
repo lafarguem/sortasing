@@ -1,0 +1,42 @@
+/* The same look as the phone's page (src/woodshed/phone.html). */
+:root { --bg: #f6f4ef; --fg: #1d1b18; --dim: #6f6a61; --accent: #c0392b; --ok: #2e7d4f; --card: #fff;
+        --line: rgba(29, 27, 24, .14); color-scheme: light dark; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #151412; --fg: #efece6; --dim: #a39d92; --card: #22201d; --line: rgba(239, 236, 230, .14); }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 -apple-system, sans-serif; cursor: default; }
+main { display: flex; flex-direction: column; align-items: center; padding: 40px 20px 24px; }
+button, input { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line);
+                border-radius: 10px; padding: 8px 14px; }
+button:hover:not(:disabled) { border-color: var(--dim); }
+button:active:not(:disabled) { transform: scale(.97); }
+button:disabled { opacity: .5; }
+:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+#record { width: 160px; height: 160px; border-radius: 50%; border: 0; background: var(--accent); color: #fff;
+          font-size: 20px; font-weight: 600; box-shadow: 0 6px 24px rgba(192, 57, 43, .35); }
+#record.on { background: var(--fg); color: var(--bg); box-shadow: 0 0 0 6px var(--line); }
+#clock { font: 600 36px/1 ui-monospace, Menlo, monospace; margin: 24px 0 12px; font-variant-numeric: tabular-nums; }
+#meter { width: min(320px, 80vw); height: 8px; border-radius: 4px; background: var(--card); overflow: hidden;
+         box-shadow: inset 0 0 0 1px var(--line); }
+#level { height: 100%; width: 0; background: var(--ok); transition: width .08s linear; }
+#level.loud { background: #b7950b; }
+#level.clipping { background: var(--accent); }
+#status { min-height: 1.5em; margin: 18px 0 8px; text-align: center; max-width: 32em; white-space: pre-wrap;
+          user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }
+#note { color: var(--dim); font-size: 13px; margin: 0 0 8px; text-align: center; max-width: 36em; }
+#takes { width: min(460px, 100%); margin-top: 16px; }
+.take { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
+.take header { display: flex; justify-content: space-between; color: var(--dim); font-size: 13px; }
+.take h2 { font-size: 16px; margin: 4px 0; }
+.take p { margin: 4px 0; }
+.take .dim { color: var(--dim); }
+.take ul { list-style: none; padding: 0; margin: 4px 0; }
+.take .far { color: var(--accent); }
+.take .close { color: var(--ok); }
+.choices { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.choices button { text-align: left; }
+.choices form, .row { display: flex; gap: 8px; }
+.choices input { flex: 1; min-width: 0; }
+.choices button, .choices input { background: var(--bg); }
+[hidden] { display: none !important; }

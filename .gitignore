@@ -6,3 +6,7 @@ __pycache__/
 # Claude Code: its scratch checkouts and this machine's own settings
 .claude/worktrees/
 .claude/settings.local.json
+
+# The desktop app: what Tauri builds and generates
+desktop/src-tauri/target/
+desktop/src-tauri/gen/

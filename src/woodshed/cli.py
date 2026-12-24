@@ -1098,8 +1098,7 @@ def serve(
     as `shed replay` does, and tune your guitar, as `shed tune` does."""
     settings = _settings()
     songs = Library(library or Path(settings.library), settings.take_format)
-    for stuck in songs.incoming.glob("*.wav.filing"):  # a `shed serve` stopped while filing it: waiting again
-        stuck.rename(stuck.with_suffix(""))
+    lock = filing.recover(songs)  # noqa: F841 (held until this stops)
     cert, key, secret = phone.credentials(config.PATH.parent / "phone")
     links = [f"https://{address}:{port}/?key={secret}" for address in phone.addresses()]
     session = phone.Session()
@@ -1540,7 +1539,7 @@ def _worth_keeping(samples: np.ndarray, start: float, end: float) -> bool:
         console.print("[yellow]The recording is completely silent, so it wasn't kept. Allow your terminal app to "
                       "use the microphone in System Settings → Privacy & Security → Microphone.[/yellow]")
         return False
-    playing = end - start if end > start else len(samples) / audio.SAMPLE_RATE
+    playing = filing.playing_seconds(samples, start, end)
     if playing < filing.MIN_TAKE_SECONDS and not Confirm.ask(f"Only {playing:.0f}s of playing. Keep this take?", default=False):
         console.print("Discarded.")
         return False

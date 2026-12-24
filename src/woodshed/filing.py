@@ -1,12 +1,14 @@
 """Filing takes: listening to one (voice separated, lyrics transcribed, rated), recognizing its song, and saving it.
 A take whose song isn't clear is for the caller to ask about: song_options() gives the likeliest answers."""
 
+import fcntl
 import queue
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import IO
 
 import numpy as np
 
@@ -109,6 +111,11 @@ def why_not_a_song(path: Path, listener: Listener) -> str | None:
 def silent(samples: np.ndarray) -> bool:
     """Whether a recording holds nothing at all, as when the microphone isn't allowed."""
     return samples.size == 0 or abs(samples).max() < 1e-4
+
+
+def playing_seconds(samples: np.ndarray, start: float, end: float) -> float:
+    """How long a take plays, given its audio.playing_bounds(): all of it when they found nothing."""
+    return end - start if end > start else len(samples) / audio.SAMPLE_RATE
 
 
 # Filing it
@@ -240,6 +247,21 @@ class _Stopped(Exception):
     """Woodshed stopped before the page said which song a take is."""
 
 
+def recover(songs: Library) -> IO | None:
+    """Puts back among the takes waiting to be filed those that a Filer was stopped while filing. Only when no
+    other Woodshed (`shed serve`, the app) has one running on this library, whose take in hand would be taken from
+    it: that's told by a lock, held for as long as what's returned stays open."""
+    lock = (songs.incoming / ".filing.lock").open("w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        lock.close()
+        return None
+    for stuck in songs.incoming.glob("*.wav.filing"):
+        stuck.rename(stuck.with_suffix(""))
+    return lock
+
+
 class Filer(threading.Thread):
     """Files the takes a page sends, one at a time, in the order they came (each can help recognize the next)."""
 
@@ -291,7 +313,7 @@ def file_sent(raw: Path, songs: Library, settings: config.Config, session: phone
         return
     except Exception as e:  # whatever it was, the take isn't lost
         filing.rename(raw)
-        session.update(take, status="failed", error=f"{e}. It waits on your Mac, to be filed with shed add")
+        session.update(take, status="failed", error=f"{e}. {session.waits}")
         listener.filing_failed(str(e))
         return
     finally:

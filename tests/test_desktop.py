@@ -1,0 +1,149 @@
+"""The desktop app's side of Woodshed (desktop.py), driven as the app drives it."""
+
+import json
+import shutil
+import subprocess
+import sys
+import time
+
+import pytest
+from conftest import SONGS, mishear, recording
+
+from woodshed import config, desktop, filing, models, recorder
+
+
+class Window:
+    def __init__(self):
+        self.said = []
+
+    def __call__(self, event, **fields):
+        self.said.append(json.loads(json.dumps({"event": event, **fields})))
+
+    def last(self, event):
+        return next((s for s in reversed(self.said) if s["event"] == event), None)
+
+    def wait(self, true, seconds=10):
+        until = time.monotonic() + seconds
+        while not true():
+            assert time.monotonic() < until, self.said[-5:]
+            time.sleep(0.01)
+
+    def status(self):
+        takes = (self.last("takes") or {}).get("takes")
+        return takes[-1]["status"] if takes else None
+
+
+@pytest.fixture
+def app(shed, tmp_path, monkeypatch):
+    window = Window()
+    app = desktop.App(window)
+    app.window, app.mic = window, recording(tmp_path, "mic.wav")
+
+    def capture(dest, device, channels, stopped, heard):
+        shutil.copy(app.mic, dest)
+        heard(0.1, -20.0)
+        while not stopped():
+            time.sleep(0.005)
+
+    monkeypatch.setattr(recorder, "capture", capture)
+    app.open()
+    yield app
+    app.close()
+
+
+def record(app):
+    app.do({"do": "record"})
+    app.window.wait(lambda: app.window.last("level"))
+    app.do({"do": "stop"})
+    app._recording.join()
+
+
+def test_a_take_is_recorded_named_and_rated(app, shed, rng):
+    shed.heard = mishear(SONGS["Harbor Lights"], 0.2, rng)
+    record(app)
+    app.window.wait(lambda: app.window.status() == "question")
+    take = app.window.last("takes")["takes"][0]
+    app.do({"do": "answer", "take": take["id"], "answer": {"name": "Harbor Lights"}})
+    app.window.wait(lambda: app.window.status() == "filed")
+    result = app.window.last("takes")["takes"][0]["result"]
+    assert result["song"] == "Harbor Lights" and result["rating"].startswith("Rated ")
+    assert [len(takes) for takes in shed.library.songs().values()] == [1]
+    assert not shed.library.waiting()
+
+    time.sleep(1.1)  # takes are named by the second they start
+    record(app)  # the next one is recognized
+    app.window.wait(lambda: [t["status"] for t in app.window.last("takes")["takes"]] == ["filed", "filed"])
+
+
+def test_a_short_take_is_kept_or_not_as_you_say(app, shed, tmp_path):
+    app.mic = recording(tmp_path, "short.wav", seconds=5)
+    record(app)
+    assert app.window.status() == "short"
+    app.do({"do": "discard", "take": app.window.last("takes")["takes"][0]["id"]})
+    assert app.window.last("takes")["takes"] == [] and not shed.library.waiting()
+
+    record(app)
+    app.do({"do": "keep", "take": app.window.last("takes")["takes"][0]["id"]})
+    app.window.wait(lambda: app.window.status() == "question")
+
+
+def test_a_silent_take_says_to_allow_the_microphone(app, shed, tmp_path):
+    app.mic = tmp_path / "silence.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono:d=3", str(app.mic)], check=True)
+    record(app)
+    assert "Privacy & Security" in app.window.last("error")["text"] and not shed.library.waiting()
+
+
+def test_closing_leaves_an_unnamed_take_waiting_and_the_next_time_files_it(app, shed):
+    record(app)
+    app.window.wait(lambda: app.window.status() == "question")
+    app.close()
+    assert len(shed.library.waiting()) == 1
+    app._lock.close()
+
+    again = desktop.App(window := Window())
+    again.open()
+    assert window.last("waiting")["count"] == 1
+    again.do({"do": "file-waiting"})
+    window.wait(lambda: window.status() == "question")
+    assert window.last("waiting")["count"] == 0
+    again.close()
+
+
+def test_closing_while_recording_keeps_the_take(app, shed):
+    app.do({"do": "record"})
+    app.window.wait(lambda: app.window.last("level"))
+    app.close()
+    assert len(shed.library.waiting()) + len(shed.library.unsorted()) == 1
+
+
+def test_a_take_being_filed_elsewhere_is_left_alone(shed):
+    stuck = shed.library.incoming / "2026-09-22_18-30-00.wav.filing"
+    stuck.touch()
+    lock = filing.recover(shed.library)
+    assert [p.name for p in shed.library.waiting()] == ["2026-09-22_18-30-00.wav"]
+    shed.library.waiting()[0].rename(stuck)
+    assert filing.recover(shed.library) is None and stuck.exists()
+    lock.close()
+
+
+def test_what_is_missing_is_said(shed, monkeypatch):
+    monkeypatch.setattr(models, "missing", lambda: ["Whisper"])
+    app = desktop.App(window := Window())
+    app.open()
+    window.wait(lambda: window.last("setup"))
+    assert "Whisper isn't downloaded" in window.last("setup")["why"]
+    app.do({"do": "record"})
+    assert not window.last("recording")
+
+    config.PATH.unlink()
+    app = desktop.App(window := Window())
+    app.open()
+    assert "shed init" in window.last("setup")["why"]
+
+
+def test_it_talks_in_json_lines_and_stops_with_the_app(tmp_path):
+    done = subprocess.run([sys.executable, "-m", "woodshed.desktop"], input='nonsense\n[]\n{"do": "hello"}\n', text=True,
+                          capture_output=True, timeout=30, env={"XDG_CONFIG_HOME": str(tmp_path), "PATH": "/usr/bin"})
+    assert done.returncode == 0
+    assert [json.loads(line)["event"] for line in done.stdout.splitlines()] == ["setup", "setup"]
