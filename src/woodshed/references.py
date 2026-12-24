@@ -117,7 +117,7 @@ def not_the_melody(tab: str, song: str, track: str | None = None) -> str:
 def keep_tab(songs: Library, song: str, placed, source: str, shown: str) -> str:
     """Keeps a tab laid over the song's recording (tab.Placed), from `source` (a file, a link): what to say."""
     songs.set_tab(song, {"file": source, "track": placed.track.name, "notes": [list(n) for n in placed.notes],
-                         "share": round(placed.share, 3), "key": placed.key,
+                         "share": round(placed.share, 3), "key": placed.key, "tracks": placed.tracks or [],
                          "words": placed.words or []})
     time_lyrics(songs, song)  # by the words under the tab's notes, if it writes them
     key = "" if not placed.key else (f", written {abs(placed.key)} semitone{'' if abs(placed.key) == 1 else 's'} "

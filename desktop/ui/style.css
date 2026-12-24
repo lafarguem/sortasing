@@ -125,3 +125,7 @@ fieldset label { display: block; margin-top: 10px; }
 .referring .failed { color: var(--accent); }
 .referring .songs span { min-width: 0; }
 .about { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.head { flex-wrap: wrap; }
+.head input { min-width: 160px; }
+.checks { display: flex; flex-direction: column; gap: 6px; }

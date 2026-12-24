@@ -50,6 +50,7 @@ def _reference(library: Library, title: str) -> dict | None:
     return {"shown": str(reference), "added": f"{reference.added:%Y-%m-%d}", "outdated": reference.melody is None,
             "replayed": bool(reference.melody and reference.contour),
             "again": _again(reference.file), "tab": reference.tab and reference.tab.get("track"),
+            "tracks": (reference.tab or {}).get("tracks") or [],
             "contour": bool(reference.contour)}
 
 

@@ -66,6 +66,7 @@ class Placed:
     share: float  # of the time its notes sound, how much is on the note the recording's singer sings then
     key: int  # semitones the tab is written under the recording (over: negative): a capo's worth, usually
     close: str | None = None  # the name of another track that fit nearly as well (CLOSE), if one did
+    tracks: list[str] | None = None  # the names of all the tab's tracks that could be one
     words: list[list] | None = None  # the track's words, timed in the recording: [word, start, end, [[syllable, start]…]]
 
 
@@ -241,8 +242,11 @@ def place(found: list[Track], contour: list[float | None], hop: float, named: st
     one that does so for longest: a backing voice of a few notes may fall on them as often, by chance, but not as
     long; one doubling the voice, nearly as long, when their names say which is the lead (CLOSE). `named`: only the
     tracks with that in their name (raises TabError if none has). None if no track fits."""
+    names = list(dict.fromkeys(track.name for track in found if len(track.notes) >= MIN_NOTES))
     if named:
-        every, found = found, [track for track in found if named.casefold() in track.name.casefold()]
+        every = found
+        found = ([track for track in every if named.casefold() == track.name.casefold()]  # its whole name
+                 or [track for track in every if named.casefold() in track.name.casefold()])
         if not found:
             raise TabError(f"none of its tracks is named “{named}”; they are "
                            + ", ".join(f"“{track.name}”" for track in every))
@@ -276,7 +280,7 @@ def place(found: list[Track], contour: list[float | None], hop: float, named: st
     octave = 12 * round((float(np.median(sung)) - written) / 12)
     at = lambda seconds: round(float(seconds * stretch + shift), 2)  # noqa: E731
     return Placed(track, [(at(a), at(b), float(p - 69 + key + octave)) for a, b, p in track.notes], float(share),
-                  int((key + 6) % 12 - 6), others[0] if others else None,
+                  int((key + 6) % 12 - 6), others[0] if others else None, names,
                   None if track.words is None else [[word, at(a), at(b), [[part, at(when)] for part, when in parts]]
                                                     for word, a, b, parts in track.words])
 

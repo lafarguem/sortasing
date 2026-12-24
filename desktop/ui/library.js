@@ -29,6 +29,7 @@ function backToSongs() {
 
 heard.songs = (said) => {
   songs = said.songs;
+  if (batch) { if (!library.querySelector(".batch")) showBatch(); return; }  // a name being typed isn't lost
   if (wanted && songs.some((song) => song.title === wanted)) return;  // one was opened meanwhile
   wanted = opened = null;
   showSongs();
@@ -54,6 +55,7 @@ function showSongs() {
   order.title = "Change the order";
   head.append(find, order, button("Add recordings…", async () => add(await pick("Recordings to add", kinds, true))),
               button("Add a folder…", async () => add(await pick("A folder to pick the songs out of"))));
+  if (songs.length) head.append(button("Set references…", startBatch));
   const fill = () => {
     const found = songs.filter((song) => song.title.toLowerCase().includes(search.toLowerCase()));
     if (byDate) found.sort((a, b) => (b.latest || "").localeCompare(a.latest || ""));
@@ -241,6 +243,10 @@ heard.reference = (said) => { about.set(said.title, said); refer(said.title); };
 heard.videos = (said) => { about.delete(said.title); looked.set(said.title, said); refer(said.title); };
 
 function refer(title) {
+  if (batch) {
+    if (library.querySelector(".batch") && (batch.stage === "go" || batch.titles[batch.at] === title)) showBatch();
+    return;
+  }
   const shown = library.querySelector(".referring");
   if (shown && opened && opened.title === title) shown.replaceWith(referring(title, opened.reference));
   else if (about.get(title)?.said || about.get(title)?.why) toast(`${title}: ${about.get(title).said || about.get(title).why}`);
@@ -256,6 +262,13 @@ function referring(title, reference) {
   };
   if (said?.doing) {
     box.append(make("p", said.doing, "dim"), make("progress"));
+    return box;
+  }
+  if (said?.waiting !== undefined) {
+    if (said.waiting) box.append(make("p", said.waiting, "failed"));
+    box.append(make("p", "Waiting for a tab: on songsterr.com, open the song's tab and click the To Woodshed bookmark. "
+      + "The page that opened in your browser shows how to add it, the first time.", "dim"),
+      button("Stop waiting", () => send("stop-waiting", { title })));
     return box;
   }
   if (said?.unlike !== undefined) {
@@ -282,6 +295,7 @@ function referring(title, reference) {
         const [file] = await pick(`A Guitar Pro tab of “${title}”`, ["gp"]);
         if (file) ask("tab", { file });
       }));
+    row.append(button("Pick a tab on Songsterr…", () => ask("wait-tab")));
     if (reference.tab) row.append(button("Forget the tab", () => send("remove-tab", { title })));
   }
   if (reference) {
@@ -291,6 +305,13 @@ function referring(title, reference) {
       pressed.dataset.sure = "yes";
       pressed.textContent = "Remove it?";
     }));
+  }
+  if (reference?.tab && reference.tracks.length > 1) {
+    const label = make("label", "Sing along to its track "), tracks = make("select");
+    for (const name of reference.tracks) tracks.append(new Option(name, name, false, name === reference.tab));
+    tracks.onchange = () => ask("tab", { track: tracks.value });
+    label.append(tracks);
+    box.append(label);
   }
   box.append(row);
   return box;
@@ -319,4 +340,115 @@ function videos(title, { artist, videos: found }, ask) {
     line("Who sings the original", "Search again", (name) => ask("search", { artist: name }), artist),
     line("Or paste a link", "Use it", (link) => ask("reference", { link })),
     button("Cancel", () => { looked.delete(title); refer(title); })];
+}
+
+// The references of several songs in one go: which songs, then the original of each, then they're all set in turn.
+let batch = null;  // {stage: "choose", "pick" or "go", titles, at: the one asked about, picks: title -> what's asked}
+
+function startBatch() {
+  batch = { stage: "choose", titles: songs.filter((song) => !song.reference).map((song) => song.title), at: 0, picks: new Map() };
+  showBatch();
+}
+
+function leaveBatch() {
+  for (const title of batch.stage === "go" ? [] : batch.titles) looked.delete(title);
+  batch = null;
+  send("songs");
+  showSongs();
+}
+
+/** Looks for the originals of the song asked about, and of the next, so that it's there by then. */
+function lookAhead() {
+  for (const title of batch.titles.slice(batch.at, batch.at + 2)) {
+    if (looked.has(title) || about.get(title)?.doing) continue;
+    about.set(title, { doing: "Looking on YouTube…" });
+    send("search", { title });
+  }
+}
+
+function picked(asked) {
+  const title = batch.titles[batch.at];
+  if (asked) batch.picks.set(title, asked);
+  looked.delete(title);
+  about.delete(title);
+  batch.at += 1;
+  if (batch.at < batch.titles.length) lookAhead(); else setPicked();
+  showBatch();
+}
+
+function setPicked() {
+  for (const title of batch.titles) { looked.delete(title); about.delete(title); }
+  batch.titles = [...batch.picks.keys()];
+  batch.stage = "go";
+  for (const [title, asked] of batch.picks) {
+    about.set(title, { doing: "Waiting for its turn…" });
+    send("reference", { title, ...asked, tab: true });
+  }
+}
+
+function showBatch() {
+  const box = make("div", undefined, "batch referring"), head = make("header", undefined, "head");
+  head.append(button(batch.stage === "go" ? "‹ Songs" : "Cancel", leaveBatch), make("h1", "Set references"));
+  box.append(head, ...{ choose: batchChoice, pick: batchPick, go: batchProgress }[batch.stage]());
+  library.replaceChildren(box);
+}
+
+function batchChoice() {
+  const list = make("div", undefined, "checks"), start = button("", () => {
+    batch.titles = songs.map((song) => song.title).filter((title) => batch.titles.includes(title));
+    batch.stage = "pick";
+    lookAhead();
+    showBatch();
+  });
+  start.className = "main";
+  const count = () => { start.disabled = !batch.titles.length; start.textContent = `Pick ${batch.titles.length} original${batch.titles.length === 1 ? "" : "s"}`; };
+  for (const song of songs) {
+    const label = make("label"), box = make("input");
+    box.type = "checkbox";
+    box.checked = batch.titles.includes(song.title);
+    box.onchange = () => {
+      batch.titles = batch.titles.filter((title) => title !== song.title).concat(box.checked ? [song.title] : []);
+      count();
+    };
+    label.append(box, ` ${song.title} `, make("span", song.reference ? "has one: it would be replaced" : "", "dim"));
+    list.append(label);
+  }
+  count();
+  return [make("p", "You pick the original of each song on YouTube. Then each is downloaded and followed, with its lyrics "
+    + "and Songsterr's tab, about a minute a song, without asking again.", "dim"), list, start];
+}
+
+function batchPick() {
+  const title = batch.titles[batch.at], found = looked.get(title), said = about.get(title);
+  const parts = [make("h2", `${title} (${batch.at + 1} of ${batch.titles.length})`)];
+  const ask = (what, more) => {
+    if (what === "reference") return picked(more);
+    looked.delete(title);
+    about.set(title, { doing: "Looking on YouTube…" });
+    send(what, { title, ...more });
+    showBatch();
+  };
+  if (found) parts.push(...videos(title, found, ask).slice(0, -1));  // without its Cancel
+  else if (said?.why) parts.push(make("p", said.why, "failed"), button("Try again", () => ask("search", {})));
+  else parts.push(make("p", said?.doing || "Looking on YouTube…", "dim"), make("progress"));
+  const row = make("div", undefined, "row");
+  row.append(button("Skip this song", () => picked(null)));
+  if (batch.picks.size) row.append(button(`Set the ${batch.picks.size} picked so far`, () => { setPicked(); showBatch(); }));
+  return [...parts, row];
+}
+
+function batchProgress() {
+  if (!batch.titles.length) return [make("p", "No original was picked: nothing was changed.", "dim")];
+  const over = batch.titles.filter((title) => !about.get(title)?.doing), done = over.filter((title) => about.get(title)?.said);
+  const list = make("div", undefined, "songs");
+  for (const title of batch.titles) {
+    const said = about.get(title) || {}, row = button("", () => { batch = null; openSong(title); }), text = make("span");
+    text.append(make("strong", title), make("div", said.doing || said.said || said.why
+      || (said.unlike === undefined ? "" : "Its lyrics don't match your takes. Open it to decide."),
+      said.why || said.unlike !== undefined ? "failed" : "dim"));
+    row.append(text);
+    list.append(row);
+  }
+  return [make("p", over.length < batch.titles.length ? `${over.length} of ${batch.titles.length} done. You can go on using `
+    + "Woodshed, but keep it open." : `${done.length} of ${batch.titles.length} songs have their new reference.`, "dim"), list];
 }

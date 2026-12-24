@@ -142,8 +142,8 @@ def fetch(song_id: int) -> Song:
 
 
 def song_id(url: str) -> int | None:
-    """The song a tab's page on songsterr.com is of (as Song.url)."""
-    found = re.search(r"^https://www\.songsterr\.com/.*-s(\d+)$", url)
+    """The song a tab's page on songsterr.com is of (as Song.url), or "songsterr:<song>" (see refs.lay_songsterr())."""
+    found = re.search(r"^(?:https://www\.songsterr\.com/.*-s|songsterr:)(\d+)$", url)
     return int(found.group(1)) if found else None
 
 
@@ -339,7 +339,7 @@ function say(text, kind, note) {
     box.appendChild(small);
   }
 }
-var GONE = 'Woodshed isn’t waiting for a tab anymore: run shed reference <song> --songsterr again.';
+var GONE = 'Woodshed isn’t waiting for a tab anymore: {again}.';
 
 /* Opened by the bookmark, with the tab after the #: hand it on, then close once it's found. */
 function send() {
@@ -362,7 +362,7 @@ function send() {
 
 /* Opened by shed: follow what becomes of the tabs the bookmark sends, and close once one is found. */
 function follow() {
-  say('Waiting for the tab…', '', 'Woodshed stops waiting when you press Ctrl+C in the terminal.');
+  say('Waiting for the tab…', '', 'Woodshed stops waiting when you {stop}.');
   var shown = '';
   function check() {
     fetch('/status').then(function (r) { return r.json(); }).then(function (now) {
@@ -388,8 +388,10 @@ if (!send()) follow();
 """
 
 
-def page(song_name: str, query: str, port: int = PORT) -> str:
-    return (_PAGE.replace("{song}", escape(song_name)).replace("{query}", escape(query))
+def page(song_name: str, query: str, port: int = PORT, stop: str = "press Ctrl+C in the terminal",
+         again: str = "run shed reference <song> --songsterr again") -> str:
+    """`stop` and `again`: what you do to have it stop waiting for a tab, and wait again."""
+    return (_PAGE.replace("{stop}", stop).replace("{again}", again).replace("{song}", escape(song_name)).replace("{query}", escape(query))
             .replace("{search}", escape(search(query))).replace("{bookmarklet}", escape(bookmarklet(port)))
             .replace("{bar}", "⌘⇧B shows it"))
 
@@ -401,6 +403,7 @@ class Waiting(ThreadingHTTPServer):
 
     daemon_threads = True
     LINGER = 3.0
+    see = " (see the terminal)"  # where to follow what it does
 
     def __init__(self, port: int, shown: str, received: Callable[[object], tuple[bool, str]]):
         super().__init__(("127.0.0.1", port), _Handler)
@@ -421,7 +424,7 @@ class Waiting(ThreadingHTTPServer):
             if self.done:
                 return True, self.state["message"]
             title = sent.get("title") if isinstance(sent, dict) and isinstance(sent.get("title"), str) else ""
-            self.state = {"state": "reading", "message": f"Reading “{title[:300] or 'the tab'}”… (see the terminal)"}
+            self.state = {"state": "reading", "message": f"Reading “{title[:300] or 'the tab'}”…{self.see}"}
             ok, message = self.received(sent)
             self.state = {"state": "done" if ok else "failed", "message": message}
             if ok:

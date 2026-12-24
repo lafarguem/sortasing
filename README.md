@@ -56,8 +56,10 @@ drag Woodshed into Applications.
   `shed`, if you use both.
 - **Recordings you already have** are added from the Library, or dropped onto the window: files, or a folder to pick
   the songs out of. The originals are left where they are.
-- **A song's reference** is set at the bottom of its page in the Library: found on YouTube, or a recording of yours. The
-  first time, it installs yt-dlp for that (about 110 MB), which it then keeps up to date by itself.
+- **A song's reference** is set at the bottom of its page in the Library: found on YouTube, or a recording of yours,
+  with a tab from Songsterr or a Guitar Pro file, and which of its tracks to sing along to. **Set references…**, above
+  your songs, does several in one go. The first time, it installs yt-dlp for that (about 110 MB), which it then keeps
+  up to date by itself.
 - **When a newer version is out,** it says so, and opens the page to download it from.
 
 ## Setup

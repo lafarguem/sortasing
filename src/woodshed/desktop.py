@@ -12,10 +12,13 @@ It's told {"do": …}:
   page  (tab, song, take)  open the phone's page on Sing, Replay or Tune (the song and take only for Replay)
   add   (paths)            file recordings you already have, and those of songs in folders
   search  (title, artist)  look for a song's original on YouTube
-  reference  (title, link or file, artist)   rate a song against that recording (its artist is kept)
+  reference  (title, link or file, artist, tab)   rate a song against that recording (its artist is kept); with
+                           `tab`, then get the tab Songsterr has
   keep-reference / drop-reference  (title)   whether to use it, after "reference" with `unlike`
   remove-reference  (title)
-  tab  (title, file)       sing along to that tab, or without a file, to the one Songsterr has
+  tab  (title, file, track)   sing along to that tab, or to another track of the one it has, or without either, to
+                           the one Songsterr has
+  wait-tab / stop-waiting  (title)   for the tab the To Woodshed bookmark sends from songsterr.com (songsterr.py)
   remove-tab  (title)
   settings / save (settings, move)   move: whether to take the recordings along to another library
 
@@ -33,6 +36,7 @@ It says {"event": …}:
   videos  (title, artist, videos)  what YouTube has for it
   reference  (title, and one of…)  doing: what's going on; said: it's done; why: it failed; unlike: its words aren't
                                    those of your takes, but maybe those of the song `unlike` names (or ""): use it?
+                                   waiting: for the bookmark ("", or why the last tab it sent won't do)
   update  (version)                a newer Woodshed can be downloaded
   settings  (settings, microphones, defaults) / saved / unsaved (why, moves)
   restart                          to be started again: the library is another
@@ -61,13 +65,13 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
-from woodshed import audio, config, feedback, filing, genius, library as lib, microphones, models, phone, shelf, youtube, ytdlp
+from woodshed import audio, config, feedback, filing, genius, library as lib, microphones, models, phone, shelf, songsterr, youtube, ytdlp
 from woodshed import references as refs
 from woodshed.library import Library
 from woodshed.listener import Listener
 
 LEVELS_PER_SECOND = 20
-PAGE_PORT = 8766  # where the page is served, if it's free: it remembers its settings by its address
+PAGE_PORT = 8767  # where the page is served, if it's free: it remembers its settings by its address
 DOWNLOAD_EVERY = 0.5  # seconds between two looks at how far the models' download is
 
 
@@ -91,12 +95,17 @@ def _suggested_microphone() -> str | None:
 # What's done apart from what the window waits for, and by which thread: what one is asked is done in turn.
 _JOBS = {"songs": "window", "song": "window", "page": "window", "settings": "window", "save": "window",
          "remove-reference": "window", "remove-tab": "window", "drop-reference": "window",
-         "search": "online", "reference": "online", "add": "files", "keep-reference": "models", "tab": "models"}
+         "search": "online", "reference": "online", "add": "files", "keep-reference": "models", "tab": "models", "wait-tab": "window", "stop-waiting": "window"}
 RELEASE = "https://api.github.com/repos/lafarguem/woodshed/releases/latest"
 
 
 class _Failed(Exception):
     """Why something asked can't be done, as it's to be said."""
+
+
+def _in_app(said: str) -> str:
+    """What refs.keep_tab() says, for the app."""
+    return said.replace(refs.TRACK_HINT, ": its tracks are listed under the song's reference")
 
 
 def _newer(version: str, than: str) -> bool:
@@ -197,6 +206,8 @@ class App:
         self._moving = False  # the library, to another folder: nothing else is to be done
         self._referring: set[str] = set()  # the songs whose reference is being set
         self._unlike: dict[str, tuple] = {}  # those followed that may not be of the song, by its title
+        self._recordings: dict[str, dict] = {}  # what was asked with "reference" for those
+        self._waiting: tuple[str, songsterr.Waiting] | None = None  # for the bookmark: for which song's tab
         self._adding = 0  # how many times recordings are being looked through
         self._added: dict[str, str] = {}  # the fingerprints of those given to the Filer -> their id in the session
         self._scratch: Path | None = None  # where downloads go: each is deleted once it's followed
@@ -301,7 +312,7 @@ class App:
         elif what in _JOBS:
             if what == "song":
                 self._open = asked.get("title")
-            elif what in ("reference", "tab", "keep-reference"):
+            elif what in ("reference", "tab", "keep-reference", "wait-tab"):
                 if (title := asked.get("title")) in self._referring:
                     return
                 self._referring.add(title)
@@ -487,7 +498,8 @@ class App:
              "length": feedback.clock(video.seconds) if video.seconds else None} for video in videos])
 
     def _reference(self, title: str, link: str | None = None, file: str | None = None,
-                   artist: str | None = None) -> None:
+                   artist: str | None = None, tab: bool = False, anyway: bool = False) -> None:
+        self._recordings[title] = {"link": link, "file": file, "tab": tab}
         listener, video = Referring(self.say, title), None
         try:
             if self._why:
@@ -511,16 +523,17 @@ class App:
         except Exception as e:
             return self._unset(title, e, "Couldn't get it from YouTube: ")
         self._jobs["models"].put(("follow", {"title": title, "recording": recording, "video": video,
-                                             "source": link or lib.tilde(recording)}))
+                                             "source": link or lib.tilde(recording), "tab": tab, "anyway": anyway}))
 
-    def _follow(self, title: str, recording: Path, video: str | None, source: str) -> None:
+    def _follow(self, title: str, recording: Path, video: str | None, source: str, tab: bool,
+                anyway: bool) -> None:
         try:
             sung, contour, stems = refs.follow(recording, os.environ.get("WOODSHED_LANGUAGE"),
                                                Referring(self.say, title))
             followed = (sung, contour, stems, source, video or recording.name, video)
-            unlike, likeliest = refs.sings_something_else(self.songs, title, sung)
+            unlike, likeliest = (False, None) if anyway else refs.sings_something_else(self.songs, title, sung)
             if unlike:
-                self._unlike = {title: followed}  # only the last: it's the whole recording
+                self._unlike = {title: followed}  # only the last: it's the whole recording, the others are got again
                 self._referring.discard(title)
                 return self.say("reference", title=title, unlike=likeliest or "")
         except refs.TooFewWords as e:
@@ -530,26 +543,32 @@ class App:
         finally:
             if self._scratch and recording.is_relative_to(self._scratch):
                 shutil.rmtree(recording.parent, ignore_errors=True)
-        self._keep(title, followed)
+        self._keep(title, followed, tab)
 
     def _keep_reference(self, title: str) -> None:
+        asked = self._recordings.get(title)
         if followed := self._unlike.pop(title, None):
-            self._keep(title, followed)
+            self._keep(title, followed, asked["tab"])
+        elif asked:
+            self._jobs["online"].put(("reference", {"title": title, **asked, "anyway": True}))
         else:
             self._unset(title, "Pick the recording again.")
 
     def _drop_reference(self, title: str) -> None:
         self._unlike.pop(title, None)
 
-    def _keep(self, title: str, followed: tuple) -> None:
+    def _keep(self, title: str, followed: tuple, tab: bool) -> None:
         listener = Referring(self.say, title)
         try:
             refs.keep(self.songs, title, *followed, self.settings.genius_token, listener)
+            if tab:
+                said, why = refs.find_on_songsterr(self.songs, title, self.songs.reference(title).contour, None, listener)
+                listener.notes.append(_in_app(said) if said else f"No tab: {why.rstrip('.')}.")
         except Exception as e:
             return self._unset(title, e)
         self._set(title, " ".join(listener.notes))
 
-    def _tab(self, title: str, file: str | None = None) -> None:
+    def _tab(self, title: str, file: str | None = None, track: str | None = None) -> None:
         from woodshed import along
         from woodshed import tab as tabs
 
@@ -558,19 +577,75 @@ class App:
             reference = self.songs.reference(title)
             if not (reference and reference.contour):
                 raise _Failed("Set the song's reference first: the tab is laid over it.")
-            if file:
+            source = reference.tab["file"] if track and reference.tab else None
+            if source and (tab_id := songsterr.song_id(source)):
+                with listener.step("Getting the tab from Songsterr…"):
+                    tab = songsterr.fetch(tab_id)
+                said, why = refs.lay_songsterr(self.songs, title, tab, reference.contour, track, listener)
+            elif file or source:
+                path = Path(file or source).expanduser()
                 with listener.step("Finding the melody in the tab…"):
-                    placed = tabs.place(tabs.tracks(Path(file)), reference.contour, along.CONTOUR_HOP)
-                name = Path(file).name
-                said = placed and refs.keep_tab(self.songs, title, placed, lib.tilde(Path(file)), name)
-                why = refs.not_the_melody(name, title)
+                    placed = tabs.place(tabs.tracks(path), reference.contour, along.CONTOUR_HOP, track)
+                said = placed and refs.keep_tab(self.songs, title, placed, lib.tilde(path), path.name)
+                why = refs.not_the_melody(path.name, title, track)
             else:
                 said, why = refs.find_on_songsterr(self.songs, title, reference.contour, None, listener)
         except Exception as e:
             return self._unset(title, e, "That tab can't be used: ")
         if not said:
             return self._unset(title, why)
-        self._set(title, said.replace(refs.TRACK_HINT, ""))
+        self._set(title, _in_app(said))
+
+    def _wait_tab(self, title: str) -> None:
+        """Waits for a tab from the bookmark, and opens the page that tells how it's used. One song's at a time."""
+        import webbrowser
+
+        from woodshed import tab as tabs
+
+        if self._waiting:
+            self._stop_waiting(self._waiting[0])
+        listener, reference = Referring(self.say, title), self.songs.reference(title)
+        if not (reference and reference.contour):
+            return self._unset(title, "Set the song's reference first: the tab is laid over it.")
+
+        def received(sent) -> tuple[bool, str]:
+            try:
+                said, why = refs.lay_songsterr(self.songs, title, songsterr.song(sent), reference.contour, None, listener)
+            except tabs.TabError as e:
+                said, why = None, f"Can't read it: {e}."
+            if not said:
+                self.say("reference", title=title, waiting=why)
+                return False, f"{why} Try another tab of it."
+            self._waiting = None
+            self._set(title, _in_app(said))
+            return True, f"✓ {_in_app(said)}"
+
+        artist = self.songs.artist(title)
+        page = songsterr.page(title, f"{artist} {title}" if artist else title, stop="click Stop waiting in Woodshed",
+                              again="click Pick a tab on Songsterr in the app again")
+        try:
+            server = songsterr.Waiting(songsterr.PORT, page, received)
+        except OSError as e:
+            return self._unset(title, f"Can't wait for a tab: {e.strerror or e}. Is another Woodshed waiting for one, "
+                                      "in a terminal?")
+        server.see = ""
+
+        def wait() -> None:
+            server.serve_forever()
+            server.server_close()
+
+        self._waiting = title, server
+        threading.Thread(target=wait, daemon=True).start()
+        self.say("reference", title=title, waiting="")
+        webbrowser.open(f"http://127.0.0.1:{songsterr.PORT}/")
+
+    def _stop_waiting(self, title: str) -> None:
+        if self._waiting and self._waiting[0] == title:
+            _, server = self._waiting
+            self._waiting = None
+            server.shutdown()
+            server.server_close()  # its port may be needed right away
+            self._set(title, "")
 
     def _remove_reference(self, title: str) -> None:
         self.songs.remove_reference(title)
@@ -710,6 +785,8 @@ class App:
     def close(self) -> None:
         self._closing.set()
         youtube.stop()
+        if self._waiting:
+            self._waiting[1].shutdown()
         for jobs in self._jobs.values():
             jobs.put(None)
         if self._pages:

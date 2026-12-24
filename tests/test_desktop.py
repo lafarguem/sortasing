@@ -10,7 +10,7 @@ import pytest
 from conftest import SONGS, add_take, mishear, recording
 from test_melody import LINES, sing
 
-from woodshed import config, desktop, filing, models, recorder, youtube
+from woodshed import config, desktop, filing, models, recorder, songsterr, youtube
 from woodshed.rating import Metrics
 
 
@@ -441,3 +441,89 @@ def test_a_newer_version_is_told_of(app, monkeypatch, version, assets, told):
     monkeypatch.setattr(desktop.urllib.request, "urlopen", lambda *args, **how: io.BytesIO(json.dumps(release).encode()))
     app._news()
     assert (app.window.last("update") == {"event": "update", "version": "0.15.0"}) == told
+
+
+@pytest.fixture
+def tabbed(harbor, shed, monkeypatch):
+    """Harbor Lights with a reference, and Songsterr's tab of it: two singers on the same notes, and a bass."""
+    from test_songsterr import GUITAR, SENT, beat, heard, note, read, track
+
+    tune = [57, 60, 62, 64, 60, 57, 55, 57]
+    singer = track([[beat((1, 4), note(tune[(4 * bar + k) % 8], 1)) for k in range(4)] for bar in range(12)])
+    bass = track([[beat((1, 2), note(45, 4)), beat((1, 2), note(45, 4))]] * 12)
+    [voice] = read(singer)
+    contour = heard([(a + 2.0, b + 2.0, p - 69) for a, b, p in voice.notes], 28)
+    follow = desktop.refs.follow
+    monkeypatch.setattr(desktop.refs, "follow", lambda *args: (follow(*args)[0], contour, follow(*args)[2]))
+    monkeypatch.setattr(songsterr, "find", lambda title, artist=None: [27])
+    monkeypatch.setattr(songsterr, "fetch", lambda song_id: songsterr.song(SENT))
+    monkeypatch.setattr(songsterr, "download", lambda tab: [
+        (songsterr.Track(n, name, GUITAR, False), {**notes, "name": name})
+        for n, (name, notes) in enumerate([("Singer", singer), ("Singer 2", singer), ("Bass", bass)])])
+    harbor.sent = SENT
+    return harbor
+
+
+def test_a_reference_can_come_with_its_tab_and_another_of_its_tracks_be_picked(tabbed, shed):
+    said = referring(tabbed, do="reference", file=str(tabbed.mic), tab=True)["said"]
+    assert "Rated against the melody" in said and "Singing along to “Harbor Lights” now goes by" in said
+    assert "--track" not in said
+    assert shed.library.reference("Harbor Lights").tab["tracks"] == ["Singer", "Singer 2", "Bass"]
+    for name in ("Singer 2", "Singer"):  # its whole name, though the other's starts the same
+        assert "said" in referring(tabbed, do="tab", track=name)
+        assert shed.library.reference("Harbor Lights").tab["track"] == name
+    assert "None of the tracks" in referring(tabbed, do="tab", track="Bass")["why"]
+    assert shed.library.reference("Harbor Lights").tab["track"] == "Singer"
+
+
+def test_a_reference_without_a_tab_on_songsterr_is_still_set(tabbed, shed, monkeypatch):
+    monkeypatch.setattr(songsterr, "find", lambda title, artist=None: [])
+    said = referring(tabbed, do="reference", file=str(tabbed.mic), tab=True)["said"]
+    assert said.endswith("No tab: Songsterr has no tab called “Harbor Lights”.")
+    assert shed.library.has_reference("Harbor Lights")
+
+
+def test_the_bookmark_sends_a_tab(tabbed, shed, monkeypatch):
+    import socket
+    import urllib.request
+
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    monkeypatch.setattr(songsterr, "PORT", port)
+    monkeypatch.setattr(songsterr.Waiting, "LINGER", 0.1)
+    opened = []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    referring(tabbed, do="reference", file=str(tabbed.mic))
+
+    assert referring(tabbed, do="wait-tab")["waiting"] == ""
+    tabbed.window.wait(lambda: opened)
+    page = urllib.request.urlopen(opened[0]).read().decode()
+    assert "Stop waiting in Woodshed" in page and "terminal" not in page.lower()
+    assert referring(tabbed, do="stop-waiting")["said"] == ""
+    with pytest.raises(OSError):
+        urllib.request.urlopen(opened[0])
+
+    referring(tabbed, do="wait-tab")
+
+    def send(sent):
+        request = urllib.request.Request(opened[0] + "tab", json.dumps(sent).encode(), {"Content-Type": "application/json"})
+        return json.load(urllib.request.urlopen(request))
+
+    assert send({"title": "junk"})["ok"] is False
+    assert "Can't read it" in tabbed.window.last("reference")["waiting"]
+    assert send(tabbed.sent)["ok"] is True
+    assert "now goes by" in tabbed.window.last("reference")["said"]
+    assert shed.library.reference("Harbor Lights").tab["file"] == tabbed.sent["url"]
+
+
+def test_one_of_several_recordings_that_dont_match_is_got_again(harbor, shed, tone):
+    from datetime import datetime
+
+    add_take(shed.library, tone, "Gravel Road", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
+    shed.melody = sing(song=["completely other words are sung here all along"] * 6, tune=[[0] * 8] * 6)
+    for title in ("Harbor Lights", "Gravel Road"):
+        assert "unlike" in referring(harbor, do="reference", title=title, file=str(harbor.mic))
+    for title in ("Harbor Lights", "Gravel Road"):  # only the last is still at hand
+        assert "said" in referring(harbor, do="keep-reference", title=title)
+        assert shed.library.has_reference(title)
