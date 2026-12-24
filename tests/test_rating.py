@@ -4,9 +4,9 @@ import numpy as np
 import pytest
 from conftest import SR, held_chords, ring_out, spoken, strums, sung_notes
 
-from woodshed import models, rating
-from woodshed.isolate import Stems
-from woodshed.rating import Metrics
+from sortasing import models, rating
+from sortasing.isolate import Stems
+from sortasing.rating import Metrics
 
 
 def test_scores_map_measurements_onto_ten_and_weight_them():

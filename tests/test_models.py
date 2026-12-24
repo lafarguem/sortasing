@@ -1,6 +1,6 @@
 import huggingface_hub.constants
 
-from woodshed import isolate, models, rmvpe, transcribe
+from sortasing import isolate, models, rmvpe, transcribe
 
 
 def cache(root, repo, files):
@@ -24,6 +24,6 @@ def test_a_half_downloaded_model_counts_as_missing(tmp_path, monkeypatch):
     demucs = cache(tmp_path, isolate.HF_REPO, {"htdemucs.yaml": "models: ['955717e8']\n", "955717e8.safetensors": ""})
     assert models.missing() == []
 
-    # `shed init` stopped after Demucs's bag file, before its weights: re-running it must download them.
+    # `sorta init` stopped after Demucs's bag file, before its weights: re-running it must download them.
     (demucs / "955717e8.safetensors").unlink()
     assert models.missing() == [models.DEMUCS]

@@ -4,9 +4,9 @@ import pytest
 from conftest import add_take
 from typer.testing import CliRunner
 
-from woodshed import cli, player, rating
-from woodshed.library import Library
-from woodshed.rating import Metrics
+from sortasing import cli, player, rating
+from sortasing.library import Library
+from sortasing.rating import Metrics
 
 
 class FakeAfplay:
@@ -136,7 +136,7 @@ def test_where_the_notes_sit_is_shown_too(songs):
 def test_only_the_take_asked_for_is_rated(songs, monkeypatch):
     import shutil
 
-    from woodshed import isolate
+    from sortasing import isolate
 
     [first] = songs.songs()["Winter Town"]
     shutil.copy(first, first.with_name("2026-06-02_20-00.mp3"))  # two unrated takes (ffmpeg can't run: Popen is faked)
@@ -152,7 +152,7 @@ def test_only_the_take_asked_for_is_rated(songs, monkeypatch):
 
 
 def test_progress_rates_older_takes_once(songs, monkeypatch):
-    from woodshed import isolate
+    from sortasing import isolate
 
     calls = []
     monkeypatch.setattr(isolate, "separate", lambda path: calls.append(path) or None)
@@ -183,7 +183,7 @@ def test_a_mistyped_library_is_reported_not_created(tmp_path, command):
 
 
 def test_stricter_reference_points_lower_every_score(songs, tmp_path, monkeypatch):
-    from woodshed import config
+    from sortasing import config
 
     monkeypatch.setattr(config, "PATH", tmp_path / "config.toml")
     config.save(config.Config(pitch_best_cents=2, pitch_worst_cents=12))  # stricter pitch, same timing

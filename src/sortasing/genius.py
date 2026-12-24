@@ -14,7 +14,7 @@ import urllib.request
 from dataclasses import dataclass, replace
 from html.parser import HTMLParser
 
-from woodshed.lyrics import words
+from sortasing.lyrics import words
 
 API = "https://api.genius.com/search"
 SONGS = "https://api.genius.com/songs"
@@ -56,13 +56,13 @@ def song(genius_id: int, token: str) -> dict:
 
 
 def _get(url: str, token: str) -> dict:
-    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "User-Agent": "woodshed"})
+    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "User-Agent": "sortasing"})
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
             return json.load(response)["response"]
     except urllib.error.HTTPError as e:
         if e.code == 401:
-            raise InvalidToken("Genius rejected the access token; run `shed init` to change it") from None
+            raise InvalidToken("Genius rejected the access token; run `sorta init` to change it") from None
         raise GeniusError(f"Genius search failed (HTTP {e.code})") from None
     except (urllib.error.URLError, TimeoutError) as e:
         raise GeniusError(f"Couldn't reach Genius ({getattr(e, 'reason', e)})") from None
@@ -72,7 +72,7 @@ def lyrics(genius_id: int) -> tuple[str, list[str]]:
     """A song's page on genius.com and its lyrics, line by line, without the headings ("[Chorus]"). Raises
     GeniusError if the page can't be got; the lines are empty if it has no lyrics (an instrumental, or a page
     written another way)."""
-    request = urllib.request.Request(f"{PAGE}/{int(genius_id)}", headers={"User-Agent": "woodshed"})
+    request = urllib.request.Request(f"{PAGE}/{int(genius_id)}", headers={"User-Agent": "sortasing"})
     try:
         with urllib.request.urlopen(request, timeout=15) as response:
             url, html = response.url, response.read(8 << 20).decode("utf-8", "replace")
@@ -175,7 +175,7 @@ def identify(lines: list[str], token: str) -> list[Candidate]:
 
 def original(candidate: Candidate, token: str) -> Candidate:
     """The song `candidate` is a cover or a live version of, when Genius links it to one. Only one of the same
-    title, though: a cover in another language is sung to other words, so to Woodshed it's a song of its own."""
+    title, though: a cover in another language is sung to other words, so to Sortasing it's a song of its own."""
     for link in song(candidate.genius_id, token).get("song_relationships") or []:
         if link.get("relationship_type") in _ORIGINAL and len(originals := link.get("songs") or []) == 1:
             if words(clean_title(originals[0]["title"])) == words(candidate.title):

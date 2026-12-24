@@ -1,5 +1,5 @@
 # Pushing a vX.Y.Z tag runs the tests and builds the desktop app, then creates a GitHub release with the app's .dmg
-# and publishes Formula/woodshed.rb to lafarguem/homebrew-tap. `gh workflow run release.yml` only tests and builds.
+# and publishes Formula/sortasing.rb to lafarguem/homebrew-tap. `gh workflow run release.yml` only tests and builds.
 name: release
 
 on:
@@ -35,7 +35,7 @@ jobs:
         run: |
           export UV_PYTHON="$(brew --prefix python@3.14)/bin/python3.14"
           uv sync --frozen
-          uv run --frozen python -c "from huggingface_hub import hf_hub_download; from woodshed import rmvpe; hf_hub_download(rmvpe.HF_REPO, rmvpe.WEIGHTS)"
+          uv run --frozen python -c "from huggingface_hub import hf_hub_download; from sortasing import rmvpe; hf_hub_download(rmvpe.HF_REPO, rmvpe.WEIGHTS)"
           uv run --frozen pytest
 
   app:
@@ -43,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Build the app, with Woodshed's version
+      - name: Build the app, with Sortasing's version
         working-directory: desktop
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' ../pyproject.toml)
@@ -87,8 +87,8 @@ jobs:
         run: |
           url="https://github.com/$GITHUB_REPOSITORY/archive/refs/tags/$GITHUB_REF_NAME.tar.gz"
           sha=$(curl -sSfL "$url" | sha256sum | cut -d' ' -f1)
-          sed -e "s|@URL@|$url|" -e "s|@SHA256@|$sha|" packaging/woodshed.rb.in > woodshed.rb
-          cat woodshed.rb
+          sed -e "s|@URL@|$url|" -e "s|@SHA256@|$sha|" packaging/sortasing.rb.in > sortasing.rb
+          cat sortasing.rb
 
       - name: Check out the tap
         if: env.TAP_TOKEN != ''
@@ -101,12 +101,15 @@ jobs:
       - name: Publish the formula
         if: env.TAP_TOKEN != ''
         run: |
-          cp woodshed.rb tap/Formula/woodshed.rb
+          cp sortasing.rb tap/Formula/sortasing.rb
           cd tap
+          # It was called woodshed: this has `brew upgrade` go from one to the other.
+          git rm -q --ignore-unmatch Formula/woodshed.rb
+          echo '{ "woodshed": "sortasing" }' > formula_renames.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Formula/woodshed.rb
-          git commit -m "woodshed ${GITHUB_REF_NAME#v}"
+          git add Formula/sortasing.rb formula_renames.json
+          git commit -m "sortasing ${GITHUB_REF_NAME#v}"
           git push
 
       - name: Explain a skipped publish

@@ -5,12 +5,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from woodshed import audio, feedback, genius, library as lib, melody, models, rating
-from woodshed.library import Library, Take
-from woodshed.listener import Listener
+from sortasing import audio, feedback, genius, library as lib, melody, models, rating
+from sortasing.library import Library, Take
+from sortasing.listener import Listener
 
 if TYPE_CHECKING:
-    from woodshed import along, isolate, replay, songsterr
+    from sortasing import along, isolate, replay, songsterr
 
 MIN_WORDS = 20  # fewer words heard in a reference recording, and there's no melody to follow
 TRACK_HINT = ": --track picks a track by its name instead"  # in what keep_tab() says, for the terminal
@@ -30,7 +30,7 @@ class TooFewWords(Exception):
 def follow(recording: Path, language: str | None, listener: Listener) -> tuple[melody.Melody, list, "isolate.Stems"]:
     """A reference recording's melody (see melody.extract()), its singer's pitch all through (along.contour()) and
     its stems, all timed alike. Raises audio.AudioError, or TooFewWords."""
-    from woodshed import along, isolate, transcribe
+    from sortasing import along, isolate, transcribe
 
     with listener.step("Listening to the recording…"):
         samples = audio.load(recording)
@@ -84,7 +84,7 @@ def time_lyrics(songs: Library, song: str, lyrics: dict | None = None) -> list[d
     """Times the song's written lyrics (`lyrics`, just fetched, or else those kept) in its reference recording, by
     the words heard in it and those its tab writes under its notes, and keeps them. To do again when its tab
     changes. The lines timed: none if there are no lyrics, or they aren't what's sung."""
-    from woodshed import along
+    from sortasing import along
 
     reference = songs.reference(song)
     lyrics = lyrics or reference.lyrics
@@ -98,7 +98,7 @@ def time_lyrics(songs: Library, song: str, lyrics: dict | None = None) -> list[d
 def lines_shown(reference: lib.Reference) -> list[dict]:
     """A reference's lines, timed in its recording, as shown when singing along: its lyrics as written; else the
     words its tab writes under its notes; else the words heard."""
-    from woodshed import along
+    from sortasing import along
 
     return ((reference.lyrics or {}).get("lines") or along.from_tab((reference.tab or {}).get("words") or [])
             or along.lines(reference.melody))
@@ -131,8 +131,8 @@ def lay_songsterr(songs: Library, song: str, tab: "songsterr.Song", contour: lis
                   listener: Listener) -> tuple[str | None, str]:
     """Downloads a tab from Songsterr and lays it over the song's recording: what to say if it was kept (else
     None), and why not. Raises tab.TabError."""
-    from woodshed import along, songsterr
-    from woodshed import tab as tabs
+    from sortasing import along, songsterr
+    from sortasing import tab as tabs
 
     shown = f"Songsterr's tab of “{tab.title}”" + (f" by {tab.artist}" if tab.artist else "")
     listener.tab_found(shown)
@@ -148,8 +148,8 @@ def lay_songsterr(songs: Library, song: str, tab: "songsterr.Song", contour: lis
 def find_on_songsterr(songs: Library, song: str, contour: list, track: str | None,
                       listener: Listener) -> tuple[str | None, str]:
     """Looks for the song's tab on Songsterr, and lays the first that fits over its recording, as lay_songsterr()."""
-    from woodshed import songsterr
-    from woodshed import tab as tabs
+    from sortasing import songsterr
+    from sortasing import tab as tabs
 
     artist = songs.artist(song)
     try:
@@ -175,9 +175,9 @@ def sings_something_else(songs: Library, song: str, sung: melody.Melody) -> tupl
 
 
 def refresh_tabs(songs: Library, listener: Listener) -> None:
-    """Gets again the tabs from Songsterr that were kept before Woodshed read the words under their notes."""
-    from woodshed import along, songsterr
-    from woodshed import tab as tabs
+    """Gets again the tabs from Songsterr that were kept before Sortasing read the words under their notes."""
+    from sortasing import along, songsterr
+    from sortasing import tab as tabs
 
     for song in sung_along(songs):
         reference = songs.reference(song)
@@ -210,7 +210,7 @@ def sung_along(songs: Library) -> list[str]:
 
 def to_sing_along(songs: Library, song: str) -> "along.Song":
     """The song ready to sing along to, its melody in the octave your voice usually sits in, in your takes of it."""
-    from woodshed import along
+    from sortasing import along
 
     reference = songs.reference(song)
     sung = [t.melody for t in songs.takes_of(song, melody=True) if t.melody]
@@ -224,7 +224,7 @@ def to_sing_along(songs: Library, song: str) -> "along.Song":
 def replay_of(song: str, number: int, count: int, take: Take, reference: lib.Reference,
               device: str | None = None) -> "replay.Replay":
     """A take (the song's `number`th of `count`) over the song's reference, which keeps its melody all through."""
-    from woodshed import replay
+    from sortasing import replay
 
     return replay.of(song, f"take {number} of {count}, recorded {feedback.when(take.path)}", take.path, take.melody,
                      reference.melody, reference.contour, reference.tab["notes"] if reference.tab else None,
@@ -236,7 +236,7 @@ def replayed(songs: Library, started: Callable[[str, int], None]) -> "replay.Ses
     told the song and the take's number. The pitch tracker runs on the CPU here, as filing a take uses the GPU
     (rmvpe.pitch()): about 3 s a minute of take. A take filed without its words is laid by its melody alone:
     hearing them would take the GPU too."""
-    from woodshed import replay
+    from sortasing import replay
 
     def listed() -> list[dict]:
         return [{"title": song, "takes": [feedback.when(path) for path in paths]}
@@ -256,7 +256,7 @@ def replayed(songs: Library, started: Callable[[str, int], None]) -> "replay.Ses
 
 def replay_notes(shown: "replay.Replay") -> list[str]:
     """What to know of how the melody is drawn over a take: in which key, and where the voice sits against it."""
-    from woodshed import replay
+    from sortasing import replay
 
     notes = []
     away = lambda semitones: f"{melody._semitones(abs(semitones))} {'under' if semitones < 0 else 'over'}"  # noqa: E731

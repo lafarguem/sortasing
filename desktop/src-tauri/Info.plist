@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Woodshed records your takes with it.</string>
+  <string>Sortasing records your takes with it.</string>
 </dict>
 </plist>

@@ -1,4 +1,4 @@
-/* The same look as the phone's page (src/woodshed/phone.html). */
+/* The same look as the phone's page (src/sortasing/phone.html). */
 :root { --bg: #f6f4ef; --fg: #1d1b18; --dim: #6f6a61; --accent: #c0392b; --ok: #2e7d4f; --card: #fff;
         --line: rgba(29, 27, 24, .14); color-scheme: light dark; }
 @media (prefers-color-scheme: dark) {

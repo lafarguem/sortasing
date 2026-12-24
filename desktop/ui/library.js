@@ -1,4 +1,4 @@
-// The Library view: your songs, and one of them: how its takes rated, and how its lines go (src/woodshed/shelf.py).
+// The Library view: your songs, and one of them: how its takes rated, and how its lines go (src/sortasing/shelf.py).
 "use strict";
 
 const library = $("library-view");
@@ -80,7 +80,7 @@ function showSong() {
   const doing = make("p", unrated ? `${unrated} take${unrated === 1 ? " isn't" : "s aren't"} rated yet.` : "", "dim");
   doing.id = "doing";
   const against = make("p", !reference ? "Pitch is rated against the song's scale: it has no reference recording."
-    : reference.outdated ? `Its reference, ${reference.shown}, has to be set again: it was analyzed by an older Woodshed.`
+    : reference.outdated ? `Its reference, ${reference.shown}, has to be set again: it was analyzed by an older version.`
     : `Pitch is rated against the melody of ${reference.shown} (set ${reference.added}).`
       + (reference.tab ? ` Singing along goes by its tab (“${reference.tab}”).` : ""), "dim against");
   library.replaceChildren(head, doing, ...charted(takes), ...takesShown(title, takes, reference),
@@ -266,7 +266,7 @@ function referring(title, reference) {
   }
   if (said?.waiting !== undefined) {
     if (said.waiting) box.append(make("p", said.waiting, "failed"));
-    box.append(make("p", "Waiting for a tab: on songsterr.com, open the song's tab and click the To Woodshed bookmark. "
+    box.append(make("p", "Waiting for a tab: on songsterr.com, open the song's tab and click the To Sortasing bookmark. "
       + "The page that opened in your browser shows how to add it, the first time.", "dim"),
       button("Stop waiting", () => send("stop-waiting", { title })));
     return box;
@@ -450,5 +450,5 @@ function batchProgress() {
     list.append(row);
   }
   return [make("p", over.length < batch.titles.length ? `${over.length} of ${batch.titles.length} done. You can go on using `
-    + "Woodshed, but keep it open." : `${done.length} of ${batch.titles.length} songs have their new reference.`, "dim"), list];
+    + "Sortasing, but keep it open." : `${done.length} of ${batch.titles.length} songs have their new reference.`, "dim"), list];
 }

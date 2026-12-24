@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
-from woodshed import feedback, filing, library as lib, melody, rating
-from woodshed.library import Library, Take
-from woodshed.listener import Listener
+from sortasing import feedback, filing, library as lib, melody, rating
+from sortasing.library import Library, Take
+from sortasing.listener import Listener
 
 
 def songs(library: Library) -> list[dict]:

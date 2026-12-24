@@ -1,4 +1,4 @@
-"""Tuning a guitar: `shed tune`. The microphone is left out: strings are made up (pluck()), and the command is
+"""Tuning a guitar: `sorta tune`. The microphone is left out: strings are made up (pluck()), and the command is
 checked up to where it would start listening."""
 
 import contextlib
@@ -11,7 +11,7 @@ import pytest
 from rich.console import Console
 from typer.testing import CliRunner
 
-from woodshed import cli, terminal, tuner
+from sortasing import cli, terminal, tuner
 
 
 def pluck(note: float, rate: int = 48_000, seconds: float = 0.6, fundamental: float = 1.0, noise: float = 0.0,
@@ -213,7 +213,7 @@ def test_the_phone_is_told_the_string_and_which_way_to_go():
 
 
 def tuned(monkeypatch, *args, interactive=True):
-    """Runs shed tune up to where it would start listening: the tuning and the microphone it would use."""
+    """Runs sorta tune up to where it would start listening: the tuning and the microphone it would use."""
     run = []
     monkeypatch.setattr(cli, "_interactive", lambda: interactive)
     monkeypatch.setattr(tuner, "run", lambda console, tuning, device: run.append((tuning.name, device)))

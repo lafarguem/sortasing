@@ -89,7 +89,7 @@ def tracks(path: Path) -> list[Track]:
         with zipfile.ZipFile(path) as archive:
             root = ElementTree.fromstring(archive.read("Content/score.gpif"))
     except (zipfile.BadZipFile, KeyError, ElementTree.ParseError, OSError):
-        raise TabError("it isn't a Guitar Pro file Woodshed can read (a .gp, from Guitar Pro 7 or later)") from None
+        raise TabError("it isn't a Guitar Pro file Sortasing can read (a .gp, from Guitar Pro 7 or later)") from None
     try:
         score = _score(root)
     except (AttributeError, KeyError, ValueError, IndexError, TypeError):

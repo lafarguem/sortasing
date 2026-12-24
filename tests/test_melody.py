@@ -7,10 +7,10 @@ import numpy as np
 import pytest
 from conftest import SONGS
 
-from woodshed import melody, rating, transcribe
-from woodshed.lyrics import words
-from woodshed.melody import Melody
-from woodshed.rating import Metrics
+from sortasing import melody, rating, transcribe
+from sortasing.lyrics import words
+from sortasing.melody import Melody
+from sortasing.rating import Metrics
 
 LINES = SONGS["Harbor Lights"].split(" / ")
 _rng = random.Random(5)

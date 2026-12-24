@@ -5,7 +5,7 @@ import wave
 import numpy as np
 from rich.console import Console
 
-from woodshed import recorder
+from sortasing import recorder
 
 RATE = 8000
 

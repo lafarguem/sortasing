@@ -7,18 +7,19 @@ import numpy as np
 import pytest
 from typer.testing import CliRunner
 
-from woodshed import cli, config, genius, isolate, melody, rating, songsterr, transcribe, widgets, youtube
-from woodshed.library import Library
-from woodshed.lyrics import words
-from woodshed.rating import Metrics
+from sortasing import cli, config, genius, isolate, melody, rating, songsterr, transcribe, widgets, youtube
+from sortasing.library import Library
+from sortasing.lyrics import words
+from sortasing.rating import Metrics
 
 
 @pytest.fixture(autouse=True)
 def own_settings(tmp_path, monkeypatch):
-    """Keep every test off your own config.toml and WOODSHED_* variables, so how you set up
-    Woodshed (e.g. stricter ratings) can't change what the tests see."""
+    """Keep every test off your own config.toml and SORTASING_* variables, so how you set up
+    Sortasing (e.g. stricter ratings) can't change what the tests see."""
     monkeypatch.setattr(config, "PATH", tmp_path / "settings" / "config.toml")
-    for name in ("WOODSHED_DIR", "WOODSHED_DEVICE", "WOODSHED_LANGUAGE", "GENIUS_ACCESS_TOKEN"):
+    monkeypatch.setattr(config, "FORMER_LIBRARY", str(tmp_path / "former"))  # not this Mac's own
+    for name in ("SORTASING_DIR", "SORTASING_DEVICE", "SORTASING_LANGUAGE", "GENIUS_ACCESS_TOKEN"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -154,7 +155,7 @@ def held_chords(seconds: float, bpm: float, speed_up: float = 0.0) -> "np.ndarra
 
 
 class Shed:
-    """Woodshed, set up, with a Whisper that hears `heard`, ratings that come out as `metrics`, and a melody
+    """Sortasing, set up, with a Whisper that hears `heard`, ratings that come out as `metrics`, and a melody
     followed as `melody`. `checked` and `transcribed` count the recordings checked for singing, and the ones
     transcribed."""
 
@@ -167,26 +168,26 @@ class Shed:
 
 
 @pytest.fixture
-def shed(tmp_path, monkeypatch):
-    shed = Shed(Library(tmp_path / "lib"))
-    config.save(config.Config(library=str(shed.library.root)))
+def sorta(tmp_path, monkeypatch):
+    sorta = Shed(Library(tmp_path / "lib"))
+    config.save(config.Config(library=str(sorta.library.root)))
     monkeypatch.setattr(cli.models, "missing", lambda: [])
     hum = (0.1 * np.sin(2 * np.pi * 220 * np.arange(8000) / 8000)).astype(np.float32)  # a second of each stem
     monkeypatch.setattr(isolate, "separate", lambda src, start=0.0, seconds=None: SimpleNamespace(
         vocals_16k=lambda seconds=None: np.zeros(1, np.float32), vocals=hum, accompaniment=hum / 2, rate=8000))
-    monkeypatch.setattr(transcribe, "transcribe", lambda samples, language=None: shed.transcribed.append(1) or [
-        transcribe.Line(line, []) for line in shed.heard])
+    monkeypatch.setattr(transcribe, "transcribe", lambda samples, language=None: sorta.transcribed.append(1) or [
+        transcribe.Line(line, []) for line in sorta.heard])
     monkeypatch.setattr(rating, "pitch_track", lambda stems: rating.Track(  # an A3 held for a second, then silence
         np.full(200, 220.0), np.repeat([0.9, 0.1], 100), 0.0, 0.01))
-    monkeypatch.setattr(rating, "analyze", lambda stems, track=None: shed.metrics)
-    monkeypatch.setattr(melody, "extract", lambda stems, lines, track: shed.melody)
+    monkeypatch.setattr(rating, "analyze", lambda stems, track=None: sorta.metrics)
+    monkeypatch.setattr(melody, "extract", lambda stems, lines, track: sorta.melody)
     monkeypatch.setattr(youtube, "available", lambda: False)  # whether or not yt-dlp is installed here
-    shed.lyrics = {}  # what Genius has written of each song, by its id there: {id: (its page, the lines)}
+    sorta.lyrics = {}  # what Genius has written of each song, by its id there: {id: (its page, the lines)}
 
     def lyrics(genius_id):
-        if genius_id not in shed.lyrics:
+        if genius_id not in sorta.lyrics:
             raise genius.GeniusError("Couldn't reach Genius (offline)")
-        return shed.lyrics[genius_id]
+        return sorta.lyrics[genius_id]
 
     monkeypatch.setattr(genius, "lyrics", lyrics)
 
@@ -196,15 +197,15 @@ def shed(tmp_path, monkeypatch):
     monkeypatch.setattr(songsterr, "_ask", unreachable)  # its API; a test says what it answers
 
     def sings(samples):  # hears singing in a low tone: 1 s of 16 kHz samples makes bin n n Hz
-        shed.checked.append(1)
+        sorta.checked.append(1)
         return np.argmax(np.abs(np.fft.rfft(samples[:16_000]))) < 300
 
     monkeypatch.setattr(rating, "sings", sings)
-    return shed
+    return sorta
 
 
 def recording(folder, name, seconds=25, hz=196, when=None):
-    """A sound file standing in for a recording. The fake singing check (see `shed`) hears singing in a
+    """A sound file standing in for a recording. The fake singing check (see `sorta`) hears singing in a
     low tone like the default, not a high one."""
     path = folder / name
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -215,7 +216,7 @@ def recording(folder, name, seconds=25, hz=196, when=None):
 
 
 def add_take(library, src, song, start, end, recorded, lines, **tags):
-    """File the part of `src` from `start` to `end` (seconds) as a take, as `shed add` does."""
+    """File the part of `src` from `start` to `end` (seconds) as a take, as `sorta add` does."""
     return library.add_take(library.encode(src, start, end), song, recorded, lines, **tags)
 
 

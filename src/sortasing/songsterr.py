@@ -2,9 +2,9 @@
 
 Songsterr turns away pages and API calls that don't come from a browser (a "Quick check"), so a bookmark does the
 asking: clicked on the song's tab on songsterr.com, it reads where Songsterr keeps that tab (the song, its revision
-and tracks, which the page embeds) and opens Woodshed's page on this Mac with it, in a small window. While `shed reference <song>
+and tracks, which the page embeds) and opens Sortasing's page on this Mac with it, in a small window. While `sorta reference <song>
 --songsterr` waits, that page is served here (Waiting), and hands it on: each track is then downloaded from
-Songsterr's CDN, which serves anyone, and read (score()). The page `shed` opened follows it (/status): reading,
+Songsterr's CDN, which serves anyone, and read (score()). The page `sorta` opened follows it (/status): reading,
 then found, when it closes itself, or why the tab doesn't fit.
 
 - A track is a list of bars, each with its beats: how long (a fraction of a whole note, dots and tuplets counted in),
@@ -18,7 +18,7 @@ then found, when it closes itself, or why the tab doesn't fit.
   of 299 such notes, the text had 298 syllables; on another, 166 for 137 notes: more of its last line written
   than is sung, which falls off the end. Only the first text is read (others would be other verses, on a repeat).
 - Songsterr's API answers anyone where a song's tab is kept (/api/meta/<song>), and which songs match a search
-  (/api/songs): `shed reference --songsterr` asks it (find(), fetch()), and falls back on the bookmark if it
+  (/api/songs): `sorta reference --songsterr` asks it (find(), fetch()), and falls back on the bookmark if it
   doesn't answer, as its pages don't to anything but a browser.
 
 As in songsterr-downloader (github.com/Metaphysics0/songsterr-downloader, MIT), whose bookmarklet this one follows.
@@ -38,7 +38,7 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, urlencode, urlsplit
 
-from woodshed.tab import Score, TabError, played
+from sortasing.tab import Score, TabError, played
 
 PORT = 8766  # the bookmark opens the page there, so it can't change
 CDNS = ("https://dqsljvtekg760.cloudfront.net", "https://d3d3l6a6rcgkaf.cloudfront.net")
@@ -104,7 +104,7 @@ def song(sent) -> Song:
 
 def _ask(path: str, timeout: float = 15):
     """What Songsterr's API answers. Raises TabError."""
-    request = urllib.request.Request(f"{API}/{path}", headers={"User-Agent": "woodshed", "Accept-Encoding": "gzip"})
+    request = urllib.request.Request(f"{API}/{path}", headers={"User-Agent": "sortasing", "Accept-Encoding": "gzip"})
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             body = response.read(8 << 20)
@@ -120,7 +120,7 @@ def _ask(path: str, timeout: float = 15):
 def find(title: str, artist: str | None = None, limit: int = 3) -> list[int]:
     """The songs Songsterr has tabs of under this very title, as it ranks them, this artist's first: the song
     itself, and other tabs of it (as written for another instrument, say, which have no voice). Raises TabError."""
-    from woodshed.lyrics import words
+    from sortasing.lyrics import words
 
     hits = _ask(f"songs?{urlencode({'pattern': f'{artist} {title}' if artist else title, 'size': 20})}")
     wanted, by = words(title), words(artist or "")
@@ -158,7 +158,7 @@ def download(tab: Song, timeout: float = 15) -> list[tuple[Track, dict]]:
         why = ""
         for cdn in CDNS:
             request = urllib.request.Request(f"{cdn}/{tab.id}/{tab.revision}/{tab.image}/{track.part}.json",
-                                             headers={"User-Agent": "woodshed", "Accept-Encoding": "gzip"})
+                                             headers={"User-Agent": "sortasing", "Accept-Encoding": "gzip"})
             try:
                 with urllib.request.urlopen(request, timeout=timeout) as response:
                     body = response.read(64 << 20)
@@ -250,19 +250,19 @@ def search(query: str) -> str:
 
 
 def bookmarklet(port: int = PORT) -> str:
-    """The bookmark, clicked on a song's tab on songsterr.com: it opens a small window of Woodshed's page with where
+    """The bookmark, clicked on a song's tab on songsterr.com: it opens a small window of Sortasing's page with where
     the tab is, which hands it on, and closes once the tab is found (a window a script opened may close itself)."""
     script = """(function () {
   var page = 'http://127.0.0.1:%d/';
   var popup = null;
-  function fail(why) { if (popup) popup.close(); alert('Woodshed: ' + why); }
+  function fail(why) { if (popup) popup.close(); alert('Sortasing: ' + why); }
   var ids = location.pathname.match(/-s(\\d+)/g);
   if (!/(^|\\.)songsterr\\.com$/.test(location.hostname) || !ids) {
     return fail('open a song\\u2019s tab on songsterr.com, then click this bookmark.');
   }
   var id = Number(ids[ids.length - 1].slice(2));
   /* Opened now, on the click: a window opened later, once the page is read again, would be blocked. */
-  popup = window.open('', 'woodshed', 'popup,width=480,height=260');
+  popup = window.open('', 'sortasing', 'popup,width=480,height=260');
   function read(doc) {
     try {
       var current = JSON.parse(doc.getElementById('state').textContent).meta.current;
@@ -293,7 +293,7 @@ def bookmarklet(port: int = PORT) -> str:
 
 _PAGE = """<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Woodshed: a tab from Songsterr</title>
+<title>Sortasing: a tab from Songsterr</title>
 <style>
 :root { color-scheme: light dark; --fg: #1d1d1f; --mut: #6e6e73; --bg: #fafafa; --card: #fff; --bd: #ddd;
         --acc: #2456c7; --ok: #0a7a2f; --bad: #b3261e; }
@@ -317,13 +317,13 @@ body.sending main { padding-top: 1rem; } body.sending #status { margin-top: 0; }
 <h1>A tab of “{song}” from Songsterr</h1>
 <ol>
 <li>The first time: drag this to your bookmarks bar ({bar}):
-  <a class="bookmark" href="{bookmarklet}">To Woodshed</a>
+  <a class="bookmark" href="{bookmarklet}">To Sortasing</a>
   <details class="mut"><summary>Or add it by hand</summary>
-  Make a bookmark of any page, then edit it: name it <b>To Woodshed</b>, and paste this as its address.
+  Make a bookmark of any page, then edit it: name it <b>To Sortasing</b>, and paste this as its address.
   <textarea rows="4" readonly onclick="this.select()">{bookmarklet}</textarea></details></li>
 <li>Open the song’s tab on Songsterr: <a href="{search}" target="_blank" rel="noopener">find “{query}”</a>.
   One with the singer’s track (often named after them, or “Vocals”).</li>
-<li>Click the <b>To Woodshed</b> bookmark there.</li>
+<li>Click the <b>To Sortasing</b> bookmark there.</li>
 </ol>
 <div id="status"></div>
 </main>
@@ -339,7 +339,7 @@ function say(text, kind, note) {
     box.appendChild(small);
   }
 }
-var GONE = 'Woodshed isn’t waiting for a tab anymore: {again}.';
+var GONE = 'Sortasing isn’t waiting for a tab anymore: {again}.';
 
 /* Opened by the bookmark, with the tab after the #: hand it on, then close once it's found. */
 function send() {
@@ -360,9 +360,9 @@ function send() {
   return true;
 }
 
-/* Opened by shed: follow what becomes of the tabs the bookmark sends, and close once one is found. */
+/* Opened by sorta: follow what becomes of the tabs the bookmark sends, and close once one is found. */
 function follow() {
-  say('Waiting for the tab…', '', 'Woodshed stops waiting when you {stop}.');
+  say('Waiting for the tab…', '', 'Sortasing stops waiting when you {stop}.');
   var shown = '';
   function check() {
     fetch('/status').then(function (r) { return r.json(); }).then(function (now) {
@@ -389,7 +389,7 @@ if (!send()) follow();
 
 
 def page(song_name: str, query: str, port: int = PORT, stop: str = "press Ctrl+C in the terminal",
-         again: str = "run shed reference <song> --songsterr again") -> str:
+         again: str = "run sorta reference <song> --songsterr again") -> str:
     """`stop` and `again`: what you do to have it stop waiting for a tab, and wait again."""
     return (_PAGE.replace("{stop}", stop).replace("{again}", again).replace("{song}", escape(song_name)).replace("{query}", escape(query))
             .replace("{search}", escape(search(query))).replace("{bookmarklet}", escape(bookmarklet(port)))
@@ -397,7 +397,7 @@ def page(song_name: str, query: str, port: int = PORT, stop: str = "press Ctrl+C
 
 
 class Waiting(ThreadingHTTPServer):
-    """Woodshed's page while it waits for a tab: what the bookmark sends goes to `received(sent)`, which answers
+    """Sortasing's page while it waits for a tab: what the bookmark sends goes to `received(sent)`, which answers
     (whether it was laid over the recording, what to say); once one is, it stops, when the page that follows it
     has been told (or after LINGER seconds, if none is open)."""
 

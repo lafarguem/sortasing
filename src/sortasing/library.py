@@ -2,7 +2,7 @@
 
 Folders are the source of truth. Each take carries its transcript and rating in its own tags,
 so moving a file to another folder (e.g. in Finder) re-files it, and renaming a folder
-renames the song. A song's reference melody (`shed reference`) is kept in its folder too.
+renames the song. A song's reference melody (`sorta reference`) is kept in its folder too.
 """
 
 import hashlib
@@ -20,16 +20,17 @@ from mutagen import MutagenError
 from mutagen.id3 import ID3, TALB, TDRC, TIT2, TXXX, ID3NoHeaderError
 from mutagen.mp4 import MP4, AtomDataType, MP4FreeForm
 
-from woodshed import audio
-from woodshed.lyrics import bigrams, containment, words
-from woodshed.melody import Melody
-from woodshed.rating import Metrics
+from sortasing import audio
+from sortasing.lyrics import bigrams, containment, words
+from sortasing.melody import Melody
+from sortasing.rating import Metrics
 
 UNSORTED = "Unsorted"
 FORMATS = ("mp3", "m4a")  # how takes are saved: mp3, or Apple Lossless (bigger, but exactly as recorded)
 _INCOMING = ".incoming"
 RAW_STAMP = "%Y-%m-%d_%H-%M-%S"  # how raw recordings waiting in .incoming/ are named: when they started
 _STAMP = "%Y-%m-%d_%H-%M"
+# The tags a take keeps what's known of it in. They're from when this was called Woodshed: takes filed then have them.
 _TRANSCRIPT = "woodshed:transcript"
 _GENIUS_ID = "woodshed:genius_id"
 _ARTIST = "woodshed:original_artist"
@@ -297,7 +298,7 @@ class Library:
                       contour: list[float | None] | None = None, stems=None) -> None:
         """With `contour` and `stems` (isolate.Stems), the recording is kept too, its singer apart from the rest,
         to sing along to."""
-        from woodshed import audio
+        from sortasing import audio
 
         data = {"file": file, "added": f"{datetime.now():%Y-%m-%dT%H:%M}", "melody": json.loads(melody.to_json())}
         if title:

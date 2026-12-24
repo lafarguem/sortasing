@@ -1,4 +1,4 @@
-"""The desktop app's side of Woodshed (desktop.py), driven as the app drives it."""
+"""The desktop app's side of Sortasing (desktop.py), driven as the app drives it."""
 
 import json
 import shutil
@@ -10,8 +10,8 @@ import pytest
 from conftest import SONGS, add_take, mishear, recording
 from test_melody import LINES, sing
 
-from woodshed import config, desktop, filing, models, recorder, songsterr, youtube
-from woodshed.rating import Metrics
+from sortasing import config, desktop, filing, models, recorder, songsterr, youtube
+from sortasing.rating import Metrics
 
 
 class Window:
@@ -36,7 +36,7 @@ class Window:
 
 
 @pytest.fixture
-def app(shed, tmp_path, monkeypatch):
+def app(sorta, tmp_path, monkeypatch):
     window = Window()
     app = desktop.App(window)
     app.window, app.mic = window, recording(tmp_path, "mic.wav")
@@ -60,8 +60,8 @@ def record(app):
     app._recording.join()
 
 
-def test_a_take_is_recorded_named_and_rated(app, shed, rng):
-    shed.heard = mishear(SONGS["Harbor Lights"], 0.2, rng)
+def test_a_take_is_recorded_named_and_rated(app, sorta, rng):
+    sorta.heard = mishear(SONGS["Harbor Lights"], 0.2, rng)
     record(app)
     app.window.wait(lambda: app.window.status() == "question")
     take = app.window.last("takes")["takes"][0]
@@ -69,38 +69,38 @@ def test_a_take_is_recorded_named_and_rated(app, shed, rng):
     app.window.wait(lambda: app.window.status() == "filed")
     result = app.window.last("takes")["takes"][0]["result"]
     assert result["song"] == "Harbor Lights" and result["rating"].startswith("Rated ")
-    assert [len(takes) for takes in shed.library.songs().values()] == [1]
-    assert not shed.library.waiting()
+    assert [len(takes) for takes in sorta.library.songs().values()] == [1]
+    assert not sorta.library.waiting()
 
     time.sleep(1.1)  # takes are named by the second they start
     record(app)  # the next one is recognized
     app.window.wait(lambda: [t["status"] for t in app.window.last("takes")["takes"]] == ["filed", "filed"])
 
 
-def test_a_short_take_is_kept_or_not_as_you_say(app, shed, tmp_path):
+def test_a_short_take_is_kept_or_not_as_you_say(app, sorta, tmp_path):
     app.mic = recording(tmp_path, "short.wav", seconds=5)
     record(app)
     assert app.window.status() == "short"
     app.do({"do": "discard", "take": app.window.last("takes")["takes"][0]["id"]})
-    assert app.window.last("takes")["takes"] == [] and not shed.library.waiting()
+    assert app.window.last("takes")["takes"] == [] and not sorta.library.waiting()
 
     record(app)
     app.do({"do": "keep", "take": app.window.last("takes")["takes"][0]["id"]})
     app.window.wait(lambda: app.window.status() == "question")
 
 
-def test_a_silent_take_says_to_allow_the_microphone(app, shed, tmp_path):
+def test_a_silent_take_says_to_allow_the_microphone(app, sorta, tmp_path):
     app.mic = tmp_path / "silence.wav"
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono:d=3", str(app.mic)], check=True)
     record(app)
-    assert "Privacy & Security" in app.window.last("error")["text"] and not shed.library.waiting()
+    assert "Privacy & Security" in app.window.last("error")["text"] and not sorta.library.waiting()
 
 
-def test_closing_leaves_an_unnamed_take_waiting_and_the_next_time_files_it(app, shed):
+def test_closing_leaves_an_unnamed_take_waiting_and_the_next_time_files_it(app, sorta):
     record(app)
     app.window.wait(lambda: app.window.status() == "question")
     app.close()
-    assert len(shed.library.waiting()) == 1
+    assert len(sorta.library.waiting()) == 1
     app._lock.close()
 
     again = desktop.App(window := Window())
@@ -112,24 +112,24 @@ def test_closing_leaves_an_unnamed_take_waiting_and_the_next_time_files_it(app, 
     again.close()
 
 
-def test_closing_while_recording_keeps_the_take(app, shed):
+def test_closing_while_recording_keeps_the_take(app, sorta):
     app.do({"do": "record"})
     app.window.wait(lambda: app.window.last("level"))
     app.close()
-    assert len(shed.library.waiting()) + len(shed.library.unsorted()) == 1
+    assert len(sorta.library.waiting()) + len(sorta.library.unsorted()) == 1
 
 
-def test_a_take_being_filed_elsewhere_is_left_alone(shed):
-    stuck = shed.library.incoming / "2026-09-22_18-30-00.wav.filing"
+def test_a_take_being_filed_elsewhere_is_left_alone(sorta):
+    stuck = sorta.library.incoming / "2026-09-22_18-30-00.wav.filing"
     stuck.touch()
-    lock = filing.recover(shed.library)
-    assert [p.name for p in shed.library.waiting()] == ["2026-09-22_18-30-00.wav"]
-    shed.library.waiting()[0].rename(stuck)
-    assert filing.recover(shed.library) is None and stuck.exists()
+    lock = filing.recover(sorta.library)
+    assert [p.name for p in sorta.library.waiting()] == ["2026-09-22_18-30-00.wav"]
+    sorta.library.waiting()[0].rename(stuck)
+    assert filing.recover(sorta.library) is None and stuck.exists()
     lock.close()
 
 
-def test_what_is_missing_is_said(shed, monkeypatch):
+def test_what_is_missing_is_said(sorta, monkeypatch):
     monkeypatch.setattr(models, "missing", lambda: ["Whisper"])
     app = desktop.App(window := Window())
     app.open()
@@ -144,7 +144,7 @@ def test_what_is_missing_is_said(shed, monkeypatch):
     assert "Can't read" in window.last("setup")["why"]
 
 
-def test_the_models_are_downloaded_when_asked_then_it_can_record(shed, monkeypatch):
+def test_the_models_are_downloaded_when_asked_then_it_can_record(sorta, monkeypatch):
     missing, runs = [models.RMVPE], []
 
     class Download(subprocess.Popen):
@@ -169,12 +169,12 @@ def test_the_models_are_downloaded_when_asked_then_it_can_record(shed, monkeypat
     assert "no network" in window.last("error")["text"] and window.last("downloading")["done"] is None
     app.do({"do": "download"})
     window.wait(lambda: app.filer.is_alive())
-    assert runs == [(["-m", "woodshed.models"], False)] * 2
+    assert runs == [(["-m", "sortasing.models"], False)] * 2
     assert [s["event"] for s in window.said if s["event"] in ("ready", "error")] == ["ready", "error", "ready"]
     app.close()
 
 
-def test_the_first_time_it_picks_a_microphone(shed, monkeypatch):
+def test_the_first_time_it_picks_a_microphone(sorta, monkeypatch):
     import sounddevice as sd
 
     devices = [{"name": "Earbuds", "max_input_channels": 1}, {"name": "MacBook Pro Microphone", "max_input_channels": 1}]
@@ -182,7 +182,7 @@ def test_the_first_time_it_picks_a_microphone(shed, monkeypatch):
     monkeypatch.setattr(sd.default, "device", [0, 1])
     monkeypatch.setattr(desktop.microphones, "connections", lambda: {
         "Earbuds": "coreaudio_device_type_bluetooth", "MacBook Pro Microphone": "coreaudio_device_type_builtin"})
-    monkeypatch.setenv("WOODSHED_DIR", str(shed.library.root))
+    monkeypatch.setenv("SORTASING_DIR", str(sorta.library.root))
     config.PATH.unlink()
     app = desktop.App(window := Window())
     app.open()
@@ -191,19 +191,19 @@ def test_the_first_time_it_picks_a_microphone(shed, monkeypatch):
 
 
 def test_it_talks_in_json_lines_and_stops_with_the_app(tmp_path):
-    (tmp_path / "woodshed").mkdir()
-    (tmp_path / "woodshed" / "config.toml").write_text("nonsense")
-    done = subprocess.run([sys.executable, "-m", "woodshed.desktop"], input='nonsense\n[]\n{"do": "hello"}\n', text=True,
+    (tmp_path / "sortasing").mkdir()
+    (tmp_path / "sortasing" / "config.toml").write_text("nonsense")
+    done = subprocess.run([sys.executable, "-m", "sortasing.desktop"], input='nonsense\n[]\n{"do": "hello"}\n', text=True,
                           capture_output=True, timeout=30, env={"XDG_CONFIG_HOME": str(tmp_path), "PATH": "/usr/bin"})
     assert done.returncode == 0
     assert [json.loads(line)["event"] for line in done.stdout.splitlines()] == ["setup", "setup"]
 
 
-def test_a_song_is_shown_at_once_then_again_as_its_takes_get_rated(app, shed, tone):
+def test_a_song_is_shown_at_once_then_again_as_its_takes_get_rated(app, sorta, tone):
     from datetime import datetime
 
     for day in (1, 2):
-        add_take(shed.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, day, 20, 0), [])
+        add_take(sorta.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, day, 20, 0), [])
     app.do({"do": "songs"})
     app.window.wait(lambda: app.window.last("songs"))
     assert app.window.last("songs")["songs"] == [
@@ -238,10 +238,10 @@ def saved(app, **settings):
     return next(s for s in app.window.said[before:] if s["event"] in ("saved", "unsaved", "restart"))
 
 
-def test_settings_are_shown_checked_and_saved(app, shed, monkeypatch):
+def test_settings_are_shown_checked_and_saved(app, sorta, monkeypatch):
     import sounddevice as sd
 
-    from woodshed import genius
+    from sortasing import genius
 
     monkeypatch.setattr(sd, "query_devices", lambda device=None: [{"name": "Mic", "max_input_channels": 1}])
     monkeypatch.setattr(desktop.microphones, "connections", lambda: {})
@@ -264,23 +264,23 @@ def test_settings_are_shown_checked_and_saved(app, shed, monkeypatch):
     assert "rejected" in saved(app, genius_token="wrong")["why"] and config.load().genius_token == "secret"
 
 
-def test_the_library_moves_to_another_folder_if_you_say_so(app, shed, tone, tmp_path):
+def test_the_library_moves_to_another_folder_if_you_say_so(app, sorta, tone, tmp_path):
     from datetime import datetime
 
-    add_take(shed.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), [])
+    add_take(sorta.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), [])
     new = tmp_path / "elsewhere"
     assert saved(app, library=str(new))["moves"] and not new.exists()
-    assert "inside" in saved(app, library=str(shed.library.root / "in"), move=True)["why"]
+    assert "inside" in saved(app, library=str(sorta.library.root / "in"), move=True)["why"]
     assert saved(app, library=str(new), move=True)["event"] == "restart"
-    assert (new / "Harbor Lights" / "2026-06-01_20-00.mp3").exists() and not shed.library.root.exists()
+    assert (new / "Harbor Lights" / "2026-06-01_20-00.mp3").exists() and not sorta.library.root.exists()
     assert config.load().library == str(new)
 
 
-def test_the_window_goes_on_while_a_take_is_rated(app, shed, tone, monkeypatch):
+def test_the_window_goes_on_while_a_take_is_rated(app, sorta, tone, monkeypatch):
     import threading
     from datetime import datetime
 
-    add_take(shed.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), [])
+    add_take(sorta.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), [])
     rating, go_on, rate = threading.Event(), threading.Event(), desktop.feedback.rate
 
     def slow(*args, **kwargs):
@@ -306,10 +306,10 @@ def test_a_token_from_the_environment_isnt_written_down(app, monkeypatch):
     assert config.load().genius_token != "from-outside" and app.settings.genius_token == "from-outside"
 
 
-def test_a_move_that_fails_keeps_the_library_where_it_was(app, shed, tone, tmp_path, monkeypatch):
+def test_a_move_that_fails_keeps_the_library_where_it_was(app, sorta, tone, tmp_path, monkeypatch):
     from datetime import datetime
 
-    add_take(shed.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), [])
+    add_take(sorta.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), [])
 
     def fail(old, new):
         raise OSError("disk full")
@@ -326,11 +326,11 @@ VIDEO = youtube.Video("https://www.youtube.com/watch?v=a1", "Harbor Lights (Offi
 
 
 @pytest.fixture
-def harbor(app, shed, tone):
+def harbor(app, sorta, tone):
     from datetime import datetime
 
-    add_take(shed.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES, metrics=Metrics(20, 0.02))
-    shed.melody = sing()
+    add_take(sorta.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES, metrics=Metrics(20, 0.02))
+    sorta.melody = sing()
     return app
 
 
@@ -345,7 +345,7 @@ def referring(app, **asked):
     return over()
 
 
-def test_a_reference_is_found_on_youtube_set_and_removed(harbor, shed, monkeypatch):
+def test_a_reference_is_found_on_youtube_set_and_removed(harbor, sorta, monkeypatch):
     searched, folders = [], []
 
     def download(url, folder):
@@ -364,31 +364,31 @@ def test_a_reference_is_found_on_youtube_set_and_removed(harbor, shed, monkeypat
     said = referring(harbor, do="reference", link=VIDEO.url, artist="The Originals")
 
     assert said["said"].startswith("Rated against the melody of Harbor Lights (Official Audio) from now on (6 lines")
-    assert shed.library.reference("Harbor Lights").file == VIDEO.url and not folders[0].exists()
-    assert shed.library.artist("Harbor Lights") == "The Originals"
+    assert sorta.library.reference("Harbor Lights").file == VIDEO.url and not folders[0].exists()
+    assert sorta.library.artist("Harbor Lights") == "The Originals"
     harbor.window.wait(lambda: (harbor.window.last("song") or {}).get("reference")
                        and harbor.window.last("song")["unrated"] == 0)  # its take's melody is followed by itself
     assert harbor.window.last("song")["reference"]["again"] == {"link": VIDEO.url}
     referring(harbor, do="remove-reference")
-    assert not shed.library.has_reference("Harbor Lights")
+    assert not sorta.library.has_reference("Harbor Lights")
 
 
-def test_a_recording_that_sounds_like_another_song_is_asked_about(harbor, shed):
-    shed.melody = sing(song=["completely other words are sung here all along"] * 6, tune=[[0] * 8] * 6)
+def test_a_recording_that_sounds_like_another_song_is_asked_about(harbor, sorta):
+    sorta.melody = sing(song=["completely other words are sung here all along"] * 6, tune=[[0] * 8] * 6)
     assert referring(harbor, do="reference", file=str(harbor.mic))["unlike"] == ""
-    assert not shed.library.has_reference("Harbor Lights")
+    assert not sorta.library.has_reference("Harbor Lights")
     assert "said" in referring(harbor, do="keep-reference")
-    assert shed.library.has_reference("Harbor Lights")
+    assert sorta.library.has_reference("Harbor Lights")
 
 
-def test_why_a_reference_isnt_set_is_said(harbor, shed, tmp_path, monkeypatch):
+def test_why_a_reference_isnt_set_is_said(harbor, sorta, tmp_path, monkeypatch):
     assert "isn't a link" in referring(harbor, do="reference", link="--exec=rm")["why"]
     (tmp_path / "notes.mp3").write_text("not audio")
     assert "can't be used" in referring(harbor, do="reference", file=str(tmp_path / "notes.mp3"))["why"]
-    shed.melody = sing(order=[0, 1])
+    sorta.melody = sing(order=[0, 1])
     assert "Only 14 words" in referring(harbor, do="reference", file=str(harbor.mic))["why"]
     assert "reference first" in referring(harbor, do="tab")["why"]
-    shed.melody = sing()
+    sorta.melody = sing()
     referring(harbor, do="reference", file=str(harbor.mic))
     assert "Songsterr couldn't be reached" in referring(harbor, do="tab")["why"]
     monkeypatch.setattr(youtube, "search", lambda query: (_ for _ in ()).throw(youtube.YouTubeError("no network")))
@@ -402,11 +402,11 @@ def added(app, *paths):
     return next(s for s in app.window.said[before:] if s["event"] == "note")["text"]
 
 
-def test_recordings_are_added_and_those_unclear_asked_about_last(app, shed, tmp_path, rng):
+def test_recordings_are_added_and_those_unclear_asked_about_last(app, sorta, tmp_path, rng):
     memos = tmp_path / "memos"
     memos.mkdir()
     memo, other = recording(memos, "a.m4a"), recording(memos, "b.mp3")
-    shed.heard = mishear(SONGS["Harbor Lights"], 0.2, rng)
+    sorta.heard = mishear(SONGS["Harbor Lights"], 0.2, rng)
     assert added(app, memos) == "2 recordings to file."
     app.window.wait(lambda: sorted(t["status"] for t in app.window.last("takes")["takes"]) == ["question", "unsure"])
     first = next(t for t in app.window.last("takes")["takes"] if t["status"] == "question")
@@ -414,11 +414,11 @@ def test_recordings_are_added_and_those_unclear_asked_about_last(app, shed, tmp_
     app.do({"do": "answer", "take": first["id"], "answer": {"name": "Harbor Lights"}})
     # The other one is of the same song: that's clear now.
     app.window.wait(lambda: [t["status"] for t in app.window.last("takes")["takes"]] == ["filed", "filed"])
-    assert len(shed.library.songs()["Harbor Lights"]) == 2 and memo.exists() and other.exists()
+    assert len(sorta.library.songs()["Harbor Lights"]) == 2 and memo.exists() and other.exists()
     assert added(app, memos) == "0 recordings to file (left out: 2 already filed)."
 
 
-def test_a_recording_found_in_a_folder_can_be_skipped(app, shed, tmp_path):
+def test_a_recording_found_in_a_folder_can_be_skipped(app, sorta, tmp_path):
     memos = tmp_path / "memos"
     memos.mkdir()
     recording(memos, "a.m4a")
@@ -426,17 +426,17 @@ def test_a_recording_found_in_a_folder_can_be_skipped(app, shed, tmp_path):
     app.window.wait(lambda: app.window.status() == "question")
     app.do({"do": "answer", "take": app.window.last("takes")["takes"][0]["id"], "answer": {"skip": True}})
     app.window.wait(lambda: app.window.status() == "skipped")
-    assert not shed.library.songs() and list(shed.library.skipped().values()) == ["you skipped it"]
+    assert not sorta.library.songs() and list(sorta.library.skipped().values()) == ["you skipped it"]
     assert "1 you skipped it" in added(app, memos)
-    assert not [p for p in shed.library.root.rglob("*.m*") if p.is_file()]
+    assert not [p for p in sorta.library.root.rglob("*.m*") if p.is_file()]
 
 
-@pytest.mark.parametrize("version, assets, told", [("0.14.0", ["Woodshed.dmg"], True), ("0.15.0", ["Woodshed.dmg"], False),
-                                                   ("0.14.0", [], False), ("0.0.0", ["Woodshed.dmg"], False)])
+@pytest.mark.parametrize("version, assets, told", [("0.14.0", ["Sortasing.dmg"], True), ("0.15.0", ["Sortasing.dmg"], False),
+                                                   ("0.14.0", [], False), ("0.0.0", ["Sortasing.dmg"], False)])
 def test_a_newer_version_is_told_of(app, monkeypatch, version, assets, told):
     import io
 
-    monkeypatch.setenv("WOODSHED_APP_VERSION", version)
+    monkeypatch.setenv("SORTASING_APP_VERSION", version)
     release = {"tag_name": "v0.15.0", "assets": [{"name": name} for name in assets]}
     monkeypatch.setattr(desktop.urllib.request, "urlopen", lambda *args, **how: io.BytesIO(json.dumps(release).encode()))
     app._news()
@@ -444,7 +444,7 @@ def test_a_newer_version_is_told_of(app, monkeypatch, version, assets, told):
 
 
 @pytest.fixture
-def tabbed(harbor, shed, monkeypatch):
+def tabbed(harbor, sorta, monkeypatch):
     """Harbor Lights with a reference, and Songsterr's tab of it: two singers on the same notes, and a bass."""
     from test_songsterr import GUITAR, SENT, beat, heard, note, read, track
 
@@ -464,26 +464,26 @@ def tabbed(harbor, shed, monkeypatch):
     return harbor
 
 
-def test_a_reference_can_come_with_its_tab_and_another_of_its_tracks_be_picked(tabbed, shed):
+def test_a_reference_can_come_with_its_tab_and_another_of_its_tracks_be_picked(tabbed, sorta):
     said = referring(tabbed, do="reference", file=str(tabbed.mic), tab=True)["said"]
     assert "Rated against the melody" in said and "Singing along to “Harbor Lights” now goes by" in said
     assert "--track" not in said
-    assert shed.library.reference("Harbor Lights").tab["tracks"] == ["Singer", "Singer 2", "Bass"]
+    assert sorta.library.reference("Harbor Lights").tab["tracks"] == ["Singer", "Singer 2", "Bass"]
     for name in ("Singer 2", "Singer"):  # its whole name, though the other's starts the same
         assert "said" in referring(tabbed, do="tab", track=name)
-        assert shed.library.reference("Harbor Lights").tab["track"] == name
+        assert sorta.library.reference("Harbor Lights").tab["track"] == name
     assert "None of the tracks" in referring(tabbed, do="tab", track="Bass")["why"]
-    assert shed.library.reference("Harbor Lights").tab["track"] == "Singer"
+    assert sorta.library.reference("Harbor Lights").tab["track"] == "Singer"
 
 
-def test_a_reference_without_a_tab_on_songsterr_is_still_set(tabbed, shed, monkeypatch):
+def test_a_reference_without_a_tab_on_songsterr_is_still_set(tabbed, sorta, monkeypatch):
     monkeypatch.setattr(songsterr, "find", lambda title, artist=None: [])
     said = referring(tabbed, do="reference", file=str(tabbed.mic), tab=True)["said"]
     assert said.endswith("No tab: Songsterr has no tab called “Harbor Lights”.")
-    assert shed.library.has_reference("Harbor Lights")
+    assert sorta.library.has_reference("Harbor Lights")
 
 
-def test_the_bookmark_sends_a_tab(tabbed, shed, monkeypatch):
+def test_the_bookmark_sends_a_tab(tabbed, sorta, monkeypatch):
     import socket
     import urllib.request
 
@@ -499,7 +499,7 @@ def test_the_bookmark_sends_a_tab(tabbed, shed, monkeypatch):
     assert referring(tabbed, do="wait-tab")["waiting"] == ""
     tabbed.window.wait(lambda: opened)
     page = urllib.request.urlopen(opened[0]).read().decode()
-    assert "Stop waiting in Woodshed" in page and "terminal" not in page.lower()
+    assert "Stop waiting in Sortasing" in page and "terminal" not in page.lower()
     assert referring(tabbed, do="stop-waiting")["said"] == ""
     with pytest.raises(OSError):
         urllib.request.urlopen(opened[0])
@@ -514,22 +514,22 @@ def test_the_bookmark_sends_a_tab(tabbed, shed, monkeypatch):
     assert "Can't read it" in tabbed.window.last("reference")["waiting"]
     assert send(tabbed.sent)["ok"] is True
     assert "now goes by" in tabbed.window.last("reference")["said"]
-    assert shed.library.reference("Harbor Lights").tab["file"] == tabbed.sent["url"]
+    assert sorta.library.reference("Harbor Lights").tab["file"] == tabbed.sent["url"]
 
 
-def test_one_of_several_recordings_that_dont_match_is_got_again(harbor, shed, tone):
+def test_one_of_several_recordings_that_dont_match_is_got_again(harbor, sorta, tone):
     from datetime import datetime
 
-    add_take(shed.library, tone, "Gravel Road", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
-    shed.melody = sing(song=["completely other words are sung here all along"] * 6, tune=[[0] * 8] * 6)
+    add_take(sorta.library, tone, "Gravel Road", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
+    sorta.melody = sing(song=["completely other words are sung here all along"] * 6, tune=[[0] * 8] * 6)
     for title in ("Harbor Lights", "Gravel Road"):
         assert "unlike" in referring(harbor, do="reference", title=title, file=str(harbor.mic))
     for title in ("Harbor Lights", "Gravel Road"):  # only the last is still at hand
         assert "said" in referring(harbor, do="keep-reference", title=title)
-        assert shed.library.has_reference(title)
+        assert sorta.library.has_reference(title)
 
 
-def test_the_app_puts_up_the_page_for_the_phone(app, shed, tmp_path, rng, monkeypatch):
+def test_the_app_puts_up_the_page_for_the_phone(app, sorta, tmp_path, rng, monkeypatch):
     import http.client
     import socket
     import ssl
@@ -562,12 +562,12 @@ def test_the_app_puts_up_the_page_for_the_phone(app, shed, tmp_path, rng, monkey
     key = said["links"][0].split("key=")[1]
     assert b'data-from="app"' in ask("GET", f"/?key={key}")
 
-    shed.heard = mishear(SONGS["Harbor Lights"], 0.2, rng)
-    ask("POST", "/takes", app.mic.read_bytes(), {"X-Woodshed-Key": key, "Content-Type": "audio/wav"})
+    sorta.heard = mishear(SONGS["Harbor Lights"], 0.2, rng)
+    ask("POST", "/takes", app.mic.read_bytes(), {"X-Sortasing-Key": key, "Content-Type": "audio/wav"})
     app.window.wait(lambda: app.window.status() == "question")  # in the window too
-    take = json.loads(ask("GET", "/takes", headers={"X-Woodshed-Key": key}))["takes"][0]
+    take = json.loads(ask("GET", "/takes", headers={"X-Sortasing-Key": key}))["takes"][0]
     ask("POST", f"/takes/{take['id']}/answer", json.dumps({"name": "Harbor Lights"}),
-        {"X-Woodshed-Key": key, "Content-Type": "application/json"})
+        {"X-Sortasing-Key": key, "Content-Type": "application/json"})
     app.window.wait(lambda: app.window.status() == "filed")
 
     assert phone_said(on=False)["on"] is False and not config.load().phone
@@ -584,4 +584,4 @@ def test_the_phones_port_taken_is_said(app, monkeypatch):
         monkeypatch.setattr(desktop.phone, "PORT", taken.getsockname()[1])
         app.do({"do": "phone", "on": True})
         app.window.wait(lambda: app.window.last("phone"))
-    assert not app.window.last("phone")["on"] and "shed serve" in app.window.last("phone")["why"]
+    assert not app.window.last("phone")["on"] and "sorta serve" in app.window.last("phone")["why"]

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from test_melody import LINES, sing
 
-from woodshed import along, rating, rmvpe
+from sortasing import along, rating, rmvpe
 
 
 @pytest.fixture

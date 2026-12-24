@@ -1,4 +1,4 @@
-// The Phone view: the page to record from your phone (src/woodshed/phone.py), which this app puts up on your Wi-Fi.
+// The Phone view: the page to record from your phone (src/sortasing/phone.py), which this app puts up on your Wi-Fi.
 "use strict";
 
 heard.phone = ({ on, links, code, why }) => {
@@ -14,11 +14,11 @@ heard.phone = ({ on, links, code, why }) => {
     for (const link of links) list.append(make("li", link));
     parts.push(picture, make("p", "Scan this with your phone, on the same Wi-Fi as this Mac. Or type one of these links; "
       + "the one ending in .local keeps working when the Mac's address changes, if your phone can open it:", "dim"), list,
-      make("p", "Your phone warns that the connection isn't private, as the page uses a certificate of Woodshed's own: go on "
+      make("p", "Your phone warns that the connection isn't private, as the page uses a certificate of its own: go on "
         + "anyway. If macOS asks whether to accept incoming connections, allow them. Whoever has the link can use the page, "
         + "so keep it to yourself.", "dim"),
       button("Turn it off", () => send("phone", { on: false })),
-      make("p", "It's up whenever Woodshed is open and the Mac awake.", "dim"));
+      make("p", "It's up whenever Sortasing is open and the Mac awake.", "dim"));
   } else parts.push(button(why ? "Try again" : "Turn it on", () => send("phone", { on: true })));
   $("phone-view").replaceChildren(...parts);
 };

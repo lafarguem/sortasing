@@ -1,5 +1,5 @@
-"""Rating a song against a reference melody: `shed reference`, and what filing, `progress` and `play` then
-say. The models are faked (see `shed` in conftest.py), and the melodies made up note by note (test_melody.py)."""
+"""Rating a song against a reference melody: `sorta reference`, and what filing, `progress` and `play` then
+say. The models are faked (see `sorta` in conftest.py), and the melodies made up note by note (test_melody.py)."""
 
 import contextlib
 import json
@@ -10,9 +10,9 @@ import pytest
 from conftest import SONGS, add_take, mishear, recording
 from test_melody import LINES, lines_off, sing
 
-from woodshed import cli, feedback, melody, player, references, widgets, youtube
-from woodshed.lyrics import words
-from woodshed.rating import Metrics
+from sortasing import cli, feedback, melody, player, references, widgets, youtube
+from sortasing.lyrics import words
+from sortasing.rating import Metrics
 
 
 def text(result):
@@ -20,16 +20,16 @@ def text(result):
 
 
 @pytest.fixture
-def harbor(shed, tone, tmp_path):
-    """Harbor Lights with one take, filed before Woodshed kept melodies, and a recording of the original."""
-    add_take(shed.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES, metrics=Metrics(20, 0.02))
-    shed.original = recording(tmp_path, "original.mp3")
-    return shed
+def harbor(sorta, tone, tmp_path):
+    """Harbor Lights with one take, filed before Sortasing kept melodies, and a recording of the original."""
+    add_take(sorta.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES, metrics=Metrics(20, 0.02))
+    sorta.original = recording(tmp_path, "original.mp3")
+    return sorta
 
 
-def set_reference(shed, melody=None):
-    shed.melody = melody or sing()
-    result = shed("reference", "harbor", str(shed.original))
+def set_reference(sorta, melody=None):
+    sorta.melody = melody or sing()
+    result = sorta("reference", "harbor", str(sorta.original))
     assert result.exit_code == 0, result.output
     return result
 
@@ -37,7 +37,7 @@ def set_reference(shed, melody=None):
 def test_a_reference_is_set_shown_and_removed(harbor):
     result = set_reference(harbor)
     assert "“Harbor Lights” is now rated against the melody of original.mp3 (6 lines heard)" in text(result)
-    assert "1 of its takes was filed before Woodshed kept their melody" in text(result)
+    assert "1 of its takes was filed before Sortasing kept their melody" in text(result)
     assert "Reference" in text(harbor("songs")) and "✓" in text(harbor("songs"))
     shown = text(harbor("reference", "harbor"))
     assert "“Harbor Lights” is rated against the melody of" in shown and "original.mp3" in shown
@@ -182,8 +182,8 @@ def test_a_reference_analyzed_by_an_older_version_is_set_again(harbor):
     result = harbor("progress", "harbor")
 
     assert result.exit_code == 0, result.output
-    assert "was analyzed by an older version of Woodshed, so it's rated against its scale" in text(result)
-    assert "shed reference 'Harbor Lights'" in text(result) and "20¢ off" in text(result)
+    assert "was analyzed by an older version of Sortasing, so it's rated against its scale" in text(result)
+    assert "sorta reference 'Harbor Lights'" in text(result) and "20¢ off" in text(result)
 
 
 @pytest.fixture
@@ -318,13 +318,13 @@ def test_without_yt_dlp_youre_told_how_to_get_it(harbor):
         assert result.exit_code == 1 and "needs yt-dlp: brew install yt-dlp" in text(result)
 
 
-def test_a_new_songs_first_take_says_how_to_rate_it_on_the_melody(shed, tone, tmp_path, rng):
-    shed.heard = mishear(SONGS["Gravel Road"], 0.3, rng)
-    first = shed("add", str(tone), input="Gravel Road\n")
-    second = shed("add", str(recording(tmp_path, "memo.m4a")))
+def test_a_new_songs_first_take_says_how_to_rate_it_on_the_melody(sorta, tone, tmp_path, rng):
+    sorta.heard = mishear(SONGS["Gravel Road"], 0.3, rng)
+    first = sorta("add", str(tone), input="Gravel Road\n")
+    second = sorta("add", str(recording(tmp_path, "memo.m4a")))
 
-    assert "To rate your pitch against the original's melody: shed reference 'Gravel Road'" in text(first)
-    assert "shed reference" not in text(second)
+    assert "To rate your pitch against the original's melody: sorta reference 'Gravel Road'" in text(first)
+    assert "sorta reference" not in text(second)
 
 
 @pytest.mark.parametrize("keys, downloaded", [(["down", "enter"], ["https://www.youtube.com/watch?v=b2"]),
@@ -351,7 +351,7 @@ def test_any_take_is_shown_against_the_melody(harbor, tone):
     first = harbor("progress", "harbor", "--take", "1")
 
     assert "Take 2 against the melody: No line strays 60¢ or more from the melody" in text(latest)
-    assert "One take in detail: shed progress 'Harbor Lights' --take N" in text(latest)
+    assert "One take in detail: sorta progress 'Harbor Lights' --take N" in text(latest)
     assert first.exit_code == 0, first.output
     assert "Harbor Lights, take 1 of 2, recorded 2026-06-01 20:00" in text(first)
     assert ("Pitch, against the melody (6 lines compared): Typically 0¢ off, either way (10/10 at 15¢, "
@@ -389,7 +389,7 @@ def test_a_take_is_told_its_lines_closest_to_the_melody_too(harbor, tmp_path, rn
 
 @pytest.fixture
 def practiced(harbor, tone):
-    """Harbor Lights with a reference, and four takes: the first (filed before Woodshed kept melodies) sings three
+    """Harbor Lights with a reference, and four takes: the first (filed before Sortasing kept melodies) sings three
     lines on the melody; the other three sing the third line flat, and one of them the fifth line sharp."""
     set_reference(harbor)
     for day, sung in ((2, lines_off({2: -100, 4: 80})), (3, lines_off({2: -90})), (4, lines_off({2: -110}))):
@@ -407,7 +407,7 @@ def test_progress_tells_the_lines_off_take_after_take_and_those_on_the_melody(pr
             f"under · under in 3 of 3 takes Closest to it: “{LINES[0]}” typically 0¢ off · within 20¢ in 4 of 4 takes "
             f"“{LINES[1]}” typically 0¢ off · within 20¢ in 4 of 4 takes “{LINES[3]}” typically 0¢ off") in text(result)
     assert LINES[4] not in text(result).split("Line by line")[1]  # off once: no pattern
-    assert "Every line: shed progress 'Harbor Lights' --lines" in text(result)
+    assert "Every line: sorta progress 'Harbor Lights' --lines" in text(result)
 
 
 def test_lines_are_judged_on_the_latest_takes(practiced, monkeypatch):
@@ -433,7 +433,7 @@ def test_every_line_in_detail(practiced):
 def test_lines_need_a_reference(harbor):
     result = harbor("progress", "harbor", "--lines")
     assert result.exit_code == 1 and "“Harbor Lights” has no reference recording, so there's no melody to follow " \
-                                      "its lines against. Give it one: shed reference 'Harbor Lights'" in text(result)
+                                      "its lines against. Give it one: sorta reference 'Harbor Lights'" in text(result)
     both = harbor("progress", "harbor", "--lines", "--take", "1")
     assert both.exit_code == 1 and "Choose one of --take and --lines" in text(both)
 
@@ -457,7 +457,7 @@ def test_a_reference_set_before_recordings_were_kept_cant_be_sung_along_to(harbo
 
 
 def test_singing_along_shows_the_lyrics_genius_has_of_a_recognized_song(harbor, tone):
-    from woodshed import along
+    from sortasing import along
 
     misheard = sing(hear=lambda w: {"harbor": "arbor"}.get(w, w))
     result = set_reference(harbor, misheard)  # Genius never recognized a take of it: the words heard
@@ -485,7 +485,7 @@ def test_singing_along_shows_the_lyrics_genius_has_of_a_recognized_song(harbor, 
 
 
 def test_a_batch_asks_every_question_first_then_sets_each_reference_and_looks_for_its_tab(online, tone, monkeypatch):
-    from woodshed import songsterr
+    from sortasing import songsterr
 
     add_take(online.library, tone, "Night River", 3, 7, datetime(2026, 6, 3, 20, 0), LINES)
     asked = []
@@ -512,7 +512,7 @@ def test_a_batch_names_its_songs_and_wont_take_a_recording(online):
 
 
 def test_a_song_that_fails_in_a_batch_doesnt_stop_the_others(online, tone, monkeypatch):
-    from woodshed import songsterr
+    from sortasing import songsterr
 
     add_take(online.library, tone, "Night River", 3, 7, datetime(2026, 6, 3, 20, 0), LINES)
     monkeypatch.setattr(songsterr, "find", lambda title, artist=None: [])

@@ -1,4 +1,4 @@
-"""A tab from Songsterr (songsterr.py): what the bookmark sends, downloading its tracks, reading them, and `shed
+"""A tab from Songsterr (songsterr.py): what the bookmark sends, downloading its tracks, reading them, and `sorta
 reference --songsterr` waiting for one."""
 
 import gzip
@@ -13,7 +13,7 @@ import pytest
 from test_reference import harbor, set_reference, text  # noqa: F401 (a fixture)
 from test_tab import heard
 
-from woodshed import songsterr, tab
+from sortasing import songsterr, tab
 
 GUITAR = [64, 59, 55, 50, 45, 40]  # the highest string first, as Songsterr lists them
 SENT = {"songId": 27, "revisionId": 5184162, "image": "v5-2-1-GEwclkOmjsFXZOxQ", "title": "Harbor Lights",
@@ -127,7 +127,7 @@ def test_tracks_are_downloaded_but_the_drums_from_another_cdn_if_need_be(monkeyp
         songsterr.download(songsterr.song({**SENT, "tracks": SENT["tracks"][1:]}))
 
 
-def test_the_bookmark_opens_woodshed_with_the_tab():
+def test_the_bookmark_opens_sortasing_with_the_tab():
     link = songsterr.bookmarklet(8766)
     assert link.startswith("javascript:") and "http://127.0.0.1:8766/" in unquote(link)
     page = songsterr.page("Harbor <Lights>", "The Tides Harbor Lights")
@@ -306,9 +306,9 @@ def test_shed_reference_asks_songsterr_before_the_bookmark_and_times_the_lyrics_
     from conftest import add_take
     from test_melody import LINES
 
-    from woodshed import references
-    from woodshed.lyrics import words
-    from woodshed.melody import Melody
+    from sortasing import references
+    from sortasing.lyrics import words
+    from sortasing.melody import Melody
 
     add_take(harbor.library, tone, "Harbor Lights", 8, 13, datetime(2026, 6, 2, 20, 0), LINES, genius_id=7)
     harbor.lyrics[7] = ("https://genius.com/harbor-lights-lyrics", LINES)

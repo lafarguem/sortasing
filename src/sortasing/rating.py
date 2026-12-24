@@ -8,14 +8,14 @@ What's measured, and stored with each take:
   worse; against the scale's 7, errors up to 100¢ show, and random notes land around 38¢. RMVPE tracks your voice in the recording as is: on synthetic takes it read within 1.4¢ of the
   truth, against 3-5¢ too harsh for CREPE or RMVPE on the separated voice. With vibrato, scoops
   into notes and falls off them, it still read within 2-3¢; on a real voice, it agreed with YIN
-  (an unrelated pitch tracker) within 1¢ overall. When the song has a reference recording (`shed
+  (an unrelated pitch tracker) within 1¢ overall. When the song has a reference recording (`sorta
   reference`), pitch is scored against its melody instead: see melody.py.
 - timing: how much your tempo wanders, as the spread of the local tempo across the song. It
   follows the instrument's attacks (strums, piano chords); for sustained sounds with hardly any
   (organ, pads, bowed strings), it follows when the chords change instead. It catches rushing
   and dragging; not the timing of individual notes, nor stops.
 
-Scores out of 10 are derived from those numbers with reference points (`shed init` can change
+Scores out of 10 are derived from those numbers with reference points (`sorta init` can change
 them), so they can be retuned without re-analyzing any take. They're judgment calls, not standards,
 set so that professional recordings score 8-10.
 """
@@ -25,7 +25,7 @@ from dataclasses import asdict, dataclass
 
 import numpy as np
 
-from woodshed.isolate import Stems
+from sortasing.isolate import Stems
 
 VERSION = 2  # bump when a measurement changes, so older takes get re-analyzed
 METRICS = ("pitch", "timing")
@@ -131,7 +131,7 @@ class Track:
 
 def pitch_track(stems: Stems) -> Track:
     """RMVPE reads the voice from the take as recorded (see the pitch notes at the top)."""
-    from woodshed import rmvpe
+    from sortasing import rmvpe
 
     f0, confidence = rmvpe.pitch(stems.mix_16k())
     return Track(f0, confidence, _tuning(stems.accompaniment, stems.rate), rmvpe.HOP_SECONDS)
@@ -184,7 +184,7 @@ def sings(samples: np.ndarray) -> bool:
     middle three minutes. Singing holds its notes, speech glides from pitch to pitch: so it counts the
     notes held 200 ms or more, per minute that a voice is heard (however long the instrument plays alone).
     RMVPE reads the voice straight from the recording, in about a second per minute."""
-    from woodshed import rmvpe
+    from sortasing import rmvpe
 
     rate = 16_000
     middle = samples[max(0, len(samples) // 2 - 90 * rate): len(samples) // 2 + 90 * rate]

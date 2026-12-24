@@ -1747,6 +1747,44 @@ wheels = [
 ]
 
 [[package]]
+name = "sortasing"
+version = "0.15.0"
+source = { editable = "." }
+dependencies = [
+    { name = "demucs" },
+    { name = "librosa" },
+    { name = "mlx-whisper" },
+    { name = "mutagen" },
+    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'" },
+    { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
+    { name = "rich" },
+    { name = "segno" },
+    { name = "sounddevice" },
+    { name = "typer" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "demucs", specifier = ">=4.1.0" },
+    { name = "librosa", specifier = ">=0.11.0" },
+    { name = "mlx-whisper", specifier = ">=0.4" },
+    { name = "mutagen", specifier = ">=1.47" },
+    { name = "numpy", specifier = ">=1.26" },
+    { name = "rich", specifier = ">=13" },
+    { name = "segno", specifier = ">=1.6" },
+    { name = "sounddevice", specifier = ">=0.5" },
+    { name = "typer", specifier = ">=0.12" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8" }]
+
+[[package]]
 name = "sounddevice"
 version = "0.5.6"
 source = { registry = "https://pypi.org/simple" }
@@ -2054,41 +2092,3 @@ sdist = { url = "https://files.pythonhosted.org/packages/e3/05/b17359e1cefb4f909
 wheels = [
     { url = "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl", hash = "sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3", size = 135717, upload-time = "2026-09-15T19:29:34.577Z" },
 ]
-
-[[package]]
-name = "woodshed"
-version = "0.15.0"
-source = { editable = "." }
-dependencies = [
-    { name = "demucs" },
-    { name = "librosa" },
-    { name = "mlx-whisper" },
-    { name = "mutagen" },
-    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'" },
-    { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
-    { name = "rich" },
-    { name = "segno" },
-    { name = "sounddevice" },
-    { name = "typer" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "demucs", specifier = ">=4.1.0" },
-    { name = "librosa", specifier = ">=0.11.0" },
-    { name = "mlx-whisper", specifier = ">=0.4" },
-    { name = "mutagen", specifier = ">=1.47" },
-    { name = "numpy", specifier = ">=1.26" },
-    { name = "rich", specifier = ">=13" },
-    { name = "segno", specifier = ">=1.6" },
-    { name = "sounddevice", specifier = ">=0.5" },
-    { name = "typer", specifier = ">=0.12" },
-]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=8" }]

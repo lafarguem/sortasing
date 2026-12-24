@@ -1,6 +1,6 @@
 import pytest
 
-from woodshed import genius
+from sortasing import genius
 
 
 def hit(title, artist, id):

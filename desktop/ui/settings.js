@@ -1,4 +1,4 @@
-// The Settings view: what `shed init` asks (src/woodshed/config.py).
+// The Settings view: what `sorta init` asks (src/sortasing/config.py).
 "use strict";
 
 const settingsView = $("settings-view");
@@ -51,7 +51,7 @@ heard.settings = ({ settings, defaults, microphones }) => {
   const forget = make("label"), box = make("input");
   Object.assign(box, { type: "checkbox", name: "forget" });
   forget.append(box, " Remove the saved token");
-  section("Genius access token (optional)", make("p", "It lets Woodshed recognize songs you haven't recorded yet. Create a free "
+  section("Genius access token (optional)", make("p", "It lets Sortasing recognize songs you haven't recorded yet. Create a free "
     + "API client at genius.com/api-clients, then click “Generate Access Token”.", "dim"), token, ...(settings.genius_token ? [forget] : []));
 
   const points = make("div", undefined, "points");

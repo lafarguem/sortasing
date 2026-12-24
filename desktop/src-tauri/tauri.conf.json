@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Woodshed",
-  "identifier": "io.github.lafarguem.woodshed",
+  "productName": "Sortasing",
+  "identifier": "io.github.lafarguem.sortasing",
   "build": {
     "beforeDevCommand": {
       "script": "sh get-uv.sh",
@@ -18,7 +18,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Woodshed",
+        "title": "Sortasing",
         "width": 860,
         "height": 800,
         "minWidth": 460,
@@ -55,9 +55,9 @@
       "binaries/uv"
     ],
     "resources": {
-      "../../src/woodshed/*.py": "python/woodshed/",
-      "../../src/woodshed/*.html": "python/woodshed/",
-      "../../src/woodshed/*.png": "python/woodshed/",
+      "../../src/sortasing/*.py": "python/sortasing/",
+      "../../src/sortasing/*.html": "python/sortasing/",
+      "../../src/sortasing/*.png": "python/sortasing/",
       "../../pyproject.toml": "python/pyproject.toml",
       "../../uv.lock": "python/uv.lock",
       "../programs.txt": "python/programs.txt"

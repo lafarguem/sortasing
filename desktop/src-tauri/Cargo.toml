@@ -1,7 +1,7 @@
 [package]
-name = "woodshed-desktop"
-version = "0.0.0" # the release workflow gives the app Woodshed's own
-description = "Woodshed's desktop app"
+name = "sortasing-desktop"
+version = "0.0.0" # the release workflow gives the app Sortasing's own
+description = "Sortasing's desktop app"
 edition = "2021"
 license = "MIT"
 

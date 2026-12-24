@@ -1,9 +1,9 @@
-"""The models Woodshed runs on your Mac. `shed init` downloads them once; after that
+"""The models Sortasing runs on your Mac. `sorta init` downloads them once; after that
 recognition works offline (apart from the Genius lookup)."""
 
 import threading
 
-from woodshed import isolate, transcribe
+from sortasing import isolate, transcribe
 
 WHISPER, DEMUCS, RMVPE = "Whisper (lyrics)", "Demucs (voice isolation)", "RMVPE (pitch)"
 SIZES = {WHISPER: 1_614_000_000, DEMUCS: 84_000_000, RMVPE: 181_000_000}  # to download, in bytes
@@ -26,10 +26,10 @@ def check() -> None:
 
 
 def missing() -> list[str]:
-    """Models that aren't fully downloaded yet (e.g. after an interrupted `shed init`). Checked without going online."""
+    """Models that aren't fully downloaded yet (e.g. after an interrupted `sorta init`). Checked without going online."""
     from huggingface_hub import snapshot_download
 
-    from woodshed import rmvpe  # imports torch, which takes half a second: only when a command needs the models
+    from sortasing import rmvpe  # imports torch, which takes half a second: only when a command needs the models
 
     absent = []
     try:  # Whisper comes as a whole repo, whose cached file list says whether the snapshot is complete
@@ -67,7 +67,7 @@ def download() -> None:
     from demucs.hf import get_hf_model
     from huggingface_hub import hf_hub_download, snapshot_download
 
-    from woodshed import rmvpe
+    from sortasing import rmvpe
 
     snapshot_download(transcribe.MODEL)
     get_hf_model(isolate.MODEL)  # from HF_REPO, and no fallback: a failed download should say so

@@ -1,6 +1,6 @@
-//! What the app installs the first time, and again when an update needs other packages: Python and Woodshed's
+//! What the app installs the first time, and again when an update needs other packages: Python and Sortasing's
 //! packages, with the uv it ships and exactly as uv.lock says, and ffmpeg. All in its own folder: it leaves your
-//! other Pythons alone. Woodshed's own code isn't installed: it runs from the app.
+//! other Pythons alone. Sortasing's own code isn't installed: it runs from the app.
 
 use std::collections::VecDeque;
 use std::fs;
@@ -19,7 +19,7 @@ const PYTHON_VERSION: &str = "3.14";
 pub struct Working(pub Mutex<Option<Child>>);
 
 pub struct Installation {
-    /// Woodshed's code, with uv.lock and programs.txt, in the app.
+    /// Sortasing's code, with uv.lock and programs.txt, in the app.
     code: PathBuf,
     /// Everything installed.
     data: PathBuf,

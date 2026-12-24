@@ -6,8 +6,8 @@ import sys
 
 import pytest
 
-from woodshed import youtube
-from woodshed.youtube import Video
+from sortasing import youtube
+from sortasing.youtube import Video
 
 FAKE_YT_DLP = """#!{python}
 import json, sys

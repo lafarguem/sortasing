@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Woodshed</title>
+<title>Sortasing</title>
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
-<meta name="apple-mobile-web-app-title" content="Woodshed">
+<meta name="apple-mobile-web-app-title" content="Sortasing">
 <style>
   :root { --bg: #f6f4ef; --fg: #1d1b18; --dim: #6f6a61; --accent: #c0392b; --ok: #2e7d4f; --card: #fff;
           --line: rgba(29, 27, 24, .14); --lift: 0 1px 2px rgba(29, 27, 24, .07); }
@@ -157,7 +157,7 @@
 </style>
 </head>
 <body>
-  <h1>Woodshed</h1>
+  <h1>Sortasing</h1>
   <div class="tabs"><button type="button" id="tab-record" class="on">Record</button><button type="button"
     id="tab-library">Library</button><button type="button" id="tab-sing">Sing</button><button type="button" id="tab-replay">Replay</button><button type="button"
     id="tab-tune">Tune</button></div>
@@ -249,17 +249,17 @@
 const asked = new URLSearchParams(location.search), key = asked.get("key");
 // In the desktop app's window, which has tabs of its own: it says which of this page's to show.
 const APP = asked.get("in") === "app";
-// Served by the desktop app to your phone, rather than by `shed serve`.
+// Served by the desktop app to your phone, rather than by `sorta serve`.
 const FROM_APP = document.body.dataset.from === "app";
-const GONE = APP ? "Woodshed didn't answer: close it, and open it again." : FROM_APP ? "Your Mac didn't answer: is Woodshed open there?"
-  : "Your Mac didn't answer: is shed serve still running?";
-const GONE_MEANWHILE = APP ? GONE : FROM_APP ? "Your Mac didn't answer: is Woodshed open there, and the phone on the same Wi-Fi?"
-  : "Your Mac didn't answer: is shed serve still running, and the phone on the same Wi-Fi?";
-const ALLOW = APP ? "The microphone isn't allowed: allow Woodshed in System Settings → Privacy & Security → Microphone, then "
+const GONE = APP ? "Sortasing didn't answer: close it, and open it again." : FROM_APP ? "Your Mac didn't answer: is Sortasing open there?"
+  : "Your Mac didn't answer: is sorta serve still running?";
+const GONE_MEANWHILE = APP ? GONE : FROM_APP ? "Your Mac didn't answer: is Sortasing open there, and the phone on the same Wi-Fi?"
+  : "Your Mac didn't answer: is sorta serve still running, and the phone on the same Wi-Fi?";
+const ALLOW = APP ? "The microphone isn't allowed: allow Sortasing in System Settings → Privacy & Security → Microphone, then "
   : "The microphone isn't allowed: allow it for this page (the icon next to the address), then ";
-const SET_REFERENCE = APP || FROM_APP ? (APP ? "" : "in Woodshed on your Mac, ") + "open a song in the Library, and set its " +
-  "reference. One set before Woodshed 0.9 has to be set again." : "set a song's reference on your Mac with shed reference (again, if it was set before Woodshed 0.9).";
-const STOPPED = FROM_APP ? "Woodshed was closed on your Mac, or its page for the phone turned off." : "shed serve was stopped on your Mac.";
+const SET_REFERENCE = APP || FROM_APP ? (APP ? "" : "in Sortasing on your Mac, ") + "open a song in the Library, and set its " +
+  "reference. One set before version 0.9 has to be set again." : "set a song's reference on your Mac with sorta reference (again, if it was set before Sortasing 0.9).";
+const STOPPED = FROM_APP ? "Sortasing was closed on your Mac, or its page for the phone turned off." : "sorta serve was stopped on your Mac.";
 const $ = (id) => document.getElementById(id);
 const button = $("record"), status = $("status");
 let recorder = null, stream = null, chunks = [], started = 0, ticker = 0, wakeLock = null, audioContext = null;
@@ -277,7 +277,7 @@ const FIND = "find";  // the picker's choice that asks to use the microphone, fo
 
 // The microphone picked (on any tab, kept for next time), or the phone's usual one if it's gone (a headset put away).
 async function microphone() {
-  const wanted = kept("woodshed-mic");
+  const wanted = kept("sortasing-mic");
   let found;
   try {
     found = await navigator.mediaDevices.getUserMedia({ audio: wanted ? { ...MUSIC, deviceId: { exact: wanted } } : MUSIC });
@@ -309,7 +309,7 @@ async function showMicrophones(listening) {
   } catch (_) { /* none to pick from */ }
   const select = $("mic"), named = inputs.filter((input) => input.deviceId && input.label);
   const track = listening && listening.getAudioTracks()[0];
-  const used = [track && track.getSettings ? track.getSettings().deviceId : null, kept("woodshed-mic")].find(
+  const used = [track && track.getSettings ? track.getSettings().deviceId : null, kept("sortasing-mic")].find(
     (id) => named.some((input) => input.deviceId === id));
   const option = (text, value) => { const choice = element("option", text); choice.value = value; return choice; };
   if (named.length) {
@@ -392,7 +392,7 @@ function finish() {
 const LEFT = "It's kept on the phone, and is sent once your Mac answers.";
 const drawer = new Promise((resolve) => {
   try {
-    const opening = indexedDB.open("woodshed", 1);
+    const opening = indexedDB.open("sortasing", 1);
     opening.onupgradeneeded = () => opening.result.createObjectStore("unsent", { keyPath: "started" });
     opening.onsuccess = () => resolve(opening.result);
     opening.onerror = opening.onblocked = () => resolve(null);
@@ -445,7 +445,7 @@ async function sendAll() {
     try {
       const response = await fetch("takes", {
         method: "POST", body: take.blob,
-        headers: { "X-Woodshed-Key": key, "X-Recorded-At": String(take.started), "Content-Type": take.blob.type } });
+        headers: { "X-Sortasing-Key": key, "X-Recorded-At": String(take.started), "Content-Type": take.blob.type } });
       const answer = await response.json().catch(() => ({}));
       if (response.ok) { await forget(take); follow(); } else take.why = answer.error || `the Mac answered ${response.status}`;
     } catch (_) { gone = true; }  // the browser's "Failed to fetch": no answer at all
@@ -457,7 +457,7 @@ async function sendAll() {
     : `Couldn't send the take of ${new Date(take.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}: ${take.why}.`);
   URL.revokeObjectURL($("save").href);
   $("save").href = URL.createObjectURL(take.blob);
-  $("save").download = `woodshed-${new Date(take.started).toISOString().slice(0, 19).replace(/:/g, "-")}` +
+  $("save").download = `sortasing-${new Date(take.started).toISOString().slice(0, 19).replace(/:/g, "-")}` +
     (take.blob.type.includes("mp4") ? ".m4a" : ".webm");
   $("forget").textContent = "Delete";
   $("actions").hidden = false;
@@ -469,12 +469,12 @@ function sendAgain() {
   sendAll();
 }
 
-// What the Mac has done with the takes sent since `shed serve` started, polled while any is still in the works.
+// What the Mac has done with the takes sent since `sorta serve` started, polled while any is still in the works.
 async function follow() {
   clearTimeout(polling);
   let state;
   try {
-    const response = await fetch("takes", { headers: { "X-Woodshed-Key": key }, cache: "no-store" });
+    const response = await fetch("takes", { headers: { "X-Sortasing-Key": key }, cache: "no-store" });
     if (!response.ok) return;
     state = await response.json();
   } catch (_) {
@@ -507,7 +507,7 @@ function show(takes) {
                   element("span", clock(take.seconds)));
     card.append(header);
     if (take.status === "kept") card.append(element("div", FROM_APP ? "Waiting on your Mac: file it there."
-      : "Waiting on your Mac: file it there with shed add.", "state dim"));
+      : "Waiting on your Mac: file it there with sorta add.", "state dim"));
     if (take.status === "waiting") card.append(element("div", "Waiting its turn to be filed on your Mac…", "state dim"));
     if (take.status === "filing") card.append(element("div", "Being filed on your Mac (about a minute)…", "state dim"));
     if (take.status === "short") card.append(element("div", "Hardly any playing: keep it or not, on your Mac.", "state dim"));
@@ -530,7 +530,7 @@ function question(take) {
     try {
       await fetch(`takes/${encodeURIComponent(take.id)}/answer`, {
         method: "POST", body: JSON.stringify(answer),
-        headers: { "X-Woodshed-Key": key, "Content-Type": "application/json" } });
+        headers: { "X-Sortasing-Key": key, "Content-Type": "application/json" } });
     } finally {
       follow();
     }
@@ -603,7 +603,7 @@ function tab(name, going) {  // `going`: to one of its songs, without the list t
 let songShown = 0;  // counts the songs opened: an answer that comes once another was is let go
 
 async function fromLibrary(path) {
-  const response = await fetch(path, { headers: { "X-Woodshed-Key": key }, cache: "no-store" });
+  const response = await fetch(path, { headers: { "X-Sortasing-Key": key }, cache: "no-store" });
   if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `the Mac answered ${response.status}`);
   return response;
 }
@@ -748,7 +748,7 @@ async function songsToSing(why) {
   list.replaceChildren(element("div", why || "", "dim"));
   let answer;
   try {
-    const response = await fetch("sing", { headers: { "X-Woodshed-Key": key }, cache: "no-store" });
+    const response = await fetch("sing", { headers: { "X-Sortasing-Key": key }, cache: "no-store" });
     answer = await response.json();
   } catch (_) {
     list.replaceChildren(element("div", GONE, "dim"));
@@ -781,7 +781,7 @@ async function startSinging(title) {
   const context = singing.context = new AudioContext();
   await context.resume();
   say("Getting the recording…");
-  const query = `title=${encodeURIComponent(title)}`, headers = { "X-Woodshed-Key": key };
+  const query = `title=${encodeURIComponent(title)}`, headers = { "X-Sortasing-Key": key };
   let song, band, voice;
   try {
     const get = async (path) => {
@@ -829,7 +829,7 @@ async function startSinging(title) {
     singing.gains[part] = context.createGain();
     singing.gains[part].connect(context.destination);
     const slider = $(`s-${part}`);
-    slider.value = stored(`woodshed-${part}`, part === "band" ? 0.8 : 0.5);
+    slider.value = stored(`sortasing-${part}`, part === "band" ? 0.8 : 0.5);
     singing.gains[part].gain.value = slider.value;
   }
   try {  // not waited for: a browser can leave it unanswered
@@ -839,7 +839,7 @@ async function startSinging(title) {
   } catch (_) { /* the screen may sleep */ }
   fitSinging();
   singing.seconds = Math.min(band.duration, voice.duration);
-  singing.shift = stored("woodshed-sync", 0);
+  singing.shift = stored("sortasing-sync", 0);
   list.hidden = true;
   $("sing-hint").hidden = true;
   $("sing").hidden = false;
@@ -856,7 +856,7 @@ function stopSinging() {
   const was = singing.context;
   if (was) {
     was.close().catch(() => {});
-    fetch("sing/stop", { method: "POST", headers: { "X-Woodshed-Key": key } }).catch(() => {});
+    fetch("sing/stop", { method: "POST", headers: { "X-Sortasing-Key": key } }).catch(() => {});
   }
   if (singing.wakeLock) singing.wakeLock.release().catch(() => {});
   Object.assign(singing, { context: null, stream: null, source: null, node: null, pieces: [], anchors: [], sent: 0, song: null,
@@ -1034,7 +1034,7 @@ async function sendSung(context) {
     let answer = null, status = 0;
     try {
       const response = await fetch("sing/audio", { method: "POST", body: pcm.buffer,
-                                                    headers: { "X-Woodshed-Key": key, "Content-Type": "application/octet-stream" } });
+                                                    headers: { "X-Sortasing-Key": key, "Content-Type": "application/octet-stream" } });
       status = response.status;
       answer = await response.json().catch(() => null);
     } catch (_) { /* the Mac is out of reach */ }
@@ -1297,7 +1297,7 @@ $("s-stop").addEventListener("click", () => { stopSinging(); songsToSing(); });
 for (const part of ["band", "voice"]) {
   $(`s-${part}`).addEventListener("input", (event) => {
     if (singing.gains[part]) singing.gains[part].gain.value = event.target.value;
-    store(`woodshed-${part}`, event.target.value);
+    store(`sortasing-${part}`, event.target.value);
   });
 }
 pannable($("s-roll"), singing);
@@ -1305,20 +1305,20 @@ pannable($("s-roll"), singing);
 for (const [id, by] of [["s-earlier", 20], ["s-later", -20]]) {
   $(id).addEventListener("click", () => {
     singing.shift = Math.max(-200, Math.min(600, singing.shift + by));
-    store("woodshed-sync", singing.shift);
+    store("sortasing-sync", singing.shift);
     showShift();
   });
 }
 
 // Replaying a take over its song's melody: the Mac lays the melody along the take (replay.py), each moment of the
 // take given the moment of the reference it sings, and sends what to draw with the take itself. The take plays
-// here, and the picture is the one drawn when singing along, with all you sang there from the start. `shed replay`
+// here, and the picture is the one drawn when singing along, with all you sang there from the start. `sorta replay`
 // shows this page too, for the one take it was asked for (ONLY).
 const replay = { context: null, buffer: null, source: null, song: null, playing: false, startedAt: 0, offset: 0,
                  seconds: 0, trace: [], low: 0, high: 0, goal: null, shownLine: "", moved: 0, whole: null, frame: 0,
                  wakeLock: null };
 const ONLY = document.body.dataset.only === "replay";
-const keyed = key ? { "X-Woodshed-Key": key } : {};
+const keyed = key ? { "X-Sortasing-Key": key } : {};
 
 async function songsToReplay(why) {
   $("replay").hidden = true;
@@ -1383,7 +1383,7 @@ async function startReplay(title, number) {
   } catch (error) {
     if (replay.context !== context) return;  // left meanwhile
     stopReplay();
-    const why = error instanceof TypeError ? (ONLY ? "Your Mac didn't answer: is shed replay still running?" : GONE)
+    const why = error instanceof TypeError ? (ONLY ? "Your Mac didn't answer: is sorta replay still running?" : GONE)
                                            : `Couldn't get the take: ${error.message}.`;
     if (ONLY) say(why); else songsToReplay(why);
     return;
@@ -1586,7 +1586,7 @@ async function startTuning() {
   let answer;
   try {
     await context.resume();
-    const response = await fetch("tune", { headers: { "X-Woodshed-Key": key }, cache: "no-store" });
+    const response = await fetch("tune", { headers: { "X-Sortasing-Key": key }, cache: "no-store" });
     if (!response.ok) throw new Error(`the Mac answered ${response.status}`);
     answer = await response.json();
   } catch (error) {
@@ -1596,7 +1596,7 @@ async function startTuning() {
     return;
   }
   if (tuning.context !== context) return;
-  const named = kept("woodshed-tuning");
+  const named = kept("sortasing-tuning");
   Object.assign(tuning, { tunings: answer.tunings, limits: answer, filled: 0,
                           chosen: Math.max(0, answer.tunings.findIndex((known) => known.name === named)),
                           heard: new Float32Array(Math.ceil(answer.seconds * context.sampleRate)) });
@@ -1673,7 +1673,7 @@ async function sendPlucked(context) {
     let answer = null;
     try {
       const response = await fetch(`tune/audio?${query}`, { method: "POST", body: pcm.buffer,
-        headers: { "X-Woodshed-Key": key, "Content-Type": "application/octet-stream" } });
+        headers: { "X-Sortasing-Key": key, "Content-Type": "application/octet-stream" } });
       if (response.ok) answer = await response.json();
     } catch (_) { /* the Mac is out of reach */ }
     if (tuning.context !== context) return;
@@ -1718,7 +1718,7 @@ function showTuned(reading) {
 
 $("t-tuning").addEventListener("change", (event) => {
   Object.assign(tuning, { chosen: event.target.selectedIndex, only: null, reading: null });
-  try { localStorage.setItem("woodshed-tuning", tuning.tunings[tuning.chosen].name); } catch (_) { /* not kept */ }
+  try { localStorage.setItem("sortasing-tuning", tuning.tunings[tuning.chosen].name); } catch (_) { /* not kept */ }
   showStrings();
 });
 $("mic").addEventListener("change", async (event) => {  // listened to from now on, on every tab, and the next time
@@ -1728,7 +1728,7 @@ $("mic").addEventListener("change", async (event) => {  // listened to from now 
     await showMicrophones(null);
     return;
   }
-  try { localStorage.setItem("woodshed-mic", event.target.value); } catch (_) { /* not kept */ }
+  try { localStorage.setItem("sortasing-mic", event.target.value); } catch (_) { /* not kept */ }
   if (tuning.context) startTuning();
   if (singing.context && singing.node) switchSingingMicrophone(singing.context);
 });
@@ -1749,14 +1749,14 @@ async function switchSingingMicrophone(context) {
   singing.source.connect(singing.node);
 }
 
-// `shed serve` stopped on the Mac (Ctrl+C): the page stops listening and closes. A browser only lets a page close
+// `sorta serve` stopped on the Mac (Ctrl+C): the page stops listening and closes. A browser only lets a page close
 // itself if a script opened it, which one opened from a link or a QR code wasn't: then it says it can be closed.
 // The Mac is asked whether it still runs and answers when it stops, or after a while (then it's asked again). A take
 // being recorded, or not sent yet, is left on the page: it can still be saved on the phone.
 async function untilStopped() {
   for (;;) {
     try {
-      const response = await fetch("open", { headers: { "X-Woodshed-Key": key }, cache: "no-store" });
+      const response = await fetch("open", { headers: { "X-Sortasing-Key": key }, cache: "no-store" });
       if (!response.ok) return;
       if ((await response.json()).closed) break;
     } catch (_) { await sleep(3000); }  // out of reach: the Wi-Fi, or the phone asleep
@@ -1773,7 +1773,7 @@ async function untilStopped() {
   const again = element("button", "Open it again");
   again.style.padding = "10px 16px";
   again.addEventListener("click", () => location.reload());
-  document.body.replaceChildren(element("h1", "Woodshed"),
+  document.body.replaceChildren(element("h1", "Sortasing"),
                                 element("p", `${STOPPED} You can close this page.`, "hint"), again);
 }
 
@@ -1793,7 +1793,7 @@ addEventListener("online", () => { if (unsent.length) sendAll(); });
 window.addEventListener("beforeunload", (event) => {
   if (recorder || unsent.some((take) => !take.safe)) { event.preventDefault(); event.returnValue = ""; }  // a take would be lost
 });
-if (ONLY) {  // shed replay's page: the take it was asked for, and nothing else
+if (ONLY) {  // sorta replay's page: the take it was asked for, and nothing else
   document.querySelector(".tabs").hidden = $("record-view").hidden = $("r-stop").hidden = true;
   $("mics").classList.add("unused");
   $("replay-view").hidden = false;

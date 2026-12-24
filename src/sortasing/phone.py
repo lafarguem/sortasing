@@ -1,9 +1,9 @@
-"""Recording from your phone (`shed serve`): a page on your Wi-Fi that records, and sends each take here.
+"""Recording from your phone (`sorta serve`): a page on your Wi-Fi that records, and sends each take here.
 
 Phone browsers only let a page use the microphone over HTTPS, so the page is served with a certificate of
-Woodshed's own, made the first time: your phone warns that it doesn't know it, and you go on anyway. The link
+Sortasing's own, made the first time: your phone warns that it doesn't know it, and you go on anyway. The link
 carries a secret, so that nobody else on the network can send takes. The takes join those waiting to be filed,
-as with `shed rec --later`, and the page follows them (a Session) as they're filed: asking which song one is,
+as with `sorta rec --later`, and the page follows them (a Session) as they're filed: asking which song one is,
 when that isn't clear, then showing how it rated.
 
 The page can also play a song's reference recording to sing along to (along.Session): it gets the recording and its
@@ -15,7 +15,7 @@ draw of the one picked, and the take itself.
 
 It shows your library (shelf.py): each song's takes, how they rated and how they've gone, to play or replay.
 
-And it can tune a guitar, as `shed tune` does (tuner.py): it gets the tunings, and sends the latest 0.4 s its
+And it can tune a guitar, as `sorta tune` does (tuner.py): it gets the tunings, and sends the latest 0.4 s its
 microphone heard, over and over, each answered with the string it's taken for and how far from it. Nothing is kept
 here between two of them: the page can come and go.
 """
@@ -41,18 +41,18 @@ from urllib.parse import parse_qs, urlsplit
 
 import numpy as np
 
-from woodshed import audio, tuner
-from woodshed.library import Library
+from sortasing import audio, tuner
+from sortasing.library import Library
 
 if TYPE_CHECKING:
-    from woodshed.along import Session as Singing
-    from woodshed.rating import References
-    from woodshed.replay import Session as Replaying
+    from sortasing.along import Session as Singing
+    from sortasing.rating import References
+    from sortasing.replay import Session as Replaying
 
 PORT = 8765
 MAX_UPLOAD_BYTES = 1 << 30  # about 9 hours, at the bitrate the page records at
 MAX_AUDIO_BYTES = 1 << 20  # of the microphone's sound in one piece, singing along: 10 s at 48 kHz
-_KEY_HEADER = "X-Woodshed-Key"
+_KEY_HEADER = "X-Sortasing-Key"
 _SUFFIXES = {"audio/webm": ".webm", "audio/ogg": ".ogg", "audio/mp4": ".m4a", "audio/aac": ".aac",
              "audio/mpeg": ".mp3", "audio/wav": ".wav", "audio/x-wav": ".wav"}
 
@@ -62,11 +62,11 @@ class Rejected(Exception):
 
 
 class Session:
-    """The takes the phone has sent since `shed serve` started, as its page shows them. Each has a "status":
-    "kept" (to be filed later, by `shed add`), "waiting" (to be filed here), "filing", "question" (which song it is,
+    """The takes the phone has sent since `sorta serve` started, as its page shows them. Each has a "status":
+    "kept" (to be filed later, by `sorta add`), "waiting" (to be filed here), "filing", "question" (which song it is,
     with "options"), "filed" (with a "result") or "failed" (with an "error"). Kept in memory only."""
 
-    waits = "It waits on your Mac, to be filed with shed add"  # what's said of a take that couldn't be filed
+    waits = "It waits on your Mac, to be filed with sorta add"  # what's said of a take that couldn't be filed
 
     def __init__(self):
         self._takes: dict[str, dict] = {}
@@ -92,7 +92,7 @@ class Session:
 
     def ask(self, take: str, options: list[str]) -> dict | None:
         """Which song the take is, as answered on the phone: {"option": index}, {"name": typed} or {"unsorted":
-        True}, or for a take that's "optional" {"skip": True}. Waits for the answer; None if `shed serve` stops first."""
+        True}, or for a take that's "optional" {"skip": True}. Waits for the answer; None if `sorta serve` stops first."""
         self.update(take, status="question", options=options)
         with self._changed:
             while take not in self._answers and not self._stopped:
@@ -177,7 +177,7 @@ def credentials(folder: Path) -> tuple[Path, Path, str]:
     cert, key, secret = folder / "cert.pem", folder / "key.pem", folder / "secret"
     if not (cert.exists() and key.exists()):
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "3650",
-                        "-subj", "/CN=Woodshed", "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True)
+                        "-subj", "/CN=Sortasing", "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True)
         key.chmod(0o600)
     if not secret.exists():
         secret.write_text(secrets.token_urlsafe(16))
@@ -208,7 +208,7 @@ class Server(ThreadingHTTPServer):
         self.session, self.filing = session or Session(), filing  # filing: they're filed here as they come
         self.sing, self.replay = sing, replay
         self.references = references  # what takes are rated by: with it, the page shows the library
-        self.from_app = from_app  # the desktop app puts this up, not `shed serve`: the page says so
+        self.from_app = from_app  # the desktop app puts this up, not `sorta serve`: the page says so
         self._sent: dict[str, tuple[str, float]] = {}  # when each take was recorded, as sent -> its id, its length
         self._naming = threading.Lock()
         self.open_seconds = 25.0  # how long a page's question whether this still runs is left unanswered (/open)
@@ -216,7 +216,7 @@ class Server(ThreadingHTTPServer):
 
     def closed(self) -> bool:
         """Waits for close_pages(), up to open_seconds: whether it was called. A page keeps asking (/open), so
-        it's told as soon as `shed serve` stops, without asking every second."""
+        it's told as soon as `sorta serve` stops, without asking every second."""
         with self._count:
             self._asking += 1
         try:
@@ -269,7 +269,7 @@ class Server(ThreadingHTTPServer):
             try:
                 samples = audio.load(upload)
             except audio.AudioError:
-                raise Rejected("it isn't audio Woodshed can read") from None
+                raise Rejected("it isn't audio that can be read") from None
             if samples.size == 0 or abs(samples).max() < 1e-4:
                 raise Rejected("the recording is silent: let the page use the microphone")
             with self._naming:
@@ -329,37 +329,37 @@ class _Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         if url.path == "/takes":
             if not self._allowed(self.headers.get(_KEY_HEADER)):
-                return self._json(403, error="this isn't the link `shed serve` shows")
+                return self._json(403, error="this isn't the link `sorta serve` shows")
             return self._json(200, takes=self.server.session.takes(), filing=self.server.filing)
         if url.path.startswith("/sing"):
             if not self._allowed(self.headers.get(_KEY_HEADER)):
-                return self._json(403, error="this isn't the link `shed serve` shows")
+                return self._json(403, error="this isn't the link `sorta serve` shows")
             return self._sing_get(url.path, parse_qs(url.query))
         if url.path.startswith("/replay"):
             if not self._allowed(self.headers.get(_KEY_HEADER)):
-                return self._json(403, error="this isn't the link `shed serve` shows")
+                return self._json(403, error="this isn't the link `sorta serve` shows")
             return self._replay(url.path, parse_qs(url.query))
         if url.path.startswith("/library"):
             if not self._allowed(self.headers.get(_KEY_HEADER)):
-                return self._json(403, error="this isn't the link `shed serve` shows")
+                return self._json(403, error="this isn't the link `sorta serve` shows")
             return self._library(url.path, parse_qs(url.query))
         if url.path == "/icon.png":  # for the home screen, which asks for it without the key
-            return self._reply(200, "image/png", resources.files("woodshed").joinpath("phone.png").read_bytes())
+            return self._reply(200, "image/png", resources.files("sortasing").joinpath("phone.png").read_bytes())
         if url.path == "/open":
             if not self._allowed(self.headers.get(_KEY_HEADER)):
-                return self._json(403, error="this isn't the link `shed serve` shows")
+                return self._json(403, error="this isn't the link `sorta serve` shows")
             return self._json(200, closed=self.server.closed())
         if url.path == "/tune":
             if not self._allowed(self.headers.get(_KEY_HEADER)):
-                return self._json(403, error="this isn't the link `shed serve` shows")
+                return self._json(403, error="this isn't the link `sorta serve` shows")
             return self._json(200, tunings=[{"name": t.name, "strings": list(t.strings)} for t in tuner.TUNINGS],
                               seconds=tuner.LISTEN_SECONDS, inTune=tuner.IN_TUNE_CENTS, near=tuner.NEAR_CENTS)
         if url.path != "/":
             return self._reply(404, "text/plain", b"Not found")
         if not self._allowed(parse_qs(url.query).get("key", [None])[0]):
             return self._reply(403, "text/plain; charset=utf-8",
-                               "Open the link `shed serve` shows (or scan its QR code).".encode())
-        page = resources.files("woodshed").joinpath("phone.html").read_bytes()
+                               "Open the link `sorta serve` shows (or scan its QR code).".encode())
+        page = resources.files("sortasing").joinpath("phone.html").read_bytes()
         if self.server.from_app:
             page = page.replace(b"<body>", b'<body data-from="app">', 1)
         self._reply(200, "text/html; charset=utf-8", page)
@@ -368,7 +368,7 @@ class _Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         path = url.path
         if not self._allowed(self.headers.get(_KEY_HEADER)):
-            return self._json(403, error="this isn't the link `shed serve` shows")
+            return self._json(403, error="this isn't the link `sorta serve` shows")
         if (answered := re.fullmatch(r"/takes/([^/]+)/answer", path)):
             return self._answer(answered[1])
         if path.startswith("/sing"):
@@ -455,8 +455,8 @@ class _Handler(BaseHTTPRequestHandler):
     def _library(self, path: str, asked: dict) -> None:
         """Your songs (/library), the takes of the one titled `title` (/library/song), and the recording of its
         `take`th (/library/audio), as they're filed."""
-        from woodshed import shelf
-        from woodshed.listener import Listener
+        from sortasing import shelf
+        from sortasing.listener import Listener
 
         songs, references = self.server.songs, self.server.references
         if path == "/library":
@@ -480,7 +480,7 @@ class _Handler(BaseHTTPRequestHandler):
         /sing/audio brings its sound and answers with the moments read (along.Live.feed()), /sing/stop ends it."""
         sing = self.server.sing
         if sing is None:
-            return self._json(404, error="this shed serve has no song to sing along to")
+            return self._json(404, error="this sorta serve has no song to sing along to")
         if path == "/sing/stop":
             sing.stop()
             return self._json(200, ok=True)
@@ -513,7 +513,7 @@ class _Handler(BaseHTTPRequestHandler):
 
         tuning = next((t for t in tuner.TUNINGS if t.name == asked.get("tuning", [""])[0]), None)
         if tuning is None:
-            return self._json(404, error="that isn't a tuning Woodshed knows")
+            return self._json(404, error="that isn't a known tuning")
         rate, string = number("rate"), number("string")
         if rate is None or not 8000 <= rate <= 192_000:
             return self._json(400, error="the page didn't say how fast its microphone samples")

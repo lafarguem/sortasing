@@ -10,7 +10,7 @@ from rich.console import Console
 from rich.live import Live
 from rich.text import Text
 
-from woodshed.terminal import keypress
+from sortasing.terminal import keypress
 
 _BAR_WIDTH = 30
 

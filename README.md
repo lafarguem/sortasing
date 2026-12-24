@@ -1,11 +1,11 @@
-# Woodshed
+# Sortasing
 
 Record your covers from the terminal, singing along to a guitar, a piano or any other
-instrument. Woodshed works out which song you played, files each take as
+instrument. Sortasing works out which song you played, files each take as
 `<Song>/<date>_<time>.mp3` and rates it, so you can hear and see how every song evolves.
 
 ```
-$ shed rec
+$ sorta rec
 ● REC 03:12  ██████████████░░░░░░░░░░░░░░░░  press any key to stop
 Heard: “…”
 Recognized Harbor Lights from your earlier takes.
@@ -35,7 +35,7 @@ Pitch, against the song's scale:
    name you type (Tab completes your song names), or leave the take in `Unsorted/`.
 
 Everything runs on your Mac. Only step 4 goes online, and it sends only a few lyric
-lines, then the Genius id of the song they found, to ask whether it's a cover. The only other times Woodshed
+lines, then the Genius id of the song they found, to ask whether it's a cover. The only other times Sortasing
 goes online are when you ask it to find a song's original on YouTube
 (see [Rating against the original melody](#rating-against-the-original-melody)), or to get a tab from Songsterr.
 The desktop app also asks GitHub whether there's a newer version when it opens, and keeps the yt-dlp it installs up to
@@ -43,24 +43,24 @@ date from PyPI.
 
 ## The desktop app
 
-Woodshed is also a Mac app. It records takes, files them and shows how they rated; its other tabs are your library
+Sortasing is also a Mac app. It records takes, files them and shows how they rated; its other tabs are your library
 (each song's takes to play, how they've gone over time, and line by line), singing along, replaying a take over the
 melody, a tuner, and the settings. It needs a Mac with Apple Silicon and macOS 14, but neither Homebrew nor a
-terminal. Download the `.dmg` from the [latest release](https://github.com/lafarguem/woodshed/releases/latest) and
-drag Woodshed into Applications.
+terminal. Download the `.dmg` from the [latest release](https://github.com/lafarguem/sortasing/releases/latest) and
+drag Sortasing into Applications.
 
 - **The first time, macOS refuses to open it,** as it isn't signed with a paid Apple account. Allow it in System
   Settings → Privacy & Security → Open Anyway. macOS may ask for the microphone again after an update.
 - **The first launch installs what it needs** (about 3 GB with the models), in
-  `~/Library/Application Support/io.github.lafarguem.woodshed`. It shares its settings, library and models with
-  `shed`, if you use both.
+  `~/Library/Application Support/io.github.lafarguem.sortasing`. It shares its settings, library and models with
+  `sorta`, if you use both.
 - **Recordings you already have** are added from the Library, or dropped onto the window: files, or a folder to pick
   the songs out of. The originals are left where they are.
 - **A song's reference** is set at the bottom of its page in the Library: found on YouTube, or a recording of yours,
   with a tab from Songsterr or a Guitar Pro file, and which of its tracks to sing along to. **Set references…**, above
   your songs, does several in one go. The first time, it installs yt-dlp for that (about 110 MB), which it then keeps
   up to date by itself.
-- **To record from your phone,** turn on the page in the Phone tab, and scan its QR code: it's the one `shed serve` puts up
+- **To record from your phone,** turn on the page in the Phone tab, and scan its QR code: it's the one `sorta serve` puts up
   (see [Recording from your phone](#recording-from-your-phone)). It's then up whenever the app is open.
 - **When a newer version is out,** it says so, and opens the page to download it from.
 
@@ -69,16 +69,19 @@ drag Woodshed into Applications.
 Needs a Mac with Apple Silicon.
 
 ```sh
-brew install lafarguem/tap/woodshed
-shed init
+brew install lafarguem/tap/sortasing
+sorta init
 ```
 
-`shed init` asks four things, then downloads the models (about 1.9 GB, once). Pick with the
+It used to be called Woodshed, and its command `shed`: `brew update && brew upgrade` brings the new name. Your settings
+are moved to `~/.config/sortasing` the first time, and your library stays in the folder it's in.
+
+`sorta init` asks four things, then downloads the models (about 1.9 GB, once). Pick with the
 arrow keys. Every question has a default, so pressing Enter all the way through works:
 
-1. **Where to save recordings, and how.** Default: `~/Music/Woodshed`, as MP3 (about 1.4 MB a minute).
+1. **Where to save recordings, and how.** Default: `~/Music/Sortasing`, as MP3 (about 1.4 MB a minute).
    Apple Lossless (`.m4a`) keeps takes exactly as recorded, in files about 4 times larger. Changing it
-   only affects the takes filed from then on, and `shed rec --m4a` (or `--mp3`) decides for one take.
+   only affects the takes filed from then on, and `sorta rec --m4a` (or `--mp3`) decides for one take.
    Picking another folder offers to move your recordings there, unless it already has a song of the same name.
 2. **Which microphone,** from a list that shows how each is connected. It suggests an audio
    interface if you have one, else your Mac's built-in mic. Bluetooth earbuds record at
@@ -91,87 +94,87 @@ arrow keys. Every question has a default, so pressing Enter all the way through 
    in the rating, with a live preview of what example takes would score.
    Changing them re-scores every take instantly.
 
-Answers go to `~/.config/woodshed/config.toml`, which only you can read. Run
-`shed init` again anytime to change them.
+Answers go to `~/.config/sortasing/config.toml`, which only you can read. Run
+`sorta init` again anytime to change them.
 
 ## Usage
 
 ```sh
-shed rec                    # record until you press a key
-shed rec --auto-stop 8      # …or until 8 s of silence
-shed rec --m4a              # save this take as Apple Lossless (or --mp3), whatever `shed init` chose
-shed rec --later            # only record, to record the next take right away…
-shed add                    # …then file every take recorded that way
-shed serve                  # record from your phone: open the page it shows (see below)
-shed add ~/Downloads/*.m4a  # file recordings you already have (voice memos: the date is kept)
-shed add ~/Downloads/Memos  # …or a whole folder: it picks out the songs (see below)
-shed songs                  # every song, with take counts and dates
-shed songs harbor           # the takes of one song
-shed play harbor            # its first take, then its latest (any key skips)
-shed progress harbor        # every take's rating, first to latest
-shed progress harbor -t 3   # take 3 in detail: its rating, and its best and worst lines against the melody
-shed progress harbor --lines  # each line of the song across your latest takes, against its melody
-shed play harbor --rating   # your worst take, then your best (or --pitch, --timing: on that alone)
-shed play harbor -t 3       # take 3 (--take 3)
-shed replay harbor          # your latest take over its song's melody, on a page: what you sang, as when singing along
-shed replay harbor -t 3     # …or take 3 (see Replaying a take)
-shed reference ~/Music/harbor-lights.mp3  # rate a song's pitch against the original's melody
-shed reference harbor       # …or find the original on YouTube (needs yt-dlp, see below)
-shed reference harbor --songsterr  # sing along to the notes of Songsterr's tab of it (see Singing along)
-shed reference harbor --tab ~/Downloads/harbor.gp  # …or of a Guitar Pro file
-shed reference --batch       # every song with no reference: its original from YouTube, its tab from Songsterr
-shed reference --batch harbor 'night river'  # …or the songs named, one argument each
-shed serve                  # …and sing along to the original on the page's Sing tab, your pitch drawn over its melody
-                            # …or replay any take on its Replay tab, as `shed replay` does
-shed tune                   # tune your guitar: pluck a string, see which way to turn it
-shed tune drop d            # …in another tuning (see Tuning your guitar)
-shed devices                # microphones you can record from, and how they're connected
-shed init                   # change the folder, format, microphone, token or how takes are rated
+sorta rec                    # record until you press a key
+sorta rec --auto-stop 8      # …or until 8 s of silence
+sorta rec --m4a              # save this take as Apple Lossless (or --mp3), whatever `sorta init` chose
+sorta rec --later            # only record, to record the next take right away…
+sorta add                    # …then file every take recorded that way
+sorta serve                  # record from your phone: open the page it shows (see below)
+sorta add ~/Downloads/*.m4a  # file recordings you already have (voice memos: the date is kept)
+sorta add ~/Downloads/Memos  # …or a whole folder: it picks out the songs (see below)
+sorta songs                  # every song, with take counts and dates
+sorta songs harbor           # the takes of one song
+sorta play harbor            # its first take, then its latest (any key skips)
+sorta progress harbor        # every take's rating, first to latest
+sorta progress harbor -t 3   # take 3 in detail: its rating, and its best and worst lines against the melody
+sorta progress harbor --lines  # each line of the song across your latest takes, against its melody
+sorta play harbor --rating   # your worst take, then your best (or --pitch, --timing: on that alone)
+sorta play harbor -t 3       # take 3 (--take 3)
+sorta replay harbor          # your latest take over its song's melody, on a page: what you sang, as when singing along
+sorta replay harbor -t 3     # …or take 3 (see Replaying a take)
+sorta reference ~/Music/harbor-lights.mp3  # rate a song's pitch against the original's melody
+sorta reference harbor       # …or find the original on YouTube (needs yt-dlp, see below)
+sorta reference harbor --songsterr  # sing along to the notes of Songsterr's tab of it (see Singing along)
+sorta reference harbor --tab ~/Downloads/harbor.gp  # …or of a Guitar Pro file
+sorta reference --batch       # every song with no reference: its original from YouTube, its tab from Songsterr
+sorta reference --batch harbor 'night river'  # …or the songs named, one argument each
+sorta serve                  # …and sing along to the original on the page's Sing tab, your pitch drawn over its melody
+                            # …or replay any take on its Replay tab, as `sorta replay` does
+sorta tune                   # tune your guitar: pluck a string, see which way to turn it
+sorta tune drop d            # …in another tuning (see Tuning your guitar)
+sorta devices                # microphones you can record from, and how they're connected
+sorta init                   # change the folder, format, microphone, token or how takes are rated
 ```
 
-Flags and environment variables override what `shed init` saved:
+Flags and environment variables override what `sorta init` saved:
 
 | Setting | Flag | Environment variable |
 |---|---|---|
-| Library folder | `--library` | `WOODSHED_DIR` |
-| Input device | `--device` | `WOODSHED_DEVICE` |
-| Singing language (detected if unset) | `--language` | `WOODSHED_LANGUAGE` |
+| Library folder | `--library` | `SORTASING_DIR` |
+| Input device | `--device` | `SORTASING_DEVICE` |
+| Singing language (detected if unset) | `--language` | `SORTASING_LANGUAGE` |
 | Genius token | | `GENIUS_ACCESS_TOKEN` |
-| Whisper model (run `shed init` after changing it) | | `WOODSHED_WHISPER_MODEL` |
+| Whisper model (run `sorta init` after changing it) | | `SORTASING_WHISPER_MODEL` |
 
 ### Recording several takes in a row
 
 Filing a take takes about a minute (separating the voice, transcribing the lyrics, rating it). To keep
-playing instead, record with `shed rec --later`: the take is kept as soon as you stop, and you can
-record the next one. `shed add` then files them all, oldest first, and asks about the songs it isn't sure
+playing instead, record with `sorta rec --later`: the take is kept as soon as you stop, and you can
+record the next one. `sorta add` then files them all, oldest first, and asks about the songs it isn't sure
 of at the end, once it has filed the rest (naming one often makes the others clear). A silent take is
 still caught as soon as you stop, so a microphone that isn't allowed doesn't cost you a session.
 
 ### Recording from your phone
 
-Run `shed serve` on the Mac, and open the page it shows on your phone, on the same Wi-Fi: scan its QR code,
+Run `sorta serve` on the Mac, and open the page it shows on your phone, on the same Wi-Fi: scan its QR code,
 or type the link. Record there: each take is sent to the Mac as soon as you stop, and filed there. The page
 then shows how it went: the song, its rating, and the lines furthest from the melody and closest to it if the
 song has a reference. When the song isn't clear, the page asks you which it is. Takes are filed one at a time, in the
 order they arrive, so naming the first take of a new song lets the next ones be recognized.
 
-- `shed serve --later` only receives the takes: they wait to be filed by `shed add`, as `shed rec --later`
+- `sorta serve --later` only receives the takes: they wait to be filed by `sorta add`, as `sorta rec --later`
   takes do.
 - The page's Library tab shows your songs, how each one's takes rated, and plays them.
 - The page's Sing tab plays a song's reference recording in your headphones, and draws your pitch over its
   melody as you sing along (see Singing along).
-- The page's Replay tab plays one of your takes with what you sang drawn over its song's melody, as `shed replay`
+- The page's Replay tab plays one of your takes with what you sang drawn over its song's melody, as `sorta replay`
   does (see Replaying a take).
-- The page's Tune tab tunes your guitar, as `shed tune` does (see Tuning your guitar), from the phone's microphone.
+- The page's Tune tab tunes your guitar, as `sorta tune` does (see Tuning your guitar), from the phone's microphone.
 - When the phone has more than one microphone (a headset's, an audio interface's), a list under the tabs picks
   the one Record, Sing and Tune listen to, and the page remembers it. Picked while singing or tuning, it's listened
   to at once; while recording, from the next take.
 - Ctrl+C stops it, and the page on your phone closes (or, where the browser won't let a page close itself, says
   it can be closed, and stops listening). A take being filed is finished first; one whose song you haven't said yet waits for
-  `shed add`, as does any take that couldn't be filed.
+  `sorta add`, as does any take that couldn't be filed.
 - The page records music as it sounds: without the noise suppression, echo cancellation and automatic volume
   that phones apply to calls.
-- Phone browsers only let a page use the microphone over HTTPS, so the page has a certificate of Woodshed's
+- Phone browsers only let a page use the microphone over HTTPS, so the page has a certificate of Sortasing's
   own. Your phone warns that it doesn't know it: go on anyway (Advanced, then Proceed). If macOS asks
   whether to accept incoming connections, allow them.
 - The link carries a secret, so nobody else on the network can send you takes. It stays the same, so you can
@@ -184,7 +187,7 @@ order they arrive, so naming the first take of a new song lets the next ones be 
 
 ### Adding a backlog
 
-Give `shed add` a folder of old recordings, and it files the songs in it:
+Give `sorta add` a folder of old recordings, and it files the songs in it:
 
 1. **A quick check for singing** comes first, about a second per minute of recording. Recordings
    without singing (talking, an instrument alone), and those shorter than 20 s, are skipped, before
@@ -195,14 +198,14 @@ Give `shed add` a folder of old recordings, and it files the songs in it:
 3. **The ones it can't name are kept for the end,** one question each. There, you can also skip a
    recording: it isn't filed, nor asked about again.
 
-Run `shed add --dry-run <folder>` first to see what it would file and skip. Recordings already filed
+Run `sorta add --dry-run <folder>` first to see what it would file and skip. Recordings already filed
 or skipped are remembered, so adding the folder again only looks at the new ones. A file named on
-its own (`shed add memo.m4a`) is always filed.
+its own (`sorta add memo.m4a`) is always filed.
 
 ## How takes are rated
 
 Each take gets a rating out of 10 when it's filed. It's 60% pitch and 40% timing unless you
-choose otherwise in `shed init`, and it runs locally in a few seconds. Takes filed before rating existed, or rated by an earlier version
+choose otherwise in `sorta init`, and it runs locally in a few seconds. Takes filed before rating existed, or rated by an earlier version
 of the measurements, get rated the first time `progress` or `play --rating` needs them.
 
 | | What's measured | 10/10 at | 0/10 at |
@@ -240,14 +243,14 @@ its tuning and tempo.
   has a reference recording (see below)
 - tone and expression
 
-`shed progress` shows two figures for pitch: how far off your notes typically are, either way, which is
-what's rated, and where they typically sit, under or over. `shed progress --take` spells both out for one
-take, and so do `shed rec` and `shed add` once a take is filed. A take whose notes stray both ways and one
+`sorta progress` shows two figures for pitch: how far off your notes typically are, either way, which is
+what's rated, and where they typically sit, under or over. `sorta progress --take` spells both out for one
+take, and so do `sorta rec` and `sorta add` once a take is filed. A take whose notes stray both ways and one
 sung flat throughout can be just as far off, but only the second leans. Against the scale, takes rated
-before Woodshed measured the second only have the first; against a reference melody, both are always there.
+before Sortasing measured the second only have the first; against a reference melody, both are always there.
 
 The reference points are judgment calls, set so that professional recordings score about 9. Change
-them with `shed init` (or the `pitch_*`, `melody_*` and `timing_*` keys in `config.toml`), along with pitch's
+them with `sorta init` (or the `pitch_*`, `melody_*` and `timing_*` keys in `config.toml`), along with pitch's
 share of the rating (`pitch_weight_percent`). Scores are recomputed from each take's saved
 measurements, so nothing gets re-analyzed.
 
@@ -258,10 +261,10 @@ your guitar from one in key. Give a song a reference recording, such as the orig
 rated against that melody instead:
 
 ```
-$ shed reference ~/Music/harbor-lights.mp3
+$ sorta reference ~/Music/harbor-lights.mp3
 It sounds like “Harbor Lights”. Rate that song against it? [y/n] (y):
 ✓ “Harbor Lights” is now rated against the melody of harbor-lights.mp3 (38 lines heard).
-$ shed rec
+$ sorta rec
 …
 ✓ Saved Harbor Lights/2026-09-22_18-30.mp3 (take 8 of 8)
 Rated 6.1/10 · pitch 5.0/10 · timing 7.8/10 (tempo ±2.1%) · your best: 6.4
@@ -287,7 +290,7 @@ Closest to the melody:
 4. Each note you hold on a matched word is compared with the note the reference sings on it, octaves
    aside, and nothing is capped: a note a semitone off counts as a semitone off. A line's offset is the
    median of its notes', and the rating goes by how far your lines typically are from the melody: 10/10 at
-   15¢, 0/10 at 100¢ (a semitone), unless you choose otherwise in `shed init`. Since a line's notes are
+   15¢, 0/10 at 100¢ (a semitone), unless you choose otherwise in `sorta init`. Since a line's notes are
    pooled first, a line sung flat throughout costs more than one whose notes stray either way.
 5. When most of your lines sit on the same side of the melody, you're told. Up to 3 lines 60¢ or more off
    are pointed out, with when they start in the take, and up to 3 lines within 20¢ of it.
@@ -309,43 +312,43 @@ professional recordings.
 
 **Limits:**
 - Harmonies, ad-libs and melodies changed on purpose count as off.
-- Takes filed before Woodshed kept melodies (v0.4.0 and earlier) have to be analyzed again, voice
+- Takes filed before Sortasing kept melodies (v0.4.0 and earlier) have to be analyzed again, voice
   separated and lyrics transcribed: the first `progress` or `play --rating` after setting a reference
   does it, once.
 
 The song is recognized from the recording's lyrics, and you're asked to confirm it. You can also name it
-(`shed reference harbor ~/Music/harbor-lights.mp3`): if the lyrics don't match your takes of it, you're
-told which song they sound like before anything is saved. `shed reference harbor` says what a song is rated
-against, and `shed reference harbor --remove` goes back to the scale.
+(`sorta reference harbor ~/Music/harbor-lights.mp3`): if the lyrics don't match your takes of it, you're
+told which song they sound like before anything is saved. `sorta reference harbor` says what a song is rated
+against, and `sorta reference harbor --remove` goes back to the scale.
 
 **Finding the original on YouTube.** If you've installed [yt-dlp](https://github.com/yt-dlp/yt-dlp)
-(`brew install yt-dlp`), `shed reference harbor` offers to look for the original when the song has none,
+(`brew install yt-dlp`), `sorta reference harbor` offers to look for the original when the song has none,
 and `--search` looks even when it has one. It searches for the artist (when Genius recognized the song)
 and the title, lists what it finds (each video's channel, length and the start of its description), and
 downloads only the one you pick with the arrow keys: pick the studio version, since a live or acoustic one
 has another melody. If the original isn't there, because the song has no artist or the wrong one, pick
 "Search again with another artist…" and say who sings the original: it's kept for the song once you pick
-one of the videos found. You can also give it a link (`shed reference harbor
+one of the videos found. You can also give it a link (`sorta reference harbor
 https://www.youtube.com/watch?v=…`). The download is deleted as soon as its melody has been followed. What's kept is the melody, and the
 recording as two mp3s in the song's folder, to sing along to (see Singing along).
 
-**Several songs at once.** `shed reference --batch` does this for every song that has no reference yet, or
-for the songs you name (`shed reference --batch harbor 'night river'`, one argument each). You pick each
+**Several songs at once.** `sorta reference --batch` does this for every song that has no reference yet, or
+for the songs you name (`sorta reference --batch harbor 'night river'`, one argument each). You pick each
 song's original first, so the questions all come at the start. Then each one is downloaded and followed
 in turn, gets its lyrics from Genius and its tab from Songsterr, and nothing more is asked: you can leave it
 running. A recording whose lyrics don't match your takes of its song isn't kept. Any song Songsterr has no
-tab for is listed at the end, so you can pick one with the bookmark (`shed reference harbor --songsterr`).
-yt-dlp isn't bundled with Woodshed because YouTube keeps changing, so it needs updating every few weeks
+tab for is listed at the end, so you can pick one with the bookmark (`sorta reference harbor --songsterr`).
+yt-dlp isn't bundled with Sortasing because YouTube keeps changing, so it needs updating every few weeks
 (`brew upgrade yt-dlp`). Note that YouTube's terms don't allow downloading outside its own apps: whether to
 use this is up to you.
 
 ### Your lines, take after take
 
-With a reference, `shed progress` also follows each line of the song through your latest takes (the last 8
+With a reference, `sorta progress` also follows each line of the song through your latest takes (the last 8
 compared with the melody): the lines you're often off, and those you sing closest to it.
 
 ```
-$ shed progress harbor
+$ sorta progress harbor
 …
 Line by line, your last 8 takes compared with the melody:
 Often off it:
@@ -355,7 +358,7 @@ Closest to it:
   “the lanterns swing above the harbor wall”  typically 24¢ off · within 20¢ in 2 of 7 takes
 ```
 
-`shed progress harbor --lines` shows every line: how far from the melody it's typically sung, either way, and
+`sorta progress harbor --lines` shows every line: how far from the melody it's typically sung, either way, and
 where, and how each take sang it. A line is said to be often off when it's typically 50¢ or more from the
 melody, and on that side in 7 of 10 of the takes that sang it; lines are only judged once 3 takes have sung them.
 
@@ -374,12 +377,12 @@ off here. On 16 takes of a song by an amateur, which sat anywhere from 274¢ und
 
 ### Tuning your guitar
 
-`shed tune` is a guitar tuner. Pluck a string, one at a time: it shows which string of the tuning it takes it
+`sorta tune` is a guitar tuner. Pluck a string, one at a time: it shows which string of the tuning it takes it
 for, and how far from its note you are, on a bar from 50¢ flat to 50¢ sharp. The string is green within 5¢,
 yellow within 15¢, red further. Nothing is recorded.
 
 ```
-$ shed tune drop d
+$ sorta tune drop d
 Tuner  Drop D
 
   6 D2   5 A2   4 D3   3 G3   2 B3   1 E4
@@ -406,22 +409,22 @@ Tuner  Drop D
 | Open A | E2 A2 E3 A3 C♯4 E4 |
 | Open C | C2 G2 C3 G3 C4 E4 |
 
-- Name the tuning to start in (part of its name is enough: `shed tune dadgad`, `shed tune half`), or go from one
+- Name the tuning to start in (part of its name is enough: `sorta tune dadgad`, `sorta tune half`), or go from one
   to the next with ←/→. Without a name, it starts in standard tuning.
 - The string is the tuning's nearest to what it hears. A new string, or one you're taking to another tuning,
   starts nearer its neighbour: press the string's number (6 is the lowest) to keep to it, and 0 to go back.
-- It listens to the microphone `shed init` chose (or `--device`), and says which. Press m to go to the next
+- It listens to the microphone `sorta init` chose (or `--device`), and says which. Press m to go to the next
   one, e.g. from an audio interface your guitar isn't plugged into to the Mac's own: it goes round them all,
   passing over any it can't listen to. The choice lasts until you quit.
 - A reading stays a second after the string has died away, greyed.
 - Strummed strings, talk and noise aren't read: it waits for one string ringing alone.
 - Notes are counted from A at 440 Hz.
-- Away from the Mac, tune from your phone: `shed serve`, then the page's Tune tab. Pick the tuning in its list,
+- Away from the Mac, tune from your phone: `sorta serve`, then the page's Tune tab. Pick the tuning in its list,
   and tap a string to keep to it.
 
 ### Singing along
 
-The Sing tab of `shed serve`'s page plays a song's reference recording, and draws what you sing over its singer's
+The Sing tab of `sorta serve`'s page plays a song's reference recording, and draws what you sing over its singer's
 melody as it scrolls by, as karaoke games do. Put headphones on, so the microphone hears you and your instrument,
 not the recording. Nothing is recorded.
 
@@ -443,20 +446,20 @@ not the recording. Nothing is recorded.
 - The melody heard in a recording wanders: its singer slides into notes and bends them, and some are misheard.
   With a tab of the song that has its melody, the picture shows the notes the tab writes instead, as blocks (what
   the singer sings stays, as a thin faint line over them), and you're set against those:
-  `shed reference harbor --songsterr` looks the song up on Songsterr by its name and artist, and downloads its
+  `sorta reference harbor --songsterr` looks the song up on Songsterr by its name and artist, and downloads its
   tab's tracks from Songsterr's CDN. If Songsterr doesn't answer, has no tab under that name, or none with the
   melody, it opens a page on your Mac that waits for a tab you pick: open the song's
-  tab on songsterr.com and click the **To Woodshed** bookmark (the first time, drag it to your bookmarks bar from
+  tab on songsterr.com and click the **To Sortasing** bookmark (the first time, drag it to your bookmarks bar from
   that page), which reads where the tab is off Songsterr's own page. Or give a Guitar Pro
-  file: `shed reference harbor --tab ~/Downloads/harbor-lights.gp` (a
-  .gp, as Songsterr saves them; the older .gp5 and .gpx aren't read, nor is MIDI). Woodshed finds which of the tab's
+  file: `sorta reference harbor --tab ~/Downloads/harbor-lights.gp` (a
+  .gp, as Songsterr saves them; the older .gp5 and .gpx aren't read, nor is MIDI). Sortasing finds which of the tab's
   tracks is the voice, and where its notes fall in the recording, in which key and at what tempo, by laying each
   track over the melody it heard. On 4 songs, the voice's notes fell on the singer's 25 to 40% of the time, and
   they did so far more in one place than anywhere else, which no instrument did, though one followed the voice
   on a synth. (On Space Song, the tab writes the upper of the chorus's two stacked voices, and the lower is
   heard.) Of the tracks that fit, the one on the singer's notes for longest is the voice: a backing voice of a few
   notes may fit as often, but not as long. A backing voice that doubles the voice fits nearly as long (on This
-  Fire, 31.4 s against 32.4 s): then the tracks' names say which leads ("Lead Vocals"), and Woodshed says which
+  Fire, 31.4 s against 32.4 s): then the tracks' names say which leads ("Lead Vocals"), and Sortasing says which
   other track fit nearly as well. `--track backing` (part of a track's name) takes that one instead. On one of the
   songs, the singer's pitch through a written note was within half a semitone of it for 73% of the notes.
   `--no-tab` goes back to the melody heard. The tab goes with the reference: set another recording,
@@ -464,8 +467,8 @@ not the recording. Nothing is recorded.
   jumps (D.S., coda) isn't read.
 - The words under the picture are the song's lyrics as Genius writes them, when Genius recognized one of your takes
   of it: each word shown when the same word was heard in the recording, so what Whisper misheard reads right. They're
-  fetched from the song's page on genius.com when you set the reference (and by `shed serve`, once, for references
-  set before); `shed reference harbor` says where they're from. A line misheard all through is shown when the words heard in its place were sung. On 9 songs, 274 of Genius's
+  fetched from the song's page on genius.com when you set the reference (and by `sorta serve`, once, for references
+  set before); `sorta reference harbor` says where they're from. A line misheard all through is shown when the words heard in its place were sung. On 9 songs, 274 of Genius's
   289 lines were timed this way; a line nothing was heard of (a "woah", a backing voice) is left out. Without them (Genius
   out of reach, or its lyrics not those sung in the recording), the words heard in the recording are shown.
   A tab from Songsterr writes the words under the voice's notes (a Guitar Pro file doesn't): Genius's words are
@@ -473,7 +476,7 @@ not the recording. Nothing is recorded.
   the word the same way. The words heard still time what the tab doesn't write, and a line whose notes are more
   than a second from where its words were heard (a syllable too many in the tab, and its words slide). A line
   Genius writes more times than the tab's singer sings it is left out. On 2 songs, the notes timed 204 of 242
-  and 114 of 118 words; a word's note started 0.15 and 0.3 s after the word was heard, typically. `shed serve`
+  and 114 of 118 words; a word's note started 0.15 and 0.3 s after the word was heard, typically. `sorta serve`
   gets the words of tabs kept before this, once.
 - Two sliders set how loud the band and the singer are: turn the singer down once you know the melody, and both
   once you have the rhythm. The melody keeps scrolling, in time.
@@ -493,21 +496,21 @@ not the recording. Nothing is recorded.
 - If your notes are drawn late or early against the melody (Bluetooth headphones are later than the browser
   knows, and turn the microphone to phone-call quality: wired ones are better), the arrows under the sliders move
   them, 20 ms at a time. The phone remembers it.
-- It needs the recording, which `shed reference` keeps since v0.9, as two mp3s in the song's folder (its singer,
+- It needs the recording, which `sorta reference` keeps since v0.9, as two mp3s in the song's folder (its singer,
   and the rest: about 5 MB a song). Set the reference again for a song whose reference is older.
 - The page works on the Mac too: open its link in a browser there.
 
 ### Replaying a take
 
-`shed replay harbor` opens a page on your Mac that plays your latest take of a song (`-t 3`: take 3), with the
+`sorta replay harbor` opens a page on your Mac that plays your latest take of a song (`-t 3`: take 3), with the
 picture you sing along to: the melody of the song's reference scrolls by with its words, and what you sang is drawn
 over it, green on the melody's note, yellow a semitone off, red further. It needs a reference set since v0.9.
 
-From your phone, the Replay tab of `shed serve`'s page does the same: pick a song, then one of its takes. It's the
+From your phone, the Replay tab of `sorta serve`'s page does the same: pick a song, then one of its takes. It's the
 same page, with the same picture as the Sing tab. There, the melody is laid along the take when you pick it, which
-takes longer than `shed replay` does (about 3 s for each minute of take, against 1): the pitch is read without the
+takes longer than `sorta replay` does (about 3 s for each minute of take, against 1): the pitch is read without the
 graphics chip, which is kept for filing the takes you record meanwhile. The latest three takes picked are kept
-ready. A take filed without its words (`--no-isolate`) is laid by its melody alone there; `shed replay` hears its
+ready. A take filed without its words (`--no-isolate`) is laid by its melody alone there; `sorta replay` hears its
 words first.
 
 A take has its own time: another tempo, an intro of its own, a solo left out, a chorus sung once more. So the melody
@@ -528,9 +531,9 @@ live, the whole take is there to go by:
 
 - The melody is drawn in your instrument's key (a capo moved, the song transposed), at its tuning, in the octave
   nearest your voice. When your voice is nowhere near it there (a semitone and a half or more away, all through:
-  a melody taken a fourth lower than the guitar plays it, say), it's drawn where you sing it, and `shed replay`
+  a melody taken a fourth lower than the guitar plays it, say), it's drawn where you sing it, and `sorta replay`
   says how far that is.
-- When your voice sits a little under or over the melody all through (15¢ or more), `shed replay` says by how much,
+- When your voice sits a little under or over the melody all through (15¢ or more), `sorta replay` says by how much,
   and a box on the page moves the melody there: each line is then seen against the rest of the take.
 - Under the picture, a strip shows the whole take, each moment in the colour it's drawn in: click it, or drag along
   it, to go there. Space plays and pauses; ← and → go 5 s back and on. What you're about to sing is drawn too,
@@ -557,13 +560,13 @@ live, the whole take is there to go by:
 - One key for the whole take: a chorus taken a fourth lower than the verses is drawn off the melody.
 - Where the take's guitar plays alone, the odd note of it may be read as your voice, and a melody drawn there.
 - An Apple Lossless take is turned into an mp3 for the page (a few seconds), as only Safari plays those.
-- `shed replay`'s page is only on your Mac (127.0.0.1), for as long as it runs; from another device, use the
-  Replay tab of `shed serve`'s.
+- `sorta replay`'s page is only on your Mac (127.0.0.1), for as long as it runs; from another device, use the
+  Replay tab of `sorta serve`'s.
 
 ## The library is just folders
 
 ```
-~/Music/Woodshed/
+~/Music/Sortasing/
   Harbor Lights/
     2026-06-02_21-14.mp3
     2026-09-21_18-30.mp3
@@ -574,8 +577,8 @@ live, the whole take is there to go by:
 
 Each take carries its own transcript, rating and melody in its tags, so you can reorganize in Finder. Move
 a misfiled take into the right folder, or rename a folder to rename the song (its reference goes with
-it), and Woodshed follows. Raw recordings wait in the hidden `.incoming/` folder until they're filed, so a
-crash never loses a take: `shed songs` tells you when some are waiting, and `shed add` files them
+it), and Sortasing follows. Raw recordings wait in the hidden `.incoming/` folder until they're filed, so a
+crash never loses a take: `sorta songs` tells you when some are waiting, and `sorta add` files them
 (then removes the raw copies).
 
 ## Development
@@ -585,7 +588,7 @@ Needs [uv](https://docs.astral.sh/uv/) and ffmpeg (`brew install uv ffmpeg`).
 ```sh
 uv sync
 uv run pytest
-uv run shed --help
+uv run sorta --help
 ```
 
 ## Releasing
@@ -593,7 +596,7 @@ uv run shed --help
 Pushing a version tag runs `.github/workflows/release.yml`. It runs the tests on an Apple
 Silicon Mac with Homebrew's Python 3.14 (what the formula installs, and what `.python-version`
 pins for development). If they pass, it creates a GitHub release and publishes an updated
-formula (rendered from `packaging/woodshed.rb.in`) to
+formula (rendered from `packaging/sortasing.rb.in`) to
 [`lafarguem/homebrew-tap`](https://github.com/lafarguem/homebrew-tap).
 
 1. Bump `version` in `pyproject.toml` and refresh the lockfile: `uv lock`
@@ -601,7 +604,7 @@ formula (rendered from `packaging/woodshed.rb.in`) to
 3. Tag and push: `git tag v0.2.0 && git push origin main --tags`
 4. Watch it run: `gh run watch`
 
-Users then get it with `brew upgrade woodshed`.
+Users then get it with `brew upgrade sortasing`.
 
 The workflow needs a Personal Access Token with write access to the tap, saved as the
 `HOMEBREW_TAP_TOKEN` secret on this repo (the default `GITHUB_TOKEN` can't push to

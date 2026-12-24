@@ -1,4 +1,4 @@
-"""Rating pitch against a song's melody, taken from a recording of it (`shed reference`).
+"""Rating pitch against a song's melody, taken from a recording of it (`sorta reference`).
 
 Without a reference, pitch is rated against the song's scale (rating.py), so a wrong note sung in tune
 passes, and so does a whole take sung a semitone under the guitar, as long as it's in tune with itself.
@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from woodshed.lyrics import words as _words
+from sortasing.lyrics import words as _words
 
 VERSION = 1  # bump when what's extracted changes, so that takes get re-analyzed
 
@@ -119,7 +119,7 @@ class Comparison:
 def extract(stems, lines, track) -> Melody:
     """The notes held and the chords under each word, from a take's (or a reference's) separated stems,
     the lines Whisper heard in its voice (transcribe.Line) and its pitch track (rating.Track)."""
-    from woodshed import rating
+    from sortasing import rating
 
     cents, hop = track.cents, track.hop_seconds
     stretches = rating.held_stretches(cents, track.voiced, hop, MIN_NOTE_SECONDS)
