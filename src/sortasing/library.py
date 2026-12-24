@@ -28,6 +28,7 @@ from sortasing.rating import Metrics
 UNSORTED = "Unsorted"
 FORMATS = ("mp3", "m4a")  # how takes are saved: mp3, or Apple Lossless (bigger, but exactly as recorded)
 _INCOMING = ".incoming"
+LOCK = ".filing.lock"  # in .incoming/: held while takes are being filed (filing.recover)
 RAW_STAMP = "%Y-%m-%d_%H-%M-%S"  # how raw recordings waiting in .incoming/ are named: when they started
 _STAMP = "%Y-%m-%d_%H-%M"
 # The tags a take keeps what's known of it in. They're from when this was called Woodshed: takes filed then have them.
@@ -126,8 +127,27 @@ class _Tags:
 
 
 def contents(folder: Path) -> list[Path]:
-    """All that's in a library, hidden files too (each song's reference, takes waiting to be filed)."""
-    return sorted(p for p in folder.iterdir() if p.name not in _FINDER_FILES) if folder.is_dir() else []
+    """All that's in a library, hidden files too (each song's reference, takes waiting to be filed). Not .incoming/ if
+    no take is in it: it's made again as soon as a library is opened, even one that was renamed in Finder."""
+    if not folder.is_dir():
+        return []
+    return sorted(p for p in folder.iterdir() if p.name not in _FINDER_FILES and not (p.name == _INCOMING and _bare(p)))
+
+
+def _bare(incoming: Path) -> bool:
+    return incoming.is_dir() and all(p.name in {LOCK, *_FINDER_FILES} for p in incoming.iterdir())
+
+
+def tidy(folder: Path) -> None:
+    """Takes away a library's folder once nothing is left in it."""
+    if not folder.is_dir() or contents(folder):
+        return
+    with suppress(OSError):
+        if (folder / _INCOMING).is_dir():
+            shutil.rmtree(folder / _INCOMING)
+        for leftover in folder.iterdir():
+            leftover.unlink()
+        folder.rmdir()
 
 
 def clashes(old: Path, new: Path) -> list[str]:
@@ -141,11 +161,7 @@ def move(old: Path, new: Path) -> None:
     new.mkdir(parents=True, exist_ok=True)
     for entry in contents(old):
         shutil.move(entry, new / entry.name)
-    for leftover in old.iterdir():
-        if leftover.name in _FINDER_FILES:
-            leftover.unlink()
-    with suppress(OSError):
-        old.rmdir()
+    tidy(old)
 
 
 def is_take(path: Path) -> bool:

@@ -110,7 +110,17 @@
   .play { font-weight: 600; min-width: 6.5em; background: var(--fg); border-color: var(--fg); color: var(--bg); }
   .sliders { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: center; width: min(420px, 94vw);
              margin: 16px auto 0; font-size: 15px; text-align: left; }
-  .sliders input { width: 100%; accent-color: var(--ok); }
+  /* Drawn here, as WebKit doesn't fill a slider up to its handle. --at: where that is, from 0 to 1 (fill). */
+  .sliders input { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; margin: 0; background: none;
+                   cursor: pointer; --to: calc(9px + var(--at, 0) * (100% - 18px)); }
+  .sliders input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px;
+    background: linear-gradient(to right, var(--ok) var(--to), var(--line) var(--to)); }
+  .sliders input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border: 0;
+    border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .12), 0 1px 3px rgba(0, 0, 0, .4); }
+  .sliders input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--line); }
+  .sliders input::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--ok); }
+  .sliders input::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #fff;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, .12), 0 1px 3px rgba(0, 0, 0, .4); }
   #s-sync { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 12px; font-size: 14px; }
   #s-sync button { width: 32px; height: 32px; padding: 0; border-radius: 50%; font-size: 12px; }
   #tuner { width: min(420px, 94vw); text-align: center; }
@@ -737,6 +747,7 @@ const stored = (name, otherwise) => {
   try { const value = parseFloat(localStorage.getItem(name)); return Number.isFinite(value) ? value : otherwise; }
   catch (_) { return otherwise; }
 };
+const fill = (slider) => slider.style.setProperty("--at", (slider.value - slider.min) / (slider.max - slider.min));
 const store = (name, value) => { try { localStorage.setItem(name, String(value)); } catch (_) { /* not kept */ } };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -830,6 +841,7 @@ async function startSinging(title) {
     singing.gains[part].connect(context.destination);
     const slider = $(`s-${part}`);
     slider.value = stored(`sortasing-${part}`, part === "band" ? 0.8 : 0.5);
+    fill(slider);
     singing.gains[part].gain.value = slider.value;
   }
   try {  // not waited for: a browser can leave it unanswered
@@ -1296,6 +1308,7 @@ $("s-forward").addEventListener("click", () => playFrom(position() + 10));
 $("s-stop").addEventListener("click", () => { stopSinging(); songsToSing(); });
 for (const part of ["band", "voice"]) {
   $(`s-${part}`).addEventListener("input", (event) => {
+    fill(event.target);
     if (singing.gains[part]) singing.gains[part].gain.value = event.target.value;
     store(`sortasing-${part}`, event.target.value);
   });

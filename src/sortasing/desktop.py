@@ -801,6 +801,7 @@ class App:
                             self._lock.close()
                         lib.move(old, new)
                 new.mkdir(parents=True, exist_ok=True)
+                lib.tidy(old)
             except OSError as e:
                 self._moving, self._lock = False, filing.recover(self.songs)
                 self._phone()

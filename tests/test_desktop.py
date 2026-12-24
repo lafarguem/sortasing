@@ -585,3 +585,20 @@ def test_the_phones_port_taken_is_said(app, monkeypatch):
         app.do({"do": "phone", "on": True})
         app.window.wait(lambda: app.window.last("phone"))
     assert not app.window.last("phone")["on"] and "sorta serve" in app.window.last("phone")["why"]
+
+
+def test_a_library_renamed_in_finder_is_followed_without_a_question(app, sorta, tone, tmp_path):
+    from datetime import datetime
+
+    add_take(sorta.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), [])
+    old, new = sorta.library.root, tmp_path / "renamed"
+    old.rename(new)
+    (old / ".incoming").mkdir(parents=True)  # what opening the library that isn't there anymore makes of it
+    (old / ".incoming" / desktop.lib.LOCK).touch()
+    assert saved(app, library=str(new))["event"] == "restart"
+    assert config.load().library == str(new) and (new / "Harbor Lights").is_dir() and not old.exists()
+
+
+def test_takes_waiting_in_a_library_are_still_asked_about(app, sorta, tmp_path):
+    (sorta.library.incoming / "2026-06-01_20-00-00.wav").touch()
+    assert saved(app, library=str(tmp_path / "elsewhere"))["moves"]

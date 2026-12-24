@@ -3,6 +3,7 @@
 
 const settingsView = $("settings-view");
 let folder = null;  // the library picked
+let edited = false;  // whether something was changed and not saved: coming back to this view keeps it
 
 const POINTS = [
   ["Pitch against the song's scale", "pitch_best_cents", "pitch_worst_cents", "¢ off"],
@@ -11,6 +12,7 @@ const POINTS = [
 ];
 
 heard.settings = ({ settings, defaults, microphones }) => {
+  if (edited && settingsView.firstChild) return;
   folder = settings.library;
   const form = make("form", undefined, "settings");
   const section = (name, ...parts) => {
@@ -35,7 +37,7 @@ heard.settings = ({ settings, defaults, microphones }) => {
   const where = make("div", undefined, "row"), shown = make("span", folder, "path");
   where.append(shown, button("Change…", async () => {
     const [picked] = await pick("Where should your recordings go?");
-    if (picked) { folder = picked; shown.textContent = picked; }
+    if (picked) { folder = picked; shown.textContent = picked; saveSettings(); }  // at once: that's what picking it means
   }));
   section("Library folder", where);
   section("Save takes as", select("take_format", [["mp3", "MP3: about 1.4 MB a minute"],
@@ -62,12 +64,13 @@ heard.settings = ({ settings, defaults, microphones }) => {
   points.append(make("span", "Pitch's share of the rating"), number("pitch_weight_percent", "Pitch's share of the rating"),
                 make("span"), make("span", "%, timing the rest", "dim"));
   section("How takes are rated", make("p", "Changing these scores all your takes again, at once.", "dim"), points,
-    button("Back to the defaults", () => { for (const input of points.querySelectorAll("input")) input.value = defaults[input.name]; }));
+    button("Back to the defaults", () => { for (const input of points.querySelectorAll("input")) input.value = defaults[input.name]; edited = true; }));
 
   const said = make("p", "", "said"), save = make("button", "Save", "main");
   said.id = "said";
   form.append(said, save);
   form.onsubmit = (event) => { event.preventDefault(); saveSettings(); };
+  form.oninput = () => { edited = true; };
   settingsView.replaceChildren(form);
 };
 
@@ -82,7 +85,7 @@ function saveSettings(move = null) {
   send("save", { settings: changed, move });
 }
 
-heard.saved = () => { send("settings"); toast("Saved."); };
+heard.saved = () => { edited = false; send("settings"); toast("Saved."); };
 heard.unsaved = ({ why, moves }) => {
   if (!$("said")) return;
   $("said").textContent = `${why} `;

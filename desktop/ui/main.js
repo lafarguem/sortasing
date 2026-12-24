@@ -261,6 +261,8 @@ function showPage(url) {
   const frame = make("iframe");
   frame.title = view;
   frame.allow = "microphone; autoplay";
+  frame.className = "loading";  // WebKit shows a page white until it's drawn
+  frame.onload = () => setTimeout(() => frame.classList.remove("loading"), 30);
   frame.src = url;
   $("page-view").replaceChildren(frame);
 }

@@ -253,7 +253,7 @@ def recover(songs: Library) -> IO | None:
     """Puts back among the takes waiting to be filed those that a Filer was stopped while filing. Only when no
     other Sortasing (`sorta serve`, the app) has one running on this library, whose take in hand would be taken from
     it: that's told by a lock, held for as long as what's returned stays open."""
-    lock = (songs.incoming / ".filing.lock").open("w")
+    lock = (songs.incoming / lib.LOCK).open("w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
