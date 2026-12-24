@@ -527,3 +527,61 @@ def test_one_of_several_recordings_that_dont_match_is_got_again(harbor, shed, to
     for title in ("Harbor Lights", "Gravel Road"):  # only the last is still at hand
         assert "said" in referring(harbor, do="keep-reference", title=title)
         assert shed.library.has_reference(title)
+
+
+def test_the_app_puts_up_the_page_for_the_phone(app, shed, tmp_path, rng, monkeypatch):
+    import http.client
+    import socket
+    import ssl
+
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        monkeypatch.setattr(desktop.phone, "PORT", free.getsockname()[1])
+    monkeypatch.setattr(desktop.config, "PATH", tmp_path / "config" / "config.toml")
+    config.save(app.settings)
+    monkeypatch.setattr(desktop.phone, "addresses", lambda: ["127.0.0.1"])
+    monkeypatch.setattr(desktop.phone, "name", lambda: "mac.local")
+
+    def phone_said(**asked):
+        before = len(app.window.said)
+        app.do({"do": "phone", **asked})
+        app.window.wait(lambda: any(s["event"] == "phone" for s in app.window.said[before:]))
+        return app.window.last("phone")
+
+    def ask(method, path, body=None, headers=None):
+        connection = http.client.HTTPSConnection("127.0.0.1", desktop.phone.PORT, timeout=20,
+                                                 context=ssl._create_unverified_context())
+        connection.request(method, path, body=body, headers=headers or {})
+        return connection.getresponse().read()
+
+    assert phone_said()["on"] is False  # not until it's asked for
+    said = phone_said(on=True)
+    assert said["on"] and len(said["links"]) == 2 and "mac.local" in said["links"][1]
+    assert len(said["code"]) == len(said["code"][0]) and set("".join(said["code"])) == {"0", "1"}
+    assert config.load().phone
+    key = said["links"][0].split("key=")[1]
+    assert b'data-from="app"' in ask("GET", f"/?key={key}")
+
+    shed.heard = mishear(SONGS["Harbor Lights"], 0.2, rng)
+    ask("POST", "/takes", app.mic.read_bytes(), {"X-Woodshed-Key": key, "Content-Type": "audio/wav"})
+    app.window.wait(lambda: app.window.status() == "question")  # in the window too
+    take = json.loads(ask("GET", "/takes", headers={"X-Woodshed-Key": key}))["takes"][0]
+    ask("POST", f"/takes/{take['id']}/answer", json.dumps({"name": "Harbor Lights"}),
+        {"X-Woodshed-Key": key, "Content-Type": "application/json"})
+    app.window.wait(lambda: app.window.status() == "filed")
+
+    assert phone_said(on=False)["on"] is False and not config.load().phone
+    with pytest.raises(OSError):
+        ask("GET", "/")
+
+
+def test_the_phones_port_taken_is_said(app, monkeypatch):
+    import socket
+
+    with socket.socket() as taken:
+        taken.bind(("0.0.0.0", 0))
+        taken.listen()
+        monkeypatch.setattr(desktop.phone, "PORT", taken.getsockname()[1])
+        app.do({"do": "phone", "on": True})
+        app.window.wait(lambda: app.window.last("phone"))
+    assert not app.window.last("phone")["on"] and "shed serve" in app.window.last("phone")["why"]

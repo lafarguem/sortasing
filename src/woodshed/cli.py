@@ -1117,7 +1117,7 @@ def serve(
 
     try:
         server = phone.Server(songs, secret, cert, key, port, received, session, filing=filer is not None, sing=sing,
-                              replay=refs.replayed(songs, replaying))
+                              replay=refs.replayed(songs, replaying), references=settings.references)
     except OSError as e:
         console.print(f"[red]Can't use port {port}: {escape(e.strerror or str(e))}.[/red] "
                       f"Try another: shed serve --port {port + 1}")

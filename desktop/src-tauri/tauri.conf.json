@@ -57,6 +57,7 @@
     "resources": {
       "../../src/woodshed/*.py": "python/woodshed/",
       "../../src/woodshed/*.html": "python/woodshed/",
+      "../../src/woodshed/*.png": "python/woodshed/",
       "../../pyproject.toml": "python/pyproject.toml",
       "../../uv.lock": "python/uv.lock",
       "../programs.txt": "python/programs.txt"

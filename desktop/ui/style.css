@@ -59,7 +59,7 @@ main h2 { font-size: 16px; margin: 24px 0 8px; }
 select { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px;
          max-width: 100%; }
 
-#library-view, #settings-view { display: block; padding: 20px max(20px, calc(50vw - 340px)) 48px; }
+#library-view, #settings-view, #phone-view { display: block; padding: 20px max(20px, calc(50vw - 340px)) 48px; }
 .head { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; }
 .head input { flex: 1; min-width: 0; }
 .head button { flex: none; }
@@ -129,3 +129,8 @@ fieldset label { display: block; margin-top: 10px; }
 .head { flex-wrap: wrap; }
 .head input { min-width: 160px; }
 .checks { display: flex; flex-direction: column; gap: 6px; }
+
+.code { display: block; width: 260px; margin: 16px auto; border-radius: 12px; background: #fff; }
+.links { list-style: none; padding: 0; margin: 4px 0 16px; user-select: text; -webkit-user-select: text; overflow-wrap: anywhere;
+         font: 13px ui-monospace, Menlo, monospace; }
+.links li { margin: 6px 0; }

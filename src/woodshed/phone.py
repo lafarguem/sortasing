@@ -13,6 +13,8 @@ pitches read. Connections are kept open between requests, or each would start wi
 It can replay a take over its song's melody too (replay.Session): it gets the songs and their takes, then what to
 draw of the one picked, and the take itself.
 
+It shows your library (shelf.py): each song's takes, how they rated and how they've gone, to play or replay.
+
 And it can tune a guitar, as `shed tune` does (tuner.py): it gets the tunings, and sends the latest 0.4 s its
 microphone heard, over and over, each answered with the string it's taken for and how far from it. Nothing is kept
 here between two of them: the page can come and go.
@@ -44,6 +46,7 @@ from woodshed.library import Library
 
 if TYPE_CHECKING:
     from woodshed.along import Session as Singing
+    from woodshed.rating import References
     from woodshed.replay import Session as Replaying
 
 PORT = 8765
@@ -128,6 +131,15 @@ def _valid(answer, options: int) -> bool:
             or (kind == "unsorted" and value is True))
 
 
+def name() -> str | None:
+    """This Mac's name on its local networks, which stays the same when its address doesn't."""
+    try:
+        said = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return f"{said.strip()}.local" if said.strip() else None
+
+
 def addresses() -> list[str]:
     """This Mac's addresses on its local networks (Wi-Fi, Ethernet), the one it uses the most first. A VPN's
     address is left out: though the Mac sends everything through it, the phone isn't on the VPN."""
@@ -183,7 +195,8 @@ class Server(ThreadingHTTPServer):
     def __init__(self, songs: Library, secret: str, cert: Path | None, key: Path | None, port: int,
                  received: Callable[[Path, float, int], None], session: Session | None = None, filing: bool = False,
                  max_bytes: int = MAX_UPLOAD_BYTES, sing: "Singing | None" = None,
-                 replay: "Replaying | None" = None):
+                 replay: "Replaying | None" = None, references: "Callable[[], References] | None" = None,
+                 from_app: bool = False):
         super().__init__(("0.0.0.0" if cert else "127.0.0.1", port), _Handler)
         if cert:
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -194,6 +207,9 @@ class Server(ThreadingHTTPServer):
         self.songs, self.secret, self.received, self.max_bytes = songs, secret, received, max_bytes
         self.session, self.filing = session or Session(), filing  # filing: they're filed here as they come
         self.sing, self.replay = sing, replay
+        self.references = references  # what takes are rated by: with it, the page shows the library
+        self.from_app = from_app  # the desktop app puts this up, not `shed serve`: the page says so
+        self._sent: dict[str, tuple[str, float]] = {}  # when each take was recorded, as sent -> its id, its length
         self._naming = threading.Lock()
         self.open_seconds = 25.0  # how long a page's question whether this still runs is left unanswered (/open)
         self._closing, self._asking, self._count = threading.Event(), 0, threading.Lock()
@@ -225,6 +241,18 @@ class Server(ThreadingHTTPServer):
 
     def handle_error(self, request, client_address) -> None:
         pass  # a phone that went away, or refused the certificate: nothing to do about it here
+
+    def received_before(self, recorded_at: str | None, body, length: int) -> tuple[str, float] | None:
+        """The take this is, if the phone sent it already, and only missed the answer: it isn't filed twice."""
+        if not recorded_at or (before := self._sent.get(recorded_at)) is None:
+            return None
+        while length and (chunk := body.read(min(length, 1 << 20))):
+            length -= len(chunk)
+        return before
+
+    def sent(self, recorded_at: str | None, take: str, seconds: float) -> None:
+        if recorded_at:
+            self._sent[recorded_at] = take, seconds
 
     def receive(self, body, length: int, suffix: str, started: datetime) -> tuple[str, float, int]:
         """Keep an upload among the takes waiting to be filed, as a wav: its id in the session, its length (s), and
@@ -311,6 +339,12 @@ class _Handler(BaseHTTPRequestHandler):
             if not self._allowed(self.headers.get(_KEY_HEADER)):
                 return self._json(403, error="this isn't the link `shed serve` shows")
             return self._replay(url.path, parse_qs(url.query))
+        if url.path.startswith("/library"):
+            if not self._allowed(self.headers.get(_KEY_HEADER)):
+                return self._json(403, error="this isn't the link `shed serve` shows")
+            return self._library(url.path, parse_qs(url.query))
+        if url.path == "/icon.png":  # for the home screen, which asks for it without the key
+            return self._reply(200, "image/png", resources.files("woodshed").joinpath("phone.png").read_bytes())
         if url.path == "/open":
             if not self._allowed(self.headers.get(_KEY_HEADER)):
                 return self._json(403, error="this isn't the link `shed serve` shows")
@@ -325,7 +359,10 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._allowed(parse_qs(url.query).get("key", [None])[0]):
             return self._reply(403, "text/plain; charset=utf-8",
                                "Open the link `shed serve` shows (or scan its QR code).".encode())
-        self._reply(200, "text/html; charset=utf-8", resources.files("woodshed").joinpath("phone.html").read_bytes())
+        page = resources.files("woodshed").joinpath("phone.html").read_bytes()
+        if self.server.from_app:
+            page = page.replace(b"<body>", b'<body data-from="app">', 1)
+        self._reply(200, "text/html; charset=utf-8", page)
 
     def do_POST(self) -> None:
         url = urlsplit(self.path)
@@ -346,12 +383,16 @@ class _Handler(BaseHTTPRequestHandler):
             length = 0
         if not 0 < length <= self.server.max_bytes:
             return self._json(413 if length else 411, error="the recording is too long" if length else "nothing was sent")
+        recorded_at = self.headers.get("X-Recorded-At")
+        if before := self.server.received_before(recorded_at, self.rfile, length):
+            return self._json(200, id=before[0], seconds=before[1], waiting=len(self.server.songs.waiting()))
         try:
             take, seconds, waiting = self.server.receive(self.rfile, length,
                                                          _SUFFIXES.get(self.headers.get_content_type(), ""),
-                                                         _started(self.headers.get("X-Recorded-At")))
+                                                         _started(recorded_at))
         except Rejected as e:
             return self._json(422, error=str(e))
+        self.server.sent(recorded_at, take, seconds)
         self._json(200, id=take, seconds=seconds, waiting=waiting)
 
     def _body(self, limit: int) -> bytes | None:
@@ -410,6 +451,29 @@ class _Handler(BaseHTTPRequestHandler):
         if path == "/replay/take":
             return self._json(200, **take.shown())
         self._reply(200, "audio/mpeg", take.audio)
+
+    def _library(self, path: str, asked: dict) -> None:
+        """Your songs (/library), the takes of the one titled `title` (/library/song), and the recording of its
+        `take`th (/library/audio), as they're filed."""
+        from woodshed import shelf
+        from woodshed.listener import Listener
+
+        songs, references = self.server.songs, self.server.references
+        if path == "/library":
+            return self._json(200, available=references is not None, songs=shelf.songs(songs) if references else [])
+        title, number = asked.get("title", [""])[0], asked.get("take", [""])[0]
+        takes = songs.songs().get(title)
+        if references is None or takes is None:
+            return self._json(404, error="that song isn't in your library")
+        if path == "/library/song":
+            shown = shelf.song(songs, title, references(), Listener())
+            return self._json(200, title=title, lines=shown["lines"], reference=shown["reference"] and {
+                name: shown["reference"][name] for name in ("shown", "outdated", "replayed")},
+                takes=[{name: value for name, value in take.items() if name != "path"} for take in shown["takes"]])
+        if path != "/library/audio" or not (number.isascii() and number.isdigit() and 1 <= int(number[:7]) <= len(takes)):
+            return self._json(404, error="that take isn't there")
+        take = takes[int(number) - 1]
+        self._reply(200, "audio/mpeg" if take.suffix.lower() == ".mp3" else "audio/mp4", take.read_bytes())
 
     def _sing(self, path: str) -> None:
         """Your pitch as you sing along: /sing/start says how fast the microphone samples and for which song,

@@ -60,6 +60,8 @@ drag Woodshed into Applications.
   with a tab from Songsterr or a Guitar Pro file, and which of its tracks to sing along to. **Set references…**, above
   your songs, does several in one go. The first time, it installs yt-dlp for that (about 110 MB), which it then keeps
   up to date by itself.
+- **To record from your phone,** turn on the page in the Phone tab, and scan its QR code: it's the one `shed serve` puts up
+  (see [Recording from your phone](#recording-from-your-phone)). It's then up whenever the app is open.
 - **When a newer version is out,** it says so, and opens the page to download it from.
 
 ## Setup
@@ -155,6 +157,7 @@ order they arrive, so naming the first take of a new song lets the next ones be 
 
 - `shed serve --later` only receives the takes: they wait to be filed by `shed add`, as `shed rec --later`
   takes do.
+- The page's Library tab shows your songs, how each one's takes rated, and plays them.
 - The page's Sing tab plays a song's reference recording in your headphones, and draws your pitch over its
   melody as you sing along (see Singing along).
 - The page's Replay tab plays one of your takes with what you sang drawn over its song's melody, as `shed replay`
@@ -174,7 +177,10 @@ order they arrive, so naming the first take of a new song lets the next ones be 
 - The link carries a secret, so nobody else on the network can send you takes. It stays the same, so you can
   bookmark it (unless your Mac's address on the network changes).
 - The screen stays on while you record, since a phone that goes to sleep can stop the recording. A take that
-  couldn't be sent stays on the page: send it again, or save it on the phone.
+  couldn't be sent stays on the phone, even if the page is closed, and is sent once the Mac answers (with the page
+  open); or save it on the phone.
+- Add the page to your home screen (Share, or the browser's menu) to open it like an app. The link is the same each time,
+  as long as the Mac's address is; the one ending in .local, in the app's Phone tab, doesn't depend on it.
 
 ### Adding a backlog
 

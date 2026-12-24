@@ -36,6 +36,7 @@ class Config:
     pitch_worst_cents: float = rating.DEFAULTS.pitch_cents[1]
     timing_best_percent: float = 100 * rating.DEFAULTS.tempo_spread[0]
     timing_worst_percent: float = 100 * rating.DEFAULTS.tempo_spread[1]
+    phone: bool = False  # whether the desktop app puts up the page to record from your phone
     take_format: str = "mp3"  # or "m4a": Apple Lossless, about 4 times larger
     pitch_weight_percent: float = 100 * rating.DEFAULTS.pitch_weight  # of the overall rating; timing is the rest
     # Pitch against a song's reference melody (`shed reference`), instead of its scale: the same, in cents off it.
@@ -82,7 +83,7 @@ def save(config: Config) -> None:
     defaults = Config()
     # Reference points left at their defaults aren't saved, so that better defaults reach you.
     values = {f.name: getattr(config, f.name) for f in fields(Config)
-              if not (f.name in REFERENCES and getattr(config, f.name) == getattr(defaults, f.name))}
+              if not (f.name in (*REFERENCES, "phone") and getattr(config, f.name) == getattr(defaults, f.name))}
     # A JSON string is also a valid TOML string, as long as characters like 🎸 are written as they are:
     # JSON would escape them as surrogate pairs (\ud83c\udfb8), which TOML refuses.
     PATH.write_text("".join(f"{key} = {json.dumps(value, ensure_ascii=False)}\n"

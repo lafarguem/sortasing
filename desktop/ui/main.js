@@ -246,12 +246,13 @@ function show(name, asked = {}) {
     if (tab.dataset.tab === name) tab.setAttribute("aria-current", "page"); else tab.removeAttribute("aria-current");
   }
   const paged = ["sing", "replay", "tune"].includes(name);
-  for (const known of ["record", "library", "settings"]) $(`${known}-view`).hidden = known !== name;
+  for (const known of ["record", "library", "phone", "settings"]) $(`${known}-view`).hidden = known !== name;
   $("page-view").hidden = !paged;
   $("page-view").replaceChildren();
   for (const playing of document.querySelectorAll("audio")) playing.pause();
   if (paged) send("page", { tab: name, ...asked });
   if (name === "library") openLibrary();
+  if (name === "phone") send("phone");
   if (name === "settings") send("settings");
 }
 

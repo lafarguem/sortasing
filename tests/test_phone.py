@@ -30,7 +30,7 @@ def server(tmp_path):
     running = phone.Server(songs, secret, cert, key, 0, lambda *take: received.append(take), max_bytes=5_000_000)
     threading.Thread(target=running.serve_forever, daemon=True).start()
     yield SimpleNamespace(port=running.server_address[1], secret=secret, songs=songs, received=received,
-                          session=running.session)
+                          session=running.session, running=running)
     running.shutdown()
     running.server_close()
 
@@ -535,3 +535,30 @@ def test_a_page_is_told_when_shed_serve_stops(singing):
     singing.running.close_pages()  # as Ctrl+C does
     asking.join(5)
     assert answers == [(200, {"closed": True})]
+
+
+def test_a_take_sent_twice_is_kept_once(server, tmp_path):
+    take, when = recorded(tmp_path, "sine=frequency=196", 2), datetime.now()
+    first, again = upload(server, take, started=when), upload(server, take, started=when)  # its answer was lost
+    assert first[0] == again[0] == 200 and first[1]["id"] == again[1]["id"]
+    assert len(server.songs.waiting()) == len(server.received) == 1
+
+
+def test_the_page_shows_the_library(server, tone):
+    add_take(server.songs, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
+    headers = {"X-Woodshed-Key": server.secret}
+    assert json.loads(request(server, "GET", "/library", headers=headers)[1]) == {"available": False, "songs": []}
+    server.running.references = config.Config().references
+    assert [s["title"] for s in json.loads(request(server, "GET", "/library", headers=headers)[1])["songs"]] == [
+        "Harbor Lights"]
+    status, song = request(server, "GET", "/library/song?title=Harbor%20Lights", headers=headers)
+    [take] = json.loads(song)["takes"]
+    assert status == 200 and take["number"] == 1 and "path" not in take and str(server.songs.root) not in song.decode()
+    status, sound = request(server, "GET", "/library/audio?title=Harbor%20Lights&take=1", headers=headers)
+    assert status == 200 and sound == server.songs.songs()["Harbor Lights"][0].read_bytes()
+    for asked in ("song?title=..", "song?title=Nothing", "audio?title=Harbor%20Lights&take=2",
+                  "audio?title=Harbor%20Lights&take=0", "audio?title=..%2F..&take=1"):
+        assert request(server, "GET", f"/library/{asked}", headers=headers)[0] == 404
+    for path in ("/library", "/library/song?title=Harbor%20Lights", "/library/audio?title=Harbor%20Lights&take=1"):
+        assert request(server, "GET", path)[0] == 403
+    assert request(server, "GET", "/icon.png")[1].startswith(b"\x89PNG")

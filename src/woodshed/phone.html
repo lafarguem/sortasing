@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Woodshed</title>
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-title" content="Woodshed">
 <style>
   :root { --bg: #f6f4ef; --fg: #1d1b18; --dim: #6f6a61; --accent: #c0392b; --ok: #2e7d4f; --card: #fff;
           --line: rgba(29, 27, 24, .14); --lift: 0 1px 2px rgba(29, 27, 24, .07); }
@@ -67,7 +70,7 @@
   .take .choices input { flex: 1; min-width: 0; }
   .tabs { display: flex; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 999px;
           padding: 3px; margin: 8px 0 18px; }
-  .tabs button { font-size: 15px; border: 0; border-radius: 999px; padding: 6px 22px; background: none;
+  .tabs button { font-size: 15px; border: 0; border-radius: 999px; padding: 6px clamp(8px, 3vw, 22px); background: none;
                  box-shadow: none; color: var(--dim); }
   .tabs button.on { background: var(--bg); color: var(--fg); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); }
   .view { display: flex; flex-direction: column; align-items: center; width: 100%; }
@@ -133,6 +136,22 @@
   #t-ends { display: flex; justify-content: space-between; color: var(--dim); font-size: 14px; }
   #t-state { min-height: 1.5em; margin-top: 6px; font-size: 19px; }
   #tuner .on-it { color: var(--ok); }  #tuner .near { color: #b7950b; }  #tuner .far { color: var(--accent); }
+  #library { width: min(420px, 94vw); }
+  #library h2 { font-size: 19px; margin: 0 0 12px; overflow-wrap: anywhere; }
+  #library .dim, .songs .dim { color: var(--dim); font-size: 14px; }
+  #library details { cursor: pointer; }
+  #library summary { display: flex; justify-content: space-between; gap: 10px; list-style: none; }
+  #library summary::-webkit-details-marker { display: none; }
+  #library audio { width: 100%; margin-top: 10px; }
+  #library .take button { padding: 9px 12px; margin-top: 10px; }
+  #library #l-back { padding: 8px 14px; margin-bottom: 12px; }
+  #l-chart { display: block; width: 100%; margin: 12px 0; background: var(--card); border: 1px solid var(--line);
+             border-radius: 14px; }
+  #l-chart text { font-size: 12px; fill: var(--dim); }
+  #l-chart .value { fill: var(--fg); font-weight: 600; }
+  #l-chart .grid { stroke: var(--line); }
+  #l-chart path { fill: none; stroke: var(--ok); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  #l-chart circle { fill: var(--ok); stroke: var(--card); stroke-width: 2; }
   .faded { opacity: .45; }
   [hidden], .unused { display: none !important; }
 </style>
@@ -140,7 +159,7 @@
 <body>
   <h1>Woodshed</h1>
   <div class="tabs"><button type="button" id="tab-record" class="on">Record</button><button type="button"
-    id="tab-sing">Sing</button><button type="button" id="tab-replay">Replay</button><button type="button"
+    id="tab-library">Library</button><button type="button" id="tab-sing">Sing</button><button type="button" id="tab-replay">Replay</button><button type="button"
     id="tab-tune">Tune</button></div>
   <div id="mics" class="dim" hidden><label for="mic">Microphone</label> <select id="mic"></select></div>
   <div class="view" id="record-view">
@@ -152,9 +171,11 @@
   <div class="actions" hidden id="actions">
     <button type="button" id="retry">Send again</button>
     <a id="save" download>Save on the phone</a>
+    <button type="button" id="forget">Delete</button>
   </div>
   <div id="takes"></div>
   </div>
+  <div class="view" id="library-view" hidden><div id="library"></div></div>
   <div class="view" id="sing-view" hidden>
     <p class="hint" id="sing-hint">Sing along to a song's reference recording: put headphones on (wired ones if you
       can), so the microphone hears you and your instrument, not the recording. Its singer's melody scrolls by, and
@@ -228,15 +249,22 @@
 const asked = new URLSearchParams(location.search), key = asked.get("key");
 // In the desktop app's window, which has tabs of its own: it says which of this page's to show.
 const APP = asked.get("in") === "app";
-const GONE = APP ? "Woodshed didn't answer: close it, and open it again." : "Your Mac didn't answer: is shed serve still running?";
-const GONE_MEANWHILE = APP ? GONE : GONE_MEANWHILE;
+// Served by the desktop app to your phone, rather than by `shed serve`.
+const FROM_APP = document.body.dataset.from === "app";
+const GONE = APP ? "Woodshed didn't answer: close it, and open it again." : FROM_APP ? "Your Mac didn't answer: is Woodshed open there?"
+  : "Your Mac didn't answer: is shed serve still running?";
+const GONE_MEANWHILE = APP ? GONE : FROM_APP ? "Your Mac didn't answer: is Woodshed open there, and the phone on the same Wi-Fi?"
+  : "Your Mac didn't answer: is shed serve still running, and the phone on the same Wi-Fi?";
 const ALLOW = APP ? "The microphone isn't allowed: allow Woodshed in System Settings → Privacy & Security → Microphone, then "
   : "The microphone isn't allowed: allow it for this page (the icon next to the address), then ";
-const SET_REFERENCE = APP ? "open a song in the Library, and set its reference. One set before Woodshed 0.9 has to be set again." : "set a song's reference on your Mac with shed reference (again, if it was set before Woodshed 0.9).";
+const SET_REFERENCE = APP || FROM_APP ? (APP ? "" : "in Woodshed on your Mac, ") + "open a song in the Library, and set its " +
+  "reference. One set before Woodshed 0.9 has to be set again." : "set a song's reference on your Mac with shed reference (again, if it was set before Woodshed 0.9).";
+const STOPPED = FROM_APP ? "Woodshed was closed on your Mac, or its page for the phone turned off." : "shed serve was stopped on your Mac.";
 const $ = (id) => document.getElementById(id);
 const button = $("record"), status = $("status");
 let recorder = null, stream = null, chunks = [], started = 0, ticker = 0, wakeLock = null, audioContext = null;
-let unsent = null;  // a take that couldn't be sent: {blob, started}
+let unsent = [];  // the takes not sent yet, oldest first: {blob, started, why (it was refused)}
+let sending = false, retrying = 0;
 let polling = 0;
 const answering = new Set();  // takes whose question was just answered, until the Mac takes it in
 
@@ -293,7 +321,7 @@ async function showMicrophones(listening) {
 
 async function start() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
-    say("This browser won't let the page use the microphone. Open the https:// link that shed serve shows.");
+    say("This browser won't let the page use the microphone. Open the https:// link that your Mac shows.");
     return;
   }
   try {
@@ -355,34 +383,90 @@ function finish() {
   button.classList.remove("on");
   const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
   recorder = null;
-  send({ blob, started });
+  button.disabled = false;
+  keep({ blob, started });
 }
 
-async function send(take) {
-  $("actions").hidden = true;
-  button.disabled = true;
-  say("Sending to your Mac…");
+// The takes not sent yet are kept by the browser, so that they aren't lost with the page: closed, or the phone's battery
+// flat. They're sent as soon as the Mac answers. (Where the browser won't keep them, they last as long as the page.)
+const LEFT = "It's kept on the phone, and is sent once your Mac answers.";
+const drawer = new Promise((resolve) => {
   try {
-    const response = await fetch("takes", {
-      method: "POST", body: take.blob,
-      headers: { "X-Woodshed-Key": key, "X-Recorded-At": String(take.started), "Content-Type": take.blob.type } });
-    const answer = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(answer.error || `the Mac answered ${response.status}`);
-    unsent = null;
-    say("Sent.");
-    follow();
-  } catch (error) {
-    unsent = take;
-    const why = error instanceof TypeError  // the browser's "Failed to fetch": no answer at all
-      ? "your Mac didn't answer (is shed serve still running, and the phone on the same Wi-Fi?)" : error.message;
-    say(`Couldn't send it: ${why}. It's still here: send it again, or save it on the phone.`);
-    $("save").href = URL.createObjectURL(take.blob);
-    $("save").download = `woodshed-${new Date(take.started).toISOString().slice(0, 19).replace(/:/g, "-")}` +
-      (take.blob.type.includes("mp4") ? ".m4a" : ".webm");
-    $("actions").hidden = false;
-  } finally {
-    button.disabled = false;
+    const opening = indexedDB.open("woodshed", 1);
+    opening.onupgradeneeded = () => opening.result.createObjectStore("unsent", { keyPath: "started" });
+    opening.onsuccess = () => resolve(opening.result);
+    opening.onerror = opening.onblocked = () => resolve(null);
+  } catch (_) { resolve(null); }
+});
+
+async function inDrawer(mode, act) {
+  const open = await drawer;
+  if (!open) return undefined;
+  return new Promise((resolve) => {
+    try {
+      const work = open.transaction("unsent", mode), asked = act(work.objectStore("unsent"));
+      work.oncomplete = () => resolve(asked.result);
+      work.onerror = work.onabort = () => resolve(undefined);
+    } catch (_) { resolve(undefined); }
+  });
+}
+
+async function keep(take) {
+  unsent.push(take);
+  // Its bytes, not the Blob: Safari can lose those it was given.
+  const bytes = await take.blob.arrayBuffer();
+  take.safe = undefined !== await inDrawer("readwrite", (store) => store.put({ started: take.started, type: take.blob.type, bytes }));
+  sendAll();
+}
+
+async function forget(take) {
+  unsent = unsent.filter((other) => other !== take);
+  await inDrawer("readwrite", (store) => store.delete(take.started));
+}
+
+async function unsentBefore() {
+  const found = await inDrawer("readonly", (store) => store.getAll()) || [];
+  const known = new Set(unsent.map((take) => take.started));
+  unsent = [...found.filter((take) => !known.has(take.started)).map(({ started, type, bytes }) => (
+    { started, blob: new Blob([bytes], { type }) })), ...unsent];
+  if (unsent.length) sendAll();
+}
+
+const tell = (text) => { if (!recorder) say(text); };  // not over a take being recorded
+
+async function sendAll() {
+  if (sending) return;
+  sending = true;
+  clearTimeout(retrying);
+  $("actions").hidden = true;
+  let gone = false;
+  for (let take; !gone && (take = unsent.find((each) => !each.why));) {
+    tell(unsent.length > 1 ? `Sending ${unsent.length} takes to your Mac…` : "Sending to your Mac…");
+    try {
+      const response = await fetch("takes", {
+        method: "POST", body: take.blob,
+        headers: { "X-Woodshed-Key": key, "X-Recorded-At": String(take.started), "Content-Type": take.blob.type } });
+      const answer = await response.json().catch(() => ({}));
+      if (response.ok) { await forget(take); follow(); } else take.why = answer.error || `the Mac answered ${response.status}`;
+    } catch (_) { gone = true; }  // the browser's "Failed to fetch": no answer at all
   }
+  sending = false;
+  if (!unsent.length) return tell("Sent.");
+  const [take] = unsent;
+  tell(gone ? `${GONE_MEANWHILE} ${unsent.length > 1 ? `${unsent.length} takes are kept on the phone, and are sent once it answers.` : LEFT}`
+    : `Couldn't send the take of ${new Date(take.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}: ${take.why}.`);
+  URL.revokeObjectURL($("save").href);
+  $("save").href = URL.createObjectURL(take.blob);
+  $("save").download = `woodshed-${new Date(take.started).toISOString().slice(0, 19).replace(/:/g, "-")}` +
+    (take.blob.type.includes("mp4") ? ".m4a" : ".webm");
+  $("forget").textContent = "Delete";
+  $("actions").hidden = false;
+  if (gone) retrying = setTimeout(sendAll, 15000);
+}
+
+function sendAgain() {
+  for (const take of unsent) delete take.why;
+  sendAll();
 }
 
 // What the Mac has done with the takes sent since `shed serve` started, polled while any is still in the works.
@@ -398,7 +482,7 @@ async function follow() {
     return;
   }
   show(state.takes);
-  if (state.takes.some((take) => ["waiting", "filing"].includes(take.status) || answering.has(take.id))) {
+  if (state.takes.some((take) => ["waiting", "filing", "unsure"].includes(take.status) || answering.has(take.id))) {
     polling = setTimeout(follow, 1500);
   }
 }
@@ -419,12 +503,16 @@ function show(takes) {
     if (take.status !== "question") answering.delete(take.id);
     const card = element("section", undefined, "take");
     const header = element("header");
-    header.append(element("span", new Date(take.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })),
+    header.append(element("span", take.name || new Date(take.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })),
                   element("span", clock(take.seconds)));
     card.append(header);
-    if (take.status === "kept") card.append(element("div", "Waiting on your Mac: file it there with shed add.", "state dim"));
+    if (take.status === "kept") card.append(element("div", FROM_APP ? "Waiting on your Mac: file it there."
+      : "Waiting on your Mac: file it there with shed add.", "state dim"));
     if (take.status === "waiting") card.append(element("div", "Waiting its turn to be filed on your Mac…", "state dim"));
     if (take.status === "filing") card.append(element("div", "Being filed on your Mac (about a minute)…", "state dim"));
+    if (take.status === "short") card.append(element("div", "Hardly any playing: keep it or not, on your Mac.", "state dim"));
+    if (take.status === "unsure") card.append(element("div", "Its song isn't clear: you'll be asked once the others are filed.", "state dim"));
+    if (take.status === "skipped") card.append(element("div", "Skipped", "state dim"));
     if (take.status === "failed") card.append(element("div", `Couldn't file it: ${take.error}.`, "state"));
     if (take.status === "question") card.append(question(take));
     if (take.status === "filed") card.append(...result(take.result));
@@ -468,6 +556,12 @@ function question(take) {
   unsorted.type = "button";
   unsorted.addEventListener("click", () => reply({ unsorted: true }));
   choices.append(form, unsorted);
+  if (take.optional) {
+    const skip = element("button", "Skip it, and don't ask again");
+    skip.type = "button";
+    skip.addEventListener("click", () => reply({ skip: true }));
+    choices.append(skip);
+  }
   box.append(choices);
   return box;
 }
@@ -491,17 +585,142 @@ function result(filed) {
   return parts;
 }
 
-function tab(name) {
+function tab(name, going) {  // `going`: to one of its songs, without the list to pick from
   if (recorder) return;  // a take is being recorded
-  for (const view of ["record", "sing", "replay", "tune"]) {
+  for (const view of ["record", "library", "sing", "replay", "tune"]) {
     $(`tab-${view}`).classList.toggle("on", view === name);
     $(`${view}-view`).hidden = view !== name;
   }
   if (name !== "sing") stopSinging();
   if (name === "tune") startTuning(); else stopTuning();
   if (name === "sing") songsToSing();
-  if (name === "replay") songsToReplay(); else stopReplay();
-  $("mics").classList.toggle("unused", name === "replay");  // nothing listens there
+  if (name === "library") showLibrary(); else quietLibrary();
+  if (name !== "replay") stopReplay(); else if (!going) songsToReplay();
+  $("mics").classList.toggle("unused", name === "replay" || name === "library");  // nothing listens there
+}
+
+// Your library: the songs, then one's takes, the latest first, as they rated (shelf.py on the Mac).
+let songShown = 0;  // counts the songs opened: an answer that comes once another was is let go
+
+async function fromLibrary(path) {
+  const response = await fetch(path, { headers: { "X-Woodshed-Key": key }, cache: "no-store" });
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `the Mac answered ${response.status}`);
+  return response;
+}
+
+const whyNot = (error) => element("p", error instanceof TypeError ? GONE_MEANWHILE : `That didn't work: ${error.message}.`, "dim");
+function quietLibrary() { document.querySelectorAll("#library audio").forEach((audio) => audio.pause()); }
+
+async function showLibrary() {
+  const box = $("library"), mine = ++songShown;
+  quietLibrary();
+  let answer;
+  try { answer = await (await fromLibrary("library")).json(); } catch (error) { box.replaceChildren(whyNot(error)); return; }
+  if (mine !== songShown) return;
+  if (!answer.songs.length) { box.replaceChildren(element("p", "No songs yet: record a take, and it's filed here under its song.", "dim")); return; }
+  const list = element("div", undefined, "songs");
+  for (const song of answer.songs.sort((a, b) => (b.latest || "").localeCompare(a.latest || ""))) {
+    const row = element("button"), text = element("span");
+    row.type = "button";
+    text.append(element("div", song.title), element("div", `${song.takes} take${song.takes === 1 ? "" : "s"}`
+      + (song.latest ? ` · ${song.latest.slice(0, 10)}` : ""), "dim"));
+    row.append(text);
+    row.addEventListener("click", () => showSong(song.title));
+    list.append(row);
+  }
+  box.replaceChildren(list);
+}
+
+async function showSong(title) {
+  const box = $("library"), mine = ++songShown, back = element("button", "‹ Songs");
+  back.type = "button";
+  back.id = "l-back";
+  back.addEventListener("click", showLibrary);
+  box.replaceChildren(back, element("h2", title));
+  window.scrollTo(0, 0);
+  let song;
+  try { song = await (await fromLibrary(`library/song?title=${encodeURIComponent(title)}`)).json(); }
+  catch (error) { if (mine === songShown) box.append(whyNot(error)); return; }
+  if (mine !== songShown) return;
+  const rated = song.takes.filter((take) => take.overall !== null);
+  if (rated.length > 1) box.append(progress(rated));
+  for (const take of [...song.takes].reverse()) box.append(takeFiled(song, take));
+  const lines = song.lines.filter((line) => line.kind === "off");
+  if (lines.length) {
+    const card = element("section", undefined, "take"), list = element("ul");
+    for (const line of lines) {
+      const item = element("li");
+      item.append(element("span", `“${line.text}”  `), element("span", `${line.off} · ${line.lean}`, "off"));
+      list.append(item);
+    }
+    card.append(element("div", "Often off the melody, over your latest takes", "song"), list);
+    box.append(card);
+  }
+  if (song.reference) box.append(element("p", `Rated against ${song.reference.shown}.`, "dim"));
+}
+
+/** How the takes rated, first to latest. The list under it says the same. */
+function progress(takes) {
+  const draw = (tag, attributes, text) => {
+    const made = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [name, value] of Object.entries(attributes)) made.setAttribute(name, value);
+    if (text !== undefined) made.textContent = text;
+    return made;
+  };
+  const last = takes.length - 1, x = (i) => 28 + 290 * i / last, y = (score) => 14 + 92 * (1 - score / 10);
+  const svg = draw("svg", { viewBox: "0 0 360 130", id: "l-chart", role: "img", "aria-label":
+    `Rating of ${takes.length} takes, from ${takes[0].overall.toFixed(1)} to ${takes[last].overall.toFixed(1)} out of 10` });
+  for (const score of [0, 5, 10]) svg.append(draw("line", { x1: 28, x2: 318, y1: y(score), y2: y(score), class: "grid" }),
+                                             draw("text", { x: 21, y: y(score) + 4, "text-anchor": "end" }, score));
+  svg.append(draw("path", { d: takes.map((take, i) => `${i ? "L" : "M"}${x(i)} ${y(take.overall)}`).join("") }));
+  if (takes.length <= 25) takes.forEach((take, i) => svg.append(draw("circle", { cx: x(i), cy: y(take.overall), r: 4 })));
+  svg.append(draw("text", { x: 328, y: y(takes[last].overall) + 4, class: "value" }, takes[last].overall.toFixed(1)),
+             draw("text", { x: 28, y: 124, "text-anchor": "middle" }, `#${takes[0].number}`),
+             draw("text", { x: 318, y: 124, "text-anchor": "middle" }, `#${takes[last].number}`));
+  return svg;
+}
+
+function takeFiled(song, take) {
+  const card = element("details", undefined, "take"), top = element("summary");
+  top.append(element("span", `Take ${take.number} · ${take.recorded}`), element("strong", take.overall === null ? "–" : take.overall.toFixed(1)));
+  card.append(top);
+  card.addEventListener("toggle", () => {
+    if (!card.open) { const audio = card.querySelector("audio"); if (audio) audio.pause(); return; }
+    if (card.children.length > 1) return;
+    const play = element("button", "▶ Play");
+    play.type = "button";
+    play.addEventListener("click", () => playTake(song.title, take.number, play));
+    card.append(play);
+    if (song.reference && song.reference.replayed) {
+      const replay = element("button", "Replay it over the melody");
+      replay.type = "button";
+      replay.style.marginLeft = "8px";
+      replay.addEventListener("click", () => { tab("replay", true); startReplay(song.title, take.number); });
+      card.append(replay);
+    }
+    if (take.rating) card.append(...result({ ...take, song: "", take: 0 }).slice(1));
+    else card.append(element("div", "Not rated yet: open the song on your Mac.", "state dim"));
+  });
+  return card;
+}
+
+async function playTake(title, number, button) {
+  button.disabled = true;
+  button.textContent = "Getting it…";
+  const audio = element("audio");
+  audio.controls = true;
+  try {
+    const got = await fromLibrary(`library/audio?title=${encodeURIComponent(title)}&take=${number}`);
+    audio.src = URL.createObjectURL(await got.blob());
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = "▶ Play";
+    button.after(whyNot(error));
+    return;
+  }
+  audio.addEventListener("play", () => document.querySelectorAll("#library audio").forEach((other) => { if (other !== audio) other.pause(); }));
+  button.replaceWith(audio);
+  if (!$("library-view").hidden) audio.play().catch(() => {});  // some browsers want another tap
 }
 
 // Singing along: the song's reference recording plays here (in your headphones), its singer's melody scrolls by, and
@@ -1542,8 +1761,8 @@ async function untilStopped() {
       if ((await response.json()).closed) break;
     } catch (_) { await sleep(3000); }  // out of reach: the Wi-Fi, or the phone asleep
   }
-  if (recorder || unsent) {
-    say("shed serve was stopped on your Mac: this take can't be sent to it now.");
+  if (recorder || unsent.length) {
+    if (!recorder) say(`${STOPPED} ${LEFT}`);
     return;
   }
   clearTimeout(polling);
@@ -1551,18 +1770,28 @@ async function untilStopped() {
   stopReplay();
   stopTuning();
   window.close();
+  const again = element("button", "Open it again");
+  again.style.padding = "10px 16px";
+  again.addEventListener("click", () => location.reload());
   document.body.replaceChildren(element("h1", "Woodshed"),
-                                element("p", "shed serve was stopped on your Mac. You can close this page.", "hint"));
+                                element("p", `${STOPPED} You can close this page.`, "hint"), again);
 }
 
 $("tab-record").addEventListener("click", () => tab("record"));
 $("tab-tune").addEventListener("click", () => tab("tune"));
+$("tab-library").addEventListener("click", () => tab("library"));
 $("tab-sing").addEventListener("click", () => tab("sing"));
 $("tab-replay").addEventListener("click", () => tab("replay"));
 button.addEventListener("click", () => (recorder ? stop() : start()));
-$("retry").addEventListener("click", () => unsent && send(unsent));
+$("retry").addEventListener("click", sendAgain);
+$("forget").addEventListener("click", async () => {  // twice: the take is nowhere else
+  if ($("forget").textContent === "Delete") { $("forget").textContent = "Delete it for good?"; return; }
+  await forget(unsent[0]);
+  if (unsent.length) sendAll(); else { $("actions").hidden = true; say(""); }
+});
+addEventListener("online", () => { if (unsent.length) sendAll(); });
 window.addEventListener("beforeunload", (event) => {
-  if (recorder || unsent) { event.preventDefault(); event.returnValue = ""; }  // a take would be lost
+  if (recorder || unsent.some((take) => !take.safe)) { event.preventDefault(); event.returnValue = ""; }  // a take would be lost
 });
 if (ONLY) {  // shed replay's page: the take it was asked for, and nothing else
   document.querySelector(".tabs").hidden = $("record-view").hidden = $("r-stop").hidden = true;
@@ -1580,9 +1809,10 @@ if (ONLY) {  // shed replay's page: the take it was asked for, and nothing else
     $("mics").classList.add("unused");
     startReplay(asked.get("song"), Number(asked.get("take")));
   } else tab(asked.get("tab"));
-} else if (!key) say("Open the link that shed serve shows: this one is missing its key.");
+} else if (!key) say("Open the link that your Mac shows: this one is missing its key.");
 else {
   follow();  // the takes sent before this page was (re)loaded
+  unsentBefore();
   untilStopped();
 }
 </script>

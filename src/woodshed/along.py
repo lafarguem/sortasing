@@ -354,12 +354,16 @@ class Session:
     pitch read from its microphone as it comes (start(), hear()). One at a time, the phone's latest. The pitch
     tracker runs on the CPU here, as filing a take uses the GPU (rmvpe.pitch()): 45 ms a reading on an M4."""
 
-    def __init__(self, prepare: Callable[[str], Song], titles: list[str], device: str | None = "cpu",
+    def __init__(self, prepare: Callable[[str], Song], titles: list[str] | Callable[[], list[str]], device: str | None = "cpu",
                  started: Callable[[str], None] | None = None):
-        self.titles = titles
+        self._titles = titles
         self._prepare, self._device, self._started = prepare, device, started
         self._live: Live | None = None
         self._lock = threading.Lock()
+
+    @property
+    def titles(self) -> list[str]:
+        return self._titles() if callable(self._titles) else self._titles
 
     def song(self, title: str) -> dict:
         """What the page draws and shows. Raises ValueError if it isn't one of `titles`."""

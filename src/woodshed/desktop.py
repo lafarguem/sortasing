@@ -20,6 +20,7 @@ It's told {"do": …}:
                            the one Songsterr has
   wait-tab / stop-waiting  (title)   for the tab the To Woodshed bookmark sends from songsterr.com (songsterr.py)
   remove-tab  (title)
+  phone  (on)              put up the page to record from your phone, or not any more; without `on`, as it was left
   settings / save (settings, move)   move: whether to take the recordings along to another library
 
 It says {"event": …}:
@@ -37,6 +38,7 @@ It says {"event": …}:
   reference  (title, and one of…)  doing: what's going on; said: it's done; why: it failed; unlike: its words aren't
                                    those of your takes, but maybe those of the song `unlike` names (or ""): use it?
                                    waiting: for the bookmark ("", or why the last tab it sent won't do)
+  phone  (on, links, code, why)   whether it's up, where (the likeliest first), that as a QR code (rows of 0s and 1s)
   update  (version)                a newer Woodshed can be downloaded
   settings  (settings, microphones, defaults) / saved / unsaved (why, moves)
   restart                          to be started again: the library is another
@@ -94,6 +96,7 @@ def _suggested_microphone() -> str | None:
 
 # What's done apart from what the window waits for, and by which thread: what one is asked is done in turn.
 _JOBS = {"songs": "window", "song": "window", "page": "window", "settings": "window", "save": "window",
+         "phone": "window",
          "remove-reference": "window", "remove-tab": "window", "drop-reference": "window",
          "search": "online", "reference": "online", "add": "files", "keep-reference": "models", "tab": "models", "wait-tab": "window", "stop-waiting": "window"}
 RELEASE = "https://api.github.com/repos/lafarguem/woodshed/releases/latest"
@@ -203,6 +206,7 @@ class App:
         self._closing = threading.Event()
         self._open: str | None = None  # the song shown
         self._pages: phone.Server | None = None
+        self._phones: phone.Server | None = None  # the page for your phone
         self._moving = False  # the library, to another folder: nothing else is to be done
         self._referring: set[str] = set()  # the songs whose reference is being set
         self._unlike: dict[str, tuple] = {}  # those followed that may not be of the song, by its title
@@ -237,6 +241,8 @@ class App:
                                   Window(self.say))
         self.hello()
         self._jobs["online"].put(("news", {}))
+        if settings.phone:
+            self._jobs["window"].put(("phone", {}))
         threading.Thread(target=self._check_models, daemon=True).start()  # loads torch: not to be waited for
 
     def _check_models(self) -> None:
@@ -693,7 +699,6 @@ class App:
         if self._pages is None:
             self._pages = self._serve_pages()
             threading.Thread(target=self._pages.serve_forever, daemon=True).start()
-        self._pages.sing.titles = refs.sung_along(self.songs)
         asked = {"in": "app", "key": self._pages.secret, "tab": tab, "mic": self.microphone, "song": song, "take": take}
         self.say("page", url=f"http://127.0.0.1:{self._pages.server_port}/?"
                              + urlencode({key: value for key, value in asked.items() if value is not None}))
@@ -703,12 +708,55 @@ class App:
 
         def serve(port: int) -> phone.Server:
             return phone.Server(self.songs, secrets.token_urlsafe(16), None, None, port, lambda *take: None,
-                                sing=along.Session(lambda title: refs.to_sing_along(self.songs, title), []),
+                                sing=along.Session(lambda title: refs.to_sing_along(self.songs, title),
+                                                  lambda: refs.sung_along(self.songs)),
                                 replay=refs.replayed(self.songs, lambda title, number: None))
         try:
             return serve(PAGE_PORT)
         except OSError:
             return serve(0)
+
+    def _phone(self, on: bool | None = None) -> None:
+        if on is not None:
+            self.settings.phone = on
+            saved = config.load()
+            saved.phone = on
+            config.save(saved)
+        why = None
+        if not self.settings.phone:
+            self._stop_phone()
+        elif self._phones is None:
+            try:
+                self._phones = self._serve_phone()
+                threading.Thread(target=self._phones.serve_forever, daemon=True).start()
+            except OSError as e:
+                why = f"Can't use port {phone.PORT}: {e.strerror or e}. Is shed serve running in a terminal?"
+        if self._phones is None:
+            return self.say("phone", on=False, why=why)
+        import segno
+
+        links = [f"https://{host}:{phone.PORT}/?key={self._phones.secret}"
+                 for host in (*phone.addresses(), phone.name()) if host]
+        self.say("phone", on=True, links=links, code=["".join(str(int(bool(dark))) for dark in row) for row in
+                                                      segno.make(links[0], error="l").matrix_iter(border=2)])
+
+    def _serve_phone(self) -> phone.Server:
+        from woodshed import along
+
+        cert, key, secret = phone.credentials(config.PATH.parent / "phone")
+        return phone.Server(self.songs, secret, cert, key, phone.PORT,
+                            lambda raw, seconds, waiting: self.filer.takes.put(raw), self.session, filing=True,
+                            sing=along.Session(lambda title: refs.to_sing_along(self.songs, title),
+                                               lambda: refs.sung_along(self.songs)),
+                            replay=refs.replayed(self.songs, lambda title, number: None),
+                            references=self.settings.references, from_app=True)
+
+    def _stop_phone(self) -> None:
+        if self._phones:
+            stopping, self._phones = self._phones, None
+            stopping.close_pages()  # the page says so
+            stopping.shutdown()
+            stopping.server_close()
 
     def _settings(self) -> None:
         saved, defaults = asdict(self.settings), asdict(config.Config())
@@ -745,6 +793,7 @@ class App:
             return self.say("unsaved", **why)
         if elsewhere:
             self._moving, self._open = True, None
+            self._stop_phone()
             try:
                 if move:
                     with Window(self.say).step("Moving your recordings…"), models.using:  # not one being rated
@@ -754,6 +803,7 @@ class App:
                 new.mkdir(parents=True, exist_ok=True)
             except OSError as e:
                 self._moving, self._lock = False, filing.recover(self.songs)
+                self._phone()
                 return self.say("unsaved", why=f"The folder couldn't be changed: {e}. What was moved is in {new}, the "
                                                f"rest still in {old}.")
         config.save(changed)
@@ -785,6 +835,7 @@ class App:
     def close(self) -> None:
         self._closing.set()
         youtube.stop()
+        self._stop_phone()
         if self._waiting:
             self._waiting[1].shutdown()
         for jobs in self._jobs.values():
