@@ -17,7 +17,7 @@ import pytest
 from conftest import SONGS, add_take, mishear, recording
 from test_melody import LINES, sing
 
-from woodshed import along, audio, cli, config, isolate, phone, rmvpe
+from woodshed import along, audio, cli, config, filing, isolate, phone, rmvpe
 from woodshed.library import Library
 
 
@@ -256,8 +256,8 @@ def phone_take(shed, tmp_path):
     shutil.copy(recording(tmp_path, "sent.wav"), raw)
     session = phone.Session()
     session.add(raw, datetime(2026, 9, 22, 18, 30), 25, "waiting")
-    return SimpleNamespace(raw=raw, session=session, file=lambda: cli._file_from_phone(
-        raw, shed.library, config.load(), session, None))
+    return SimpleNamespace(raw=raw, session=session, file=lambda: filing.file_sent(
+        raw, shed.library, config.load(), session, None, cli.terminal))
 
 
 def test_a_take_from_the_phone_is_filed_and_its_rating_shown_there(shed, phone_take, tone, rng):
@@ -319,7 +319,7 @@ def test_a_take_sent_from_the_phone_comes_back_filed(shed, tmp_path, tone, rng):
     shed.heard = mishear(SONGS["Harbor Lights"], 0.3, rng, keep=0.6)
     cert, key, secret = phone.credentials(tmp_path / "phone")
     session = phone.Session()
-    filer = cli._PhoneFiler(shed.library, config.load(), session, None)
+    filer = filing.Filer(shed.library, config.load(), session, None, cli.terminal)
     running = phone.Server(shed.library, secret, cert, key, 0, lambda raw, *_: filer.takes.put(raw), session, filing=True)
     filer.start()
     threading.Thread(target=running.serve_forever, daemon=True).start()

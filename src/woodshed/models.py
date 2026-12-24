@@ -6,6 +6,20 @@ from woodshed import isolate, transcribe
 WHISPER, DEMUCS, RMVPE = "Whisper (lyrics)", "Demucs (voice isolation)", "RMVPE (pitch)"
 
 
+class NotDownloaded(Exception):
+    """Models that are needed aren't downloaded yet: `names`."""
+
+    def __init__(self, names: list[str]):
+        super().__init__(f"{', '.join(names)} {'is' if len(names) == 1 else 'are'}n't downloaded yet.")
+        self.names = names
+
+
+def check() -> None:
+    """Raises NotDownloaded if any model is missing()."""
+    if names := missing():
+        raise NotDownloaded(names)
+
+
 def missing() -> list[str]:
     """Models that aren't fully downloaded yet (e.g. after an interrupted `shed init`). Checked without going online."""
     from huggingface_hub import snapshot_download

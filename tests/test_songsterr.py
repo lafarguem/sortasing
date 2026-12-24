@@ -306,7 +306,7 @@ def test_shed_reference_asks_songsterr_before_the_bookmark_and_times_the_lyrics_
     from conftest import add_take
     from test_melody import LINES
 
-    from woodshed import cli
+    from woodshed import references
     from woodshed.lyrics import words
     from woodshed.melody import Melody
 
@@ -337,7 +337,7 @@ def test_shed_reference_asks_songsterr_before_the_bookmark_and_times_the_lyrics_
     assert "Singing along to “Harbor Lights” now goes by" in text(result) and "Pick the tab" not in text(result)
     reference = harbor.library.reference("Harbor Lights")
     assert len(reference.tab["words"]) == len(sung) and reference.tab["file"] == SENT["url"]
-    shown = cli._to_sing_along(harbor.library, "Harbor Lights").lines
+    shown = references.to_sing_along(harbor.library, "Harbor Lights").lines
     assert [line["text"] for line in shown] == LINES
     timed = [w for line in shown for w in line["words"]]
     assert [w[1] for w in timed] == [w[1] for w in reference.tab["words"]]  # each when its note starts
@@ -345,4 +345,4 @@ def test_shed_reference_asks_songsterr_before_the_bookmark_and_times_the_lyrics_
     assert [letters for letters, _ in long[3]] == [2, len(long[0])] and long[3][0][1] == long[1] < long[3][1][1]
 
     harbor("reference", "harbor", "--no-tab")  # without the tab, by the words heard again
-    assert all(len(w) == 3 for line in cli._to_sing_along(harbor.library, "Harbor Lights").lines for w in line["words"])
+    assert all(len(w) == 3 for line in references.to_sing_along(harbor.library, "Harbor Lights").lines for w in line["words"])

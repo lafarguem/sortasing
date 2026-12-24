@@ -1,4 +1,4 @@
-import huggingface_hub
+import huggingface_hub.constants
 
 from woodshed import isolate, models, rmvpe, transcribe
 

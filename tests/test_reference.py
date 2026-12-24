@@ -10,7 +10,7 @@ import pytest
 from conftest import SONGS, add_take, mishear, recording
 from test_melody import LINES, lines_off, sing
 
-from woodshed import cli, melody, player, widgets, youtube
+from woodshed import cli, feedback, melody, player, references, widgets, youtube
 from woodshed.lyrics import words
 from woodshed.rating import Metrics
 
@@ -378,7 +378,7 @@ def test_a_take_is_told_its_lines_closest_to_the_melody_too(harbor, tmp_path, rn
     set_reference(harbor)
     harbor.heard = mishear(SONGS["Harbor Lights"], 0.2, rng)
     harbor.melody = lines_off({0: 30, 1: 12, 2: -5, 3: -100, 4: 40, 5: 18})
-    at = {n: cli._clock(next(w[1] for w in harbor.melody.words if w[3] == n)) for n in range(6)}
+    at = {n: feedback.clock(next(w[1] for w in harbor.melody.words if w[3] == n)) for n in range(6)}
 
     result = harbor("add", str(recording(tmp_path, "memo.m4a")))
 
@@ -462,7 +462,7 @@ def test_singing_along_shows_the_lyrics_genius_has_of_a_recognized_song(harbor, 
     misheard = sing(hear=lambda w: {"harbor": "arbor"}.get(w, w))
     result = set_reference(harbor, misheard)  # Genius never recognized a take of it: the words heard
     assert "Genius" not in text(result) and harbor.library.reference("Harbor Lights").lyrics is None
-    assert cli._to_sing_along(harbor.library, "Harbor Lights").lines == along.lines(misheard)
+    assert references.to_sing_along(harbor.library, "Harbor Lights").lines == along.lines(misheard)
 
     add_take(harbor.library, tone, "Harbor Lights", 8, 13, datetime(2026, 6, 2, 20, 0), LINES, genius_id=7)
     result = set_reference(harbor, misheard)  # Genius can't be reached: still the words heard, and asked again later
@@ -471,7 +471,7 @@ def test_singing_along_shows_the_lyrics_genius_has_of_a_recognized_song(harbor, 
     harbor.lyrics[7] = ("https://genius.com/harbor-lights-lyrics", [line.upper() + "!" for line in LINES])
     result = set_reference(harbor, misheard)
     assert f"shows its lyrics from Genius ({len(LINES)} lines)" in text(result)
-    shown = cli._to_sing_along(harbor.library, "Harbor Lights").lines
+    shown = references.to_sing_along(harbor.library, "Harbor Lights").lines
     assert [line["text"] for line in shown] == [line.upper() + "!" for line in LINES]
     assert [line["start"] for line in shown] == [line["start"] for line in along.lines(sing())]
     assert "its lyrics from https://genius.com/harbor-lights-lyrics" in text(harbor("reference", "harbor"))
@@ -481,7 +481,7 @@ def test_singing_along_shows_the_lyrics_genius_has_of_a_recognized_song(harbor, 
     assert "aren’t what's sung in the recording" in text(result)
     assert harbor.library.reference("Harbor Lights").lyrics == {
         "from": "https://genius.com/winter-town-lyrics", "text": ["Down the winter town we go"] * 8, "lines": []}
-    assert cli._to_sing_along(harbor.library, "Harbor Lights").lines == along.lines(misheard)
+    assert references.to_sing_along(harbor.library, "Harbor Lights").lines == along.lines(misheard)
 
 
 def test_a_batch_asks_every_question_first_then_sets_each_reference_and_looks_for_its_tab(online, tone, monkeypatch):

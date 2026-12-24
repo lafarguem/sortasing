@@ -183,7 +183,7 @@ def test_a_tab_of_another_song_isnt_laid(tmp_path, rng):
 
 
 def test_shed_reference_takes_a_tab_and_singing_along_goes_by_its_notes(harbor, tmp_path):
-    from woodshed import cli
+    from woodshed import references
 
     set_reference(harbor)
     file = gp(tmp_path / "harbor.gp", song())
@@ -198,11 +198,11 @@ def test_shed_reference_takes_a_tab_and_singing_along_goes_by_its_notes(harbor, 
     assert "Singing along to “Harbor Lights” now goes by the 48 notes of “Singer” in harbor.gp." in text(result)
     reference = harbor.library.reference("Harbor Lights")
     assert reference.tab["track"] == "Singer" and reference.tab["notes"][0] == pytest.approx([2.0, 2.5, -12.0], abs=0.08)
-    assert cli._to_sing_along(harbor.library, "Harbor Lights").notes == reference.tab["notes"]
+    assert references.to_sing_along(harbor.library, "Harbor Lights").notes == reference.tab["notes"]
 
     assert "goes by the melody heard in its recording again" in text(harbor("reference", "harbor", "--no-tab"))
     assert harbor.library.reference("Harbor Lights").tab is None
-    assert cli._to_sing_along(harbor.library, "Harbor Lights").notes is None
+    assert references.to_sing_along(harbor.library, "Harbor Lights").notes is None
     assert "has no tab" in text(harbor("reference", "harbor", "--no-tab"))
 
 

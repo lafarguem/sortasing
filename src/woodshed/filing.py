@@ -1,0 +1,323 @@
+"""Filing takes: listening to one (voice separated, lyrics transcribed, rated), recognizing its song, and saving it.
+A take whose song isn't clear is for the caller to ask about: song_options() gives the likeliest answers."""
+
+import queue
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+
+from woodshed import audio, config, feedback, genius, library as lib, melody, phone, rating
+from woodshed.feedback import Rated
+from woodshed.library import Library
+from woodshed.listener import Listener
+
+MIN_TAKE_SECONDS = 20
+AUDIO_SUFFIXES = frozenset({".aac", ".aif", ".aifc", ".aiff", ".caf", ".flac", ".m4a", ".mp3", ".ogg", ".opus", ".wav"})
+
+
+@dataclass
+class Choice:
+    song: str | None  # None means Unsorted
+    genius_id: int | None = None
+    artist: str | None = None
+
+
+@dataclass
+class Heard:
+    """A take that's been listened to (voice separated, lyrics transcribed, rated), not yet filed."""
+    src: Path  # the recording
+    take: Path  # its playing part, encoded as it will be filed: what was listened to
+    recorded: datetime
+    lines: list[str]
+    metrics: rating.Metrics | None
+    melody: melody.Melody | None
+
+
+@dataclass
+class Filed:
+    """A take just filed, and how it rated."""
+    path: Path
+    root: Path  # the library it's in
+    song: str | None  # None: Unsorted
+    number: int | None  # among the song's takes, oldest first
+    count: int | None
+    rated: Rated | None  # None if it wasn't rated (filed without separating the voice)
+    earlier: list[Rated]  # the song's other takes rated the same way
+    reference: lib.Reference | None  # None too when the one it has is out of date
+    has_reference: bool
+
+
+# What to file
+
+def recordings(paths: list[Path], songs: Library) -> list[tuple[Path, datetime, str]]:
+    """What to add, oldest first so each take filed can help recognize the later ones: the files named
+    ("named"), and the audio files in the folders named ("folder"). Hidden files, like a recorder app's
+    recently deleted recordings, and your library itself are left out."""
+    found: dict[Path, str] = {}
+    library = songs.root.resolve()
+    for path in paths:
+        if not path.is_dir():
+            found[path.resolve()] = "named"  # always filed, even if it's in a folder named too
+            continue
+        for file in sorted(path.rglob("*")):
+            if (file.suffix.lower() in AUDIO_SUFFIXES and file.is_file()
+                    and not any(part.startswith(".") for part in file.relative_to(path).parts)
+                    and not file.resolve().is_relative_to(library)):
+                found.setdefault(file.resolve(), "folder")
+    return sorted(((path, audio.recorded_at(path), kind) for path, kind in found.items()),
+                  key=lambda recording: recording[1])
+
+
+def waiting(songs: Library) -> list[tuple[Path, datetime, str]]:
+    """The takes recorded but not filed yet, oldest first, as recordings() gives them."""
+    return sorted(((path.resolve(), raw_time(path), "waiting") for path in songs.waiting()), key=lambda r: r[1])
+
+
+def raw_time(path: Path) -> datetime:
+    """When a raw recording waiting to be filed was made: its name says (see Library.raw_path)."""
+    try:
+        return datetime.strptime(path.name[:19], lib.RAW_STAMP)  # before any _2, or .m4a
+    except ValueError:
+        return audio.recorded_at(path)
+
+
+def format_chosen(raw: Path) -> str | None:
+    """The format a take waiting to be filed was recorded to be saved in (`shed rec --m4a`), if any."""
+    chosen = raw.suffixes[-2][1:] if len(raw.suffixes) > 1 else None
+    return chosen if chosen in lib.FORMATS else None
+
+
+def why_not_a_song(path: Path, listener: Listener) -> str | None:
+    """Why a recording found in a folder isn't worth filing, or None if it is. It takes a few seconds and
+    comes first, so nothing that isn't a song gets transcribed, let alone looked up on Genius."""
+    with listener.step("Checking for singing…"):
+        samples = audio.load(path)
+        start, end = audio.playing_bounds(samples)
+        if end <= start:
+            return "silent"
+        if end - start < MIN_TAKE_SECONDS:
+            return f"shorter than {MIN_TAKE_SECONDS} s"
+        if not rating.sings(samples[int(start * audio.SAMPLE_RATE): int(end * audio.SAMPLE_RATE)]):
+            return "no singing"
+    return None
+
+
+def silent(samples: np.ndarray) -> bool:
+    """Whether a recording holds nothing at all, as when the microphone isn't allowed."""
+    return samples.size == 0 or abs(samples).max() < 1e-4
+
+
+# Filing it
+
+def listen(src: Path, recorded: datetime, songs: Library, language: str | None, isolate_voice: bool,
+           listener: Listener, take_format: str | None = None,
+           keep: Callable[[np.ndarray, float, float], bool] | None = None) -> Heard | None:
+    """Encode the take as it will be filed (as the library saves takes, or in `take_format`), then separate
+    its voice, transcribe the lyrics and rate it. None if `keep`, given its samples and when the playing starts
+    and ends, says it isn't worth keeping."""
+    from woodshed import isolate, transcribe
+
+    with listener.step("Listening to the take…"):
+        samples = audio.load(src)
+        start, end = audio.playing_bounds(samples)
+    if keep and not keep(samples, start, end):
+        return None
+    if end <= start:
+        start, end = 0.0, len(samples) / audio.SAMPLE_RATE
+
+    # What's analyzed is the take as filed, not the recording, so that analyzing it again (after an update,
+    # say) reads the same: an mp3 isn't exactly what it was made from, and Whisper can hear the difference.
+    take = songs.encode(src, start, end, take_format)
+    try:
+        metrics = sung = None
+        if isolate_voice:
+            with listener.step("Separating your voice from the instrument…"):
+                stems = isolate.separate(take)
+            voice = stems.vocals_16k()
+        else:
+            voice = audio.load(take)
+        with listener.step("Transcribing the lyrics…"):
+            lines = transcribe.transcribe(voice, language)
+        if isolate_voice:
+            with listener.step("Rating the take…"):
+                track = rating.pitch_track(stems)
+                metrics = rating.analyze(stems, track)
+                sung = melody.extract(stems, lines, track)  # kept, for when the song has a reference melody
+    except BaseException:
+        take.unlink()
+        raise
+    return Heard(src, take, recorded, [line.text for line in lines], metrics, sung)
+
+
+def recognize(lines: list[str], songs: Library, genius_token: str | None, listener: Listener,
+              candidates: list[genius.Candidate] | None = None,
+              ) -> tuple[Choice | None, list[tuple[str, float]], list[genius.Candidate]]:
+    """The song, when your earlier takes or Genius make it clear. Never asks: with None comes what asking
+    needs, your songs ranked by shared lyrics and Genius's guesses. Genius is only searched when
+    `candidates` (from an earlier search) aren't given."""
+    listener.heard(lines)
+    ranked = songs.match(lines)
+    if lib.is_confident(lines, ranked):
+        listener.recognized(ranked[0][0], None)
+        return Choice(ranked[0][0]), ranked, []
+
+    if candidates is None:
+        candidates = _search_genius(lines, genius_token, listener)
+    if genius.is_confident(candidates):
+        top = candidates[0]
+        listener.recognized(top.title, top.artist)
+        return _choice_for(top, songs), ranked, candidates
+    return None, ranked, candidates
+
+
+def _search_genius(lines: list[str], token: str | None, listener: Listener) -> list[genius.Candidate]:
+    if not token:
+        listener.no_genius_token()
+        return []
+    if not genius.snippets(lines):
+        return []
+    try:
+        with listener.step("Looking the lyrics up on Genius…"):
+            return genius.identify(lines, token)
+    except genius.GeniusError as e:
+        listener.genius_failed(str(e))
+        return []
+
+
+def _choice_for(candidate: genius.Candidate, songs: Library) -> Choice:
+    """File under your existing folder for this song if there is one, even if you named it differently."""
+    song = (songs.song_for_genius_id(candidate.genius_id) or songs.find_song(candidate.title)
+            or lib.folder_name(candidate.title))
+    return Choice(song, candidate.genius_id, candidate.artist)
+
+
+def song_options(ranked: list[tuple[str, float]], suggestion: genius.Candidate | None, songs: Library,
+                 ) -> list[tuple[Choice, str, str]]:
+    """The songs a take may be, as (choice, name, where it's from): Genius's guess, then your songs sharing its
+    lyrics."""
+    options = []
+    if suggestion:
+        options.append((_choice_for(suggestion, songs), f"{suggestion.title} — {suggestion.artist}", "Genius"))
+    for song, score in ranked[:3]:
+        if score > 0.03 and all(choice.song != song for choice, _, _ in options):
+            options.append((Choice(song), song, "your songs"))
+    return options
+
+
+def choice_named(name: str, songs: Library) -> Choice:
+    """The song you typed: one of yours however it's typed, a new one, or Unsorted if you typed nothing."""
+    return Choice(songs.find_song(name) or lib.folder_name(name) or None)
+
+
+def save(heard: Heard, choice: Choice, songs: Library, listener: Listener, source: str | None = None) -> Filed:
+    reference = feedback.reference_of(songs, choice.song, listener) if choice.song else None
+    earlier = songs.takes_of(choice.song, melody=reference is not None) if choice.song else []
+    dest = songs.add_take(heard.take, choice.song, heard.recorded, heard.lines, choice.genius_id, choice.artist,
+                          heard.metrics, source, heard.melody)
+    number = count = None
+    if choice.song:  # counted by date, as `play` and `progress` do: an old voice memo can be take 1 of 4
+        takes = songs.songs()[choice.song]
+        number, count = takes.index(dest) + 1, len(takes)
+    rated, others = None, []
+    if heard.metrics:
+        rated = feedback.rated(heard.metrics, heard.melody, reference)
+        # Your best, among the takes rated the same way (on the melody, or on the scale).
+        others = [r for t in earlier if (r := feedback.rated(t.metrics, t.melody, reference))
+                  and (r.comparison is None) == (rated.comparison is None)]
+    filed = Filed(dest, songs.root, choice.song, number, count, rated, others, reference,
+                  bool(choice.song) and songs.has_reference(choice.song))
+    listener.filed(filed)
+    return filed
+
+
+# Takes a page sends
+
+class _Stopped(Exception):
+    """Woodshed stopped before the page said which song a take is."""
+
+
+class Filer(threading.Thread):
+    """Files the takes a page sends, one at a time, in the order they came (each can help recognize the next)."""
+
+    def __init__(self, songs: Library, settings: config.Config, session: phone.Session, language: str | None,
+                 listener: Listener):
+        super().__init__(daemon=True)  # a second Ctrl+C mustn't wait for it
+        self.songs, self.settings, self.session = songs, settings, session
+        self.language, self.listener = language, listener
+        self.takes: queue.Queue[Path | None] = queue.Queue()
+        self.busy = False
+
+    def run(self) -> None:
+        while (raw := self.takes.get()) is not None:
+            self.busy = True
+            try:
+                file_sent(raw, self.songs, self.settings, self.session, self.language, self.listener)
+            finally:
+                self.busy = False
+
+
+def file_sent(raw: Path, songs: Library, settings: config.Config, session: phone.Session,
+              language: str | None, listener: Listener) -> None:
+    """File a take a page sent, asking the page which song it is when that isn't clear. If it can't be filed,
+    it's left waiting to be filed (by `shed add`, or the next `shed serve`)."""
+    take, filing = raw.name, raw.with_name(raw.name + ".filing")  # meanwhile not waiting: `shed add` leaves it be
+    try:
+        raw.rename(filing)
+    except FileNotFoundError:
+        session.update(take, status="failed", error="it was filed on your Mac already, by shed add")
+        return
+    session.update(take, status="filing")
+    heard = None
+    try:
+        recorded = raw_time(raw)
+        listener.filing_sent(recorded)
+        heard = listen(filing, recorded, songs, language, True, listener, format_chosen(raw))
+        choice, ranked, candidates = recognize(heard.lines, songs, settings.genius_token, listener)
+        if choice is None:
+            options = song_options(ranked, candidates[0] if candidates else None, songs)
+            listener.asking()
+            if (answer := session.ask(take, [f"{name} ({where})" for _, name, where in options])) is None:
+                raise _Stopped
+            choice = (options[answer["option"]][0] if "option" in answer
+                      else Choice(None) if "unsorted" in answer else choice_named(answer["name"], songs))
+        filed = save(heard, choice, songs, listener, lib.fingerprint(filing))
+    except _Stopped:
+        filing.rename(raw)
+        session.update(take, status="kept")
+        return
+    except Exception as e:  # whatever it was, the take isn't lost
+        filing.rename(raw)
+        session.update(take, status="failed", error=f"{e}. It waits on your Mac, to be filed with shed add")
+        listener.filing_failed(str(e))
+        return
+    finally:
+        if heard:
+            heard.take.unlink(missing_ok=True)  # if it wasn't filed
+    filing.unlink()
+    session.update(take, status="filed", result=report(filed, config.load().references()))
+
+
+def report(filed: Filed, references: rating.References) -> dict:
+    """What a page shows of a take once it's filed: what the terminal says, as plain text."""
+    result = {"song": filed.song or lib.UNSORTED, "take": filed.number, "of": filed.count, "notes": [], "furthest": [],
+              "closest": []}
+    if filed.rated is None:
+        return result
+    overall, details, compared = feedback.rating_parts(filed.rated, filed.earlier, references)
+    result["rating"] = feedback.UNRATED if overall is None else " · ".join(
+        [f"Rated {overall:.1f}/10", *details, *([compared] if compared else [])])
+    if comparison := filed.rated.comparison:
+        transposed, sitting, far, close = feedback.melody_points(comparison)
+        result["notes"] = [note for note in (transposed, sitting) if note]
+        result["furthest"], result["closest"] = (
+            [{"time": feedback.clock(line.start), "text": line.text, "off": feedback.off(line)} for line in lines]
+            for lines in (far, close))
+        if not sitting and not far:
+            result["notes"].append(feedback.ALL_CLOSE)
+    elif filed.reference:
+        result["notes"] = [feedback.ON_THE_SCALE]
+    return result
