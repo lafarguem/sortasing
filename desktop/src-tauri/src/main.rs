@@ -4,10 +4,12 @@
 //! when the app does.
 //!
 //! This adds a few events of its own: "install" (first: nothing is installed yet; else an update needs other
-//! packages), "installing" (doing), "installed", "install-failed" (why), and "stopped" (why).
+//! packages), "installing" (doing), "installed", "install-failed" (why), and "stopped" (Python did: why, and
+//! whether that was asked, by restart()).
 
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
 use std::process::{ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -87,16 +89,31 @@ fn start(app: AppHandle, engine: State<Engine>) -> Result<(), String> {
     thread::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             if let Ok(said) = serde_json::from_str::<Value>(&line) {
+                if let (Some("ready"), Some(library)) =
+                    (said["event"].as_str(), said["library"].as_str())
+                {
+                    // The page may play what's in the library, and read nothing else on this Mac.
+                    let _ = app.asset_protocol_scope().allow_directory(library, true);
+                }
                 say(&app, said);
             }
         }
         // It only stops by itself with the app: otherwise, something went wrong.
         let _ = child.wait();
-        *app.state::<Engine>().0.lock().unwrap() = None;
+        let asked = app.state::<Engine>().0.lock().unwrap().take().is_none();
         let why = last_words.join().unwrap_or_default();
-        say(&app, json!({"event": "stopped", "why": why}));
+        say(
+            &app,
+            json!({"event": "stopped", "why": why, "asked": asked}),
+        );
     });
     Ok(())
+}
+
+/// Has Python stop once it's finished what it's doing: "stopped" says when it can be started again.
+#[tauri::command]
+fn restart(engine: State<Engine>) {
+    engine.0.lock().unwrap().take();
 }
 
 /// Installs what "install" said is needed.
@@ -129,6 +146,22 @@ fn send(asked: Value, engine: State<Engine>) -> Result<(), String> {
     }
 }
 
+/// Asks for a folder, in macOS's own dialog. None if it's closed without picking one.
+#[tauri::command]
+async fn pick_folder(app: AppHandle, title: String) -> Result<Option<PathBuf>, String> {
+    let (picked, picking) = std::sync::mpsc::channel();
+    app.run_on_main_thread(move || {
+        let dialog = rfd::AsyncFileDialog::new().set_title(title).pick_folder();
+        tauri::async_runtime::spawn(async move {
+            let _ = picked.send(dialog.await.map(|folder| folder.path().to_path_buf()));
+        });
+    })
+    .map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || picking.recv().unwrap_or(None))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 fn tell(stdin: &mut ChildStdin, asked: &Value) -> Result<(), String> {
     writeln!(stdin, "{asked}").map_err(|e| e.to_string())
 }
@@ -138,7 +171,13 @@ fn main() {
         .manage(Engine::default())
         .manage(Installing::default())
         .manage(Working::default())
-        .invoke_handler(tauri::generate_handler![start, install, send])
+        .invoke_handler(tauri::generate_handler![
+            start,
+            restart,
+            install,
+            send,
+            pick_folder
+        ])
         .build(tauri::generate_context!())
         .expect("Woodshed couldn't open its window")
         .run(|app, event| {

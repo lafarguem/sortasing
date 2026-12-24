@@ -17,6 +17,15 @@ function clock(seconds) {
   return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 }
 
+/** What went on, or wrong, said at the bottom of any view but Record, which has its own place for it. */
+let toasting = 0;
+function toast(text) {
+  $("toast").textContent = text || "";
+  $("toast").hidden = !text;
+  clearTimeout(toasting);
+  if (text) toasting = setTimeout(() => toast(""), 8000);
+}
+
 function make(tag, text, name) {
   const made = document.createElement(tag);
   if (text !== undefined) made.textContent = text;
@@ -179,16 +188,60 @@ const heard = {
     $("waiting").hidden = !count;
     $("waiting").textContent = `File ${count} take${count === 1 ? "" : "s"} recorded earlier`;
   },
-  step({ doing }) { if (!recording) say(doing || home); },
-  note({ text }) { $("note").textContent = text; $("note").hidden = false; },
-  error({ text }) { $("note").textContent = text; $("note").hidden = false; },
-  stopped({ why }) {
+  step({ doing }) {
+    if (!recording) say(doing || home);
+    if ($("doing")) $("doing").textContent = doing || "";
+  },
+  note({ text }) { tell(text); },
+  error({ text }) { tell(text); },
+  page({ url }) { showPage(url); },
+  restart() { say("Opening your library…"); show("record"); invoke("restart"); },
+  stopped({ why, asked }) {
     ready = false;
+    if (asked) { $("takes").replaceChildren(); cards.clear(); start(); return; }
     showRecording(false);
     say(`Woodshed stopped unexpectedly.\n${why}`);
     offer("Start again", start);
   },
 };
+
+function tell(text) {
+  $("note").textContent = text;
+  $("note").hidden = false;
+  if (view !== "record") toast(text);
+}
+
+// The views. Sing, Replay and Tune are the phone's page (src/woodshed/phone.html), which Python serves to this window:
+// it's taken away when another view is picked, which stops what it plays and listens to.
+let view = "record";
+
+function show(name, asked = {}) {
+  if (recording && name !== "record") return toast("Stop recording first.");
+  view = name;
+  toast("");
+  for (const tab of document.querySelectorAll("#tabs button")) {
+    if (tab.dataset.tab === name) tab.setAttribute("aria-current", "page"); else tab.removeAttribute("aria-current");
+  }
+  const paged = ["sing", "replay", "tune"].includes(name);
+  for (const known of ["record", "library", "settings"]) $(`${known}-view`).hidden = known !== name;
+  $("page-view").hidden = !paged;
+  $("page-view").replaceChildren();
+  for (const playing of document.querySelectorAll("audio")) playing.pause();
+  if (paged) send("page", { tab: name, ...asked });
+  if (name === "library") openLibrary();
+  if (name === "settings") send("settings");
+}
+
+function showPage(url) {
+  if ($("page-view").hidden || new URL(url).searchParams.get("tab") !== view) return;  // another was picked meanwhile
+  const frame = make("iframe");
+  frame.title = view;
+  frame.allow = "microphone; autoplay";
+  frame.src = url;
+  $("page-view").replaceChildren(frame);
+}
+
+for (const tab of document.querySelectorAll("#tabs button")) tab.onclick = () => show(tab.dataset.tab);
 
 async function start() {
   $("again").hidden = true;
@@ -198,4 +251,6 @@ async function start() {
 
 $("record").onclick = () => send(recording ? "stop" : "record");
 $("waiting").onclick = () => { $("waiting").hidden = true; send("file-waiting"); };
-listen("woodshed", ({ payload }) => heard[payload.event]?.(payload)).then(start);
+window.addEventListener("load", () => {  // the other views' scripts too
+  listen("woodshed", ({ payload }) => heard[payload.event]?.(payload)).then(start);
+});

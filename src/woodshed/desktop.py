@@ -7,6 +7,10 @@ It's told {"do": …}:
   answer  (take, answer)   which song a take is (see phone.Session.answer())
   file-waiting             file the takes waiting to be
   download                 the models, after "models"
+  songs                    list them
+  song  (title)            show one, first rating its takes that aren't
+  page  (tab, song, take)  open the phone's page on Sing, Replay or Tune (the song and take only for Replay)
+  settings / save (settings, move)   move: whether to take the recordings along to another library
 
 It says {"event": …}:
   ready  (library, microphone)     it can record
@@ -17,6 +21,10 @@ It says {"event": …}:
   takes  (takes)                   those of this session (phone.Session; also "short": keep or discard it?)
   waiting  (count)                 takes recorded before, not filed
   step  (doing)                    what's going on, null when it's done
+  songs  (songs) / song  (title, takes, lines, reference, unrated): see shelf.py; again as takes get rated
+  page  (url)                      where the page asked for is
+  settings  (settings, microphones, defaults) / saved / unsaved (why, moves)
+  restart                          to be started again: the library is another
   note  (text) / error  (text)
 
 It stops when stdin closes, so it never outlives the app for long: the take being filed is finished first, and the
@@ -26,32 +34,46 @@ others wait to be filed.
 import json
 import os
 import queue
+import secrets
 import subprocess
 import sys
 import threading
 import time
+import traceback
 from contextlib import contextmanager
+from dataclasses import asdict, fields
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlencode
 
-from woodshed import audio, config, filing, library as lib, microphones, models, phone
+from woodshed import audio, config, feedback, filing, genius, library as lib, microphones, models, phone, shelf
+from woodshed import references as refs
 from woodshed.library import Library
 from woodshed.listener import Listener
 
 LEVELS_PER_SECOND = 20
+PAGE_PORT = 8766  # where the page is served, if it's free: it remembers its settings by its address
 DOWNLOAD_EVERY = 0.5  # seconds between two looks at how far the models' download is
+
+
+def _microphones() -> list[str]:
+    import sounddevice as sd
+
+    return [d["name"] for d in sd.query_devices() if d["max_input_channels"] > 0]
 
 
 def _suggested_microphone() -> str | None:
     """The one `shed init` would suggest; None for the system's default if there's none."""
     import sounddevice as sd
 
-    names = [d["name"] for d in sd.query_devices() if d["max_input_channels"] > 0]
-    if not names:
+    if not (names := _microphones()):
         return None
     default = sd.default.device[0]
     return microphones.suggest(names, microphones.connections(), None,
                                sd.query_devices(default)["name"] if default >= 0 else None)
+
+
+_JOBS = ("songs", "song", "page", "settings", "save")
 
 
 class Session(phone.Session):
@@ -116,6 +138,16 @@ class App:
         self._stop = threading.Event()
         self._why: dict | None = None  # why it can't record: what was said of it
         self._download: subprocess.Popen | None = None
+        self._closing = threading.Event()
+        self._open: str | None = None  # the song shown
+        self._pages: phone.Server | None = None
+        self._moving = False  # the library, to another folder: nothing else is to be done
+        # What takes too long to do while the window waits, one at a time; and rating takes, which takes longer still.
+        self._jobs, self._ratings = queue.Queue(), queue.Queue()
+        self._workers = [threading.Thread(target=self._work, args=(jobs,), daemon=True)
+                         for jobs in (self._jobs, self._ratings)]
+        for worker in self._workers:
+            worker.start()
 
     def open(self) -> None:
         try:
@@ -124,6 +156,7 @@ class App:
             settings = config.load()
         except config.Unreadable as e:
             return self._unready("setup", why=str(e))
+        self.settings = settings
         settings.genius_token = os.environ.get("GENIUS_ACCESS_TOKEN") or settings.genius_token
         if settings.take_format not in lib.FORMATS:
             return self._unready("setup", why=f"take_format in {config.PATH} must be {' or '.join(lib.FORMATS)}.")
@@ -202,7 +235,13 @@ class App:
             self._stop.set()
         elif what == "download":
             self.download()
-        elif self.songs is None or self._why:
+        elif self.songs is None or self._moving:
+            return
+        elif what in _JOBS:
+            if what == "song":
+                self._open = asked.get("title")
+            self._jobs.put((what, {key: value for key, value in asked.items() if key != "do"}))
+        elif self._why:
             return
         elif what == "record":
             self.record()
@@ -282,7 +321,143 @@ class App:
         self.session.update(raw.name, status="waiting")
         self.filer.takes.put(raw)
 
+    def _work(self, jobs: queue.Queue) -> None:
+        while (job := jobs.get()) is not None:
+            what, asked = job
+            if self._closing.is_set():
+                continue
+            try:
+                getattr(self, f"_{what}")(**asked)
+            except Exception as e:  # said, and the window goes on
+                traceback.print_exc()
+                self.say("error", text=f"That didn't work: {e}")
+
+    def _songs(self) -> None:
+        self.say("songs", songs=shelf.songs(self.songs))
+
+    def _song(self, title: str | None) -> None:
+        if title is None:  # none is looked at any more
+            return
+        if title not in self.songs.songs():
+            return self._songs()
+        todo = shelf.unrated(self.songs, title)
+        self._show_song(title, len(todo), Window(self.say))
+        if todo and not self._why:  # the models are there
+            self._ratings.put(("rate", {"title": title}))
+
+    def _show_song(self, title: str, unrated: int, listener: Listener) -> None:
+        self.say("song", unrated=unrated, **shelf.song(self.songs, title, self.settings.references(), listener))
+
+    def _rate(self, title: str) -> None:
+        window, silent = Window(self.say), Listener()
+        todo = shelf.unrated(self.songs, title)
+        needs_melody = bool((reference := self.songs.reference(title)) and reference.melody)
+        for i, take in enumerate(todo, 1):
+            if self._closing.is_set() or self._open != title:  # another is looked at: the rest, the next time
+                return
+            with window.step(f"Rating take {i} of {len(todo)} (only needed once)…"):
+                feedback.rate(self.songs, [take], silent, with_melody=needs_melody)
+            self._show_song(title, len(todo) - i, silent)
+
+    def _page(self, tab: str, song: str | None = None, take: int | None = None) -> None:
+        if self._pages is None:
+            self._pages = self._serve_pages()
+            threading.Thread(target=self._pages.serve_forever, daemon=True).start()
+        self._pages.sing.titles = refs.sung_along(self.songs)
+        asked = {"in": "app", "key": self._pages.secret, "tab": tab, "mic": self.microphone, "song": song, "take": take}
+        self.say("page", url=f"http://127.0.0.1:{self._pages.server_port}/?"
+                             + urlencode({key: value for key, value in asked.items() if value is not None}))
+
+    def _serve_pages(self) -> phone.Server:
+        from woodshed import along
+
+        def serve(port: int) -> phone.Server:
+            return phone.Server(self.songs, secrets.token_urlsafe(16), None, None, port, lambda *take: None,
+                                sing=along.Session(lambda title: refs.to_sing_along(self.songs, title), []),
+                                replay=refs.replayed(self.songs, lambda title, number: None))
+        try:
+            return serve(PAGE_PORT)
+        except OSError:
+            return serve(0)
+
+    def _settings(self) -> None:
+        saved, defaults = asdict(self.settings), asdict(config.Config())
+        for values in (saved, defaults):
+            values["genius_token"] = bool(values["genius_token"])  # whether there's one: it isn't shown
+        connections = microphones.connections()
+        self.say("settings", settings=saved, defaults=defaults, microphones=[
+            {"name": name, "note": microphones.describe(connections.get(name, ""))} for name in _microphones()])
+
+    def _save(self, settings: dict, move: bool | None = None) -> None:
+        """Saves what's changed of the settings. `move` is only known once it's been asked: "unsaved" with `moves`
+        asks it."""
+        before = self.settings
+        known = {f.name for f in fields(config.Config)}
+        changed = config.Config(**{**asdict(config.load()), **{key: value for key, value in settings.items() if key in known}})
+        for key in config.REFERENCES:
+            if isinstance(getattr(changed, key), bool) or not isinstance(getattr(changed, key), int | float):
+                return self.say("unsaved", why="Every rating setting has to be a number.")
+        if not changed.consistent():
+            return self.say("unsaved", why="For each rating setting, the 10/10 value has to be below the 0/10 value, and "
+                                           "pitch's share between 0 and 100%.")
+        if changed.take_format not in lib.FORMATS or not str(changed.library).strip():
+            return self.say("unsaved", why="Choose a folder and a format.")
+        if changed.genius_token and changed.genius_token != before.genius_token:
+            try:
+                genius.search("hello", changed.genius_token)
+            except genius.InvalidToken:
+                return self.say("unsaved", why="Genius rejected that token.")
+            except genius.GeniusError as e:
+                self.say("note", text=f"{e}: the token is saved without having been checked.")
+        old, new = Path(before.library).expanduser(), Path(changed.library).expanduser()
+        elsewhere = old.resolve() != new.resolve()
+        if elsewhere and (why := self._why_stay(old, new, move)):
+            return self.say("unsaved", **why)
+        if elsewhere:
+            self._moving, self._open = True, None
+            try:
+                if move:
+                    with Window(self.say).step("Moving your recordings…"), models.using:  # not one being rated
+                        if self._lock:
+                            self._lock.close()
+                        lib.move(old, new)
+                new.mkdir(parents=True, exist_ok=True)
+            except OSError as e:
+                self._moving, self._lock = False, filing.recover(self.songs)
+                return self.say("unsaved", why=f"The folder couldn't be changed: {e}. What was moved is in {new}, the "
+                                               f"rest still in {old}.")
+        config.save(changed)
+        for field in fields(config.Config):  # the Filer has the same settings
+            setattr(before, field.name, getattr(changed, field.name))
+        before.genius_token = os.environ.get("GENIUS_ACCESS_TOKEN") or before.genius_token
+        self.microphone, self.songs.suffix = changed.device, f".{changed.take_format}"
+        self.say("restart" if elsewhere else "saved")
+        if not elsewhere:
+            self.hello()
+
+    def _why_stay(self, old: Path, new: Path, move: bool | None) -> dict | None:
+        """Why the library can't go to another folder (yet)."""
+        if self._recording and self._recording.is_alive() or any(
+                take["status"] in ("short", "waiting", "filing", "question") for take in self.session.takes()):
+            return {"why": "Takes are still being recorded or filed: change the folder once they're done."}
+        if not lib.contents(old):
+            return None
+        if move is None:
+            return {"moves": True, "why": f"Your recordings are in {old}. Left there, Woodshed won't see them."}
+        if move and new.resolve().is_relative_to(old.resolve()):
+            return {"why": "That folder is inside your library: pick one outside of it."}
+        if move and (clashes := lib.clashes(old, new)):
+            return {"why": f"That folder already has {', '.join(clashes[:3])}{'…' if len(clashes) > 3 else ''}: pick "
+                           "another, or merge the two in Finder."}
+        return None
+
     def close(self) -> None:
+        self._closing.set()
+        self._jobs.put(None)
+        self._ratings.put(None)
+        if self._pages:
+            self._pages.shutdown()
+            self._pages.server_close()
         if self._download:
             self._download.terminate()  # it goes on from there the next time
         self._stop.set()
@@ -297,6 +472,8 @@ class App:
                     break
             self.filer.takes.put(None)
             self.filer.join()
+        for worker in self._workers:
+            worker.join()
 
 
 def main() -> None:

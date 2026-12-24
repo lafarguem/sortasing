@@ -18,7 +18,7 @@ DEFAULT_LIBRARY = "~/Music/Woodshed"
 # Earlier versions saved every setting, rating reference points included, so a saved default doesn't mean
 # it was chosen: a value that was the default then gives way to today's (as long as that stays consistent).
 _FORMER_DEFAULTS = {"pitch_best_cents": 5.0, "pitch_worst_cents": 25.0}
-_REFERENCES = ("pitch_best_cents", "pitch_worst_cents", "timing_best_percent", "timing_worst_percent",
+REFERENCES = ("pitch_best_cents", "pitch_worst_cents", "timing_best_percent", "timing_worst_percent",
                "pitch_weight_percent", "melody_best_cents", "melody_worst_cents")
 
 
@@ -82,7 +82,7 @@ def save(config: Config) -> None:
     defaults = Config()
     # Reference points left at their defaults aren't saved, so that better defaults reach you.
     values = {f.name: getattr(config, f.name) for f in fields(Config)
-              if not (f.name in _REFERENCES and getattr(config, f.name) == getattr(defaults, f.name))}
+              if not (f.name in REFERENCES and getattr(config, f.name) == getattr(defaults, f.name))}
     # A JSON string is also a valid TOML string, as long as characters like 🎸 are written as they are:
     # JSON would escape them as surrogate pairs (\ud83c\udfb8), which TOML refuses.
     PATH.write_text("".join(f"{key} = {json.dumps(value, ensure_ascii=False)}\n"

@@ -1,10 +1,14 @@
 """The models Woodshed runs on your Mac. `shed init` downloads them once; after that
 recognition works offline (apart from the Genius lookup)."""
 
+import threading
+
 from woodshed import isolate, transcribe
 
 WHISPER, DEMUCS, RMVPE = "Whisper (lyrics)", "Demucs (voice isolation)", "RMVPE (pitch)"
 SIZES = {WHISPER: 1_614_000_000, DEMUCS: 84_000_000, RMVPE: 181_000_000}  # to download, in bytes
+
+using = threading.Lock()  # held while they work: a take being filed and another being rated take turns on the GPU
 
 
 class NotDownloaded(Exception):

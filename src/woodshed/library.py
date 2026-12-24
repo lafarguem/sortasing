@@ -9,7 +9,9 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import tempfile
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -36,6 +38,7 @@ _SOURCE = "woodshed:source"  # fingerprint of the file the take was made from, s
 _MELODY = "woodshed:melody"  # its notes, words and chords, to compare it with a reference melody
 _REFERENCE = ".reference.json"  # in a song's folder: the melody its takes are rated against
 _BAND, _VOICE = ".reference-band.mp3", ".reference-voice.mp3"  # the recording itself, to sing along to (along.py)
+_FINDER_FILES = {".DS_Store"}  # Finder's own, left in any folder it shows
 _SKIPPED = ".skipped.json"  # recordings found in folders and passed over, so they aren't checked again
 
 # Tuned on simulated transcripts (see tests/test_lyrics.py): the same song scores
@@ -119,6 +122,29 @@ class _Tags:
 
     def save(self) -> None:
         self.file.save() if self.mp4 else self.file.save(self.path)
+
+
+def contents(folder: Path) -> list[Path]:
+    """All that's in a library, hidden files too (each song's reference, takes waiting to be filed)."""
+    return sorted(p for p in folder.iterdir() if p.name not in _FINDER_FILES) if folder.is_dir() else []
+
+
+def clashes(old: Path, new: Path) -> list[str]:
+    """What's in the library `old` that the folder `new` already has something called the same as."""
+    return [p.name for p in contents(old) if (new / p.name).exists()]
+
+
+def move(old: Path, new: Path) -> None:
+    """Moves a library to another folder, outside of it and without clashes(). Raises OSError if it stops halfway:
+    what's moved is in `new`."""
+    new.mkdir(parents=True, exist_ok=True)
+    for entry in contents(old):
+        shutil.move(entry, new / entry.name)
+    for leftover in old.iterdir():
+        if leftover.name in _FINDER_FILES:
+            leftover.unlink()
+    with suppress(OSError):
+        old.rmdir()
 
 
 def is_take(path: Path) -> bool:

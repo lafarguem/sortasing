@@ -3,11 +3,9 @@
 import os
 import re
 import shlex
-import shutil
 import sys
 import tempfile
 from collections import Counter
-from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal, NoReturn
@@ -1355,22 +1353,18 @@ def _pick_device(current: str | None) -> str | None:
     return names[number - 1]
 
 
-FINDER_FILES = {".DS_Store"}  # Finder's own, left in any folder it shows
-
-
 def _offer_move(old: Path, new: Path) -> None:
     """When the library changes folder, offer to move what's in the old one: left there, Woodshed no longer sees
     it. Everything goes, hidden files too (each song's reference, takes waiting to be filed)."""
     if not old.is_dir() or old.resolve() == new.resolve():
         return
-    entries = sorted(p for p in old.iterdir() if p.name not in FINDER_FILES)
-    if not entries:
+    if not lib.contents(old):
         return
     if new.resolve().is_relative_to(old.resolve()):
         console.print(f"[yellow]{escape(_tilde(new))} is inside your library, so your recordings stay in "
                       f"{escape(_tilde(old))}. Move them in Finder if you want them there.[/yellow]")
         return
-    if clashes := [p.name for p in entries if (new / p.name).exists()]:
+    if clashes := lib.clashes(old, new):
         console.print(f"[yellow]{escape(_tilde(new))} already has {escape(', '.join(clashes))}, so your recordings "
                       f"stay in {escape(_tilde(old))}. Merge the two folders in Finder.[/yellow]")
         return
@@ -1381,21 +1375,14 @@ def _offer_move(old: Path, new: Path) -> None:
         move = Confirm.ask(f"Move them to {escape(_tilde(new))}?", default=True)
     if not move:
         return
-    new.mkdir(parents=True, exist_ok=True)
     try:
         with console.status("Moving your recordings…"):
-            for entry in entries:
-                shutil.move(entry, new / entry.name)
+            lib.move(old, new)
     except OSError as e:
         console.print(f"[red]Couldn't move everything: {escape(str(e))}[/red] What moved is in {escape(_tilde(new))}, "
                       f"the rest still in {escape(_tilde(old))}. Nothing was saved: finish in Finder, then run "
                       "shed init again.")
         raise typer.Exit(1)
-    for leftover in old.iterdir():
-        if leftover.name in FINDER_FILES:
-            leftover.unlink()
-    with suppress(OSError):
-        old.rmdir()
     console.print(f"[green]✓[/green] Moved your recordings to {escape(_tilde(new))}")
 
 

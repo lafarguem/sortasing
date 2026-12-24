@@ -19,14 +19,18 @@
     "windows": [
       {
         "title": "Woodshed",
-        "width": 560,
-        "height": 760,
-        "minWidth": 380,
+        "width": 860,
+        "height": 800,
+        "minWidth": 460,
         "minHeight": 520
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; media-src asset: http://asset.localhost; frame-src http://127.0.0.1:*",
+      "assetProtocol": {
+        "enable": true,
+        "scope": []
+      }
     }
   },
   "bundle": {

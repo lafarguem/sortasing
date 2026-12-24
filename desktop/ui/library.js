@@ -1,0 +1,232 @@
+// The Library view: your songs, and one of them: how its takes rated, and how its lines go (src/woodshed/shelf.py).
+"use strict";
+
+const library = $("library-view");
+const MEASURES = { overall: "Rating", pitch: "Pitch", timing: "Timing" };
+let opened = null;  // the song shown, as Python sent it; null for the list of songs
+let wanted = null;  // the title of the one asked for
+let measure = "overall", byDate = true, search = "", songs = [];
+const unfolded = new Set();  // the takes whose details are shown
+
+function openLibrary() {
+  if (wanted) send("song", { title: wanted }); else send("songs");
+}
+
+function openSong(title) {
+  wanted = title;
+  opened = null;
+  unfolded.clear();
+  library.replaceChildren(make("p", "Opening…", "dim"));
+  send("song", { title });
+}
+
+function backToSongs() {
+  wanted = opened = null;
+  send("song", { title: null });  // stops rating the one left
+  showSongs();
+  send("songs");
+}
+
+heard.songs = (said) => {
+  songs = said.songs;
+  if (wanted && songs.some((song) => song.title === wanted)) return;  // one was opened meanwhile
+  wanted = opened = null;
+  showSongs();
+};
+
+heard.song = (said) => {
+  if (said.title !== wanted) return;
+  const playing = library.querySelector("audio");
+  if (playing && !playing.paused) { later = said; return; }  // a take playing isn't cut off
+  opened = said;
+  showSong();
+};
+let later = null;
+function catchUp() { if (later && later.title === wanted) { opened = later; later = null; showSong(); } }
+
+function showSongs() {
+  const head = make("header", undefined, "head"), find = make("input"), list = make("div", undefined, "songs");
+  find.type = "search";
+  find.placeholder = "Find a song";
+  find.setAttribute("aria-label", "Find a song");
+  find.value = search;
+  const order = button(byDate ? "Latest first" : "A to Z", () => { byDate = !byDate; showSongs(); });
+  order.title = "Change the order";
+  head.append(find, order);
+  const fill = () => {
+    const found = songs.filter((song) => song.title.toLowerCase().includes(search.toLowerCase()));
+    if (byDate) found.sort((a, b) => (b.latest || "").localeCompare(a.latest || ""));
+    list.replaceChildren(...found.map((song) => {
+      const row = button("", () => openSong(song.title));
+      row.append(make("strong", song.title), make("span", `${song.takes} take${song.takes === 1 ? "" : "s"}`
+        + `${song.latest ? ` · ${song.latest.slice(0, 10)}` : ""}${song.reference ? " · reference" : ""}`, "dim"));
+      return row;
+    }));
+    if (!found.length) list.append(make("p", songs.length ? "No song by that name." : "No songs yet: record a take, and "
+      + "it's filed here under its song.", "dim"));
+  };
+  find.oninput = () => { search = find.value; fill(); };
+  fill();
+  library.replaceChildren(head, list);
+}
+
+function showSong() {
+  const { title, takes, lines: sung, reference, unrated } = opened;
+  const head = make("header", undefined, "head");
+  head.append(button("‹ Songs", backToSongs), make("h1", title));
+  const doing = make("p", unrated ? `${unrated} take${unrated === 1 ? " isn't" : "s aren't"} rated yet.` : "", "dim");
+  doing.id = "doing";
+  const against = make("p", !reference ? "Pitch is rated against the song's scale: it has no reference recording."
+    : reference.outdated ? `Its reference has to be set again: ${reference.again}`
+    : `Pitch is rated against the melody of ${reference.shown} (set ${reference.added}).`, "dim against");
+  library.replaceChildren(head, doing, ...charted(takes), ...takesShown(title, takes, reference),
+                          ...linesShown(sung), against);
+}
+
+/** How the takes rated, first to latest: a line, with each take to point at. The takes listed below say the same. */
+function charted(takes) {
+  const points = takes.filter((take) => take[measure] !== null && take[measure] !== undefined);
+  const pick = make("div", undefined, "segments");
+  pick.setAttribute("role", "group");
+  pick.setAttribute("aria-label", "What's drawn");
+  for (const [key, name] of Object.entries(MEASURES)) {
+    const choice = button(name, () => { measure = key; showSong(); });
+    choice.setAttribute("aria-pressed", key === measure);
+    pick.append(choice);
+  }
+  if (points.length < 2) return points.length || takes.length < 2 ? [] : [pick, make("p", `Fewer than two takes have a `
+    + `${MEASURES[measure].toLowerCase()} yet.`, "dim")];
+  const W = 640, H = 190, left = 26, right = 44, top = 14, bottom = 24;
+  const x = (i) => left + (W - left - right) * i / (points.length - 1);
+  const y = (score) => top + (H - top - bottom) * (1 - score / 10);
+  const svg = drawn("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img", tabindex: 0,
+    "aria-label": `${MEASURES[measure]} of ${points.length} takes, from ${points[0][measure].toFixed(1)} to `
+      + `${points[points.length - 1][measure].toFixed(1)} out of 10` });
+  for (const score of [0, 5, 10]) {
+    svg.append(drawn("line", { x1: left, x2: W - right, y1: y(score), y2: y(score), class: "grid" }),
+               drawn("text", { x: left - 8, y: y(score) + 4, "text-anchor": "end" }, score));
+  }
+  svg.append(drawn("text", { x: x(0), y: H - 6, "text-anchor": "middle" }, `#${points[0].number}`),
+             drawn("text", { x: x(points.length - 1), y: H - 6, "text-anchor": "middle" }, `#${points[points.length - 1].number}`));
+  svg.append(drawn("path", { class: "line", d: points.map((take, i) => `${i ? "L" : "M"}${x(i)} ${y(take[measure])}`).join("") }));
+  const last = points.length - 1, best = points.reduce((b, take, i) => (take[measure] >= points[b][measure] ? i : b), 0);
+  if (points.length <= 40) points.forEach((take, i) => svg.append(drawn("circle", { cx: x(i), cy: y(take[measure]), r: 4, class: "dot" })));
+  svg.append(drawn("text", { x: x(last) + 10, y: y(points[last][measure]) + 4, class: "value" }, points[last][measure].toFixed(1)));
+  if (best !== last && x(last) - x(best) > 60) {
+    svg.append(drawn("text", { x: x(best), y: Math.max(11, y(points[best][measure]) - 10), "text-anchor": "middle", class: "value" },
+                     `best ${points[best][measure].toFixed(1)}`));
+  }
+  const cross = drawn("line", { y1: top, y2: H - bottom, class: "cross", visibility: "hidden" });
+  const ring = drawn("circle", { r: 6, class: "dot", visibility: "hidden" });
+  svg.append(cross, ring);
+  const tip = make("div", undefined, "tip"), box = make("div", undefined, "charted");
+  tip.hidden = true;
+  let at = last;
+  const point = (i) => {
+    at = Math.max(0, Math.min(last, i));
+    const take = points[at];
+    for (const [name, value] of Object.entries({ x1: x(at), x2: x(at), visibility: "visible" })) cross.setAttribute(name, value);
+    for (const [name, value] of Object.entries({ cx: x(at), cy: y(take[measure]), visibility: "visible" })) ring.setAttribute(name, value);
+    tip.replaceChildren(make("strong", `Take ${take.number}`), make("div", take.recorded, "dim"),
+      ...Object.entries(MEASURES).filter(([key]) => take[key] !== null).map(([key, name]) => make("div", `${name} ${take[key].toFixed(1)}`)));
+    tip.hidden = false;
+    const share = x(at) / W;
+    tip.style.left = `${share * 100}%`;
+    tip.style.transform = `translateX(${share > .5 ? "calc(-100% - 12px)" : "12px"})`;
+  };
+  const leave = () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); ring.setAttribute("visibility", "hidden"); };
+  svg.addEventListener("pointermove", (event) => {
+    const frame = svg.getBoundingClientRect();
+    point(Math.round(((event.clientX - frame.left) / frame.width * W - left) / (W - left - right) * last));
+  });
+  svg.addEventListener("pointerleave", leave);
+  svg.addEventListener("focus", () => point(at));
+  svg.addEventListener("blur", leave);
+  svg.addEventListener("click", () => unfold(points[at].number, true));
+  svg.addEventListener("keydown", (event) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (step) { event.preventDefault(); point(at + step); }
+    if (event.key === "Enter") unfold(points[at].number, true);
+  });
+  box.append(svg, tip);
+  return [pick, box];
+}
+
+function drawn(tag, attributes, text) {
+  const made = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(attributes)) made.setAttribute(name, value);
+  if (text !== undefined) made.textContent = text;
+  return made;
+}
+
+function unfold(number, scroll) {
+  const row = library.querySelector(`[data-take="${number}"]`);
+  if (!row) return;
+  row.open = true;
+  if (scroll) row.scrollIntoView({ block: "center" });
+}
+
+function takesShown(title, takes, reference) {
+  const list = make("div", undefined, "takes");
+  for (const take of [...takes].reverse()) {
+    const row = make("details", undefined, "take"), top = make("summary");
+    row.dataset.take = take.number;
+    const score = (key) => (take[key] === null || take[key] === undefined ? "–" : take[key].toFixed(1));
+    top.append(make("strong", `Take ${take.number}`), make("span", take.recorded, "dim"),
+               make("span", `${MEASURES[measure]} ${score(measure)}`, "score"));
+    row.append(top);
+    row.addEventListener("toggle", () => {
+      if (!row.open) { unfolded.delete(take.number); row.querySelector("audio")?.pause(); return; }
+      unfolded.add(take.number);
+      if (row.children.length === 1) row.append(...takeDetails(title, take, reference));
+    });
+    if (unfolded.has(take.number)) row.open = true;
+    list.append(row);
+  }
+  return [make("h2", "Takes"), list];
+}
+
+function takeDetails(title, take, reference) {
+  const player = make("audio");
+  player.controls = true;
+  player.preload = "metadata";
+  player.src = window.__TAURI__.core.convertFileSrc(take.path);
+  player.onplay = () => { for (const other of library.querySelectorAll("audio")) if (other !== player) other.pause(); };
+  player.onerror = () => toast("That take can't be played: is it still in your library?");
+  player.onpause = () => setTimeout(catchUp, 0);
+  const parts = [player, make("p", take.rating || (take.rated ? "" : "Not rated yet."))];
+  for (const note of take.notes) parts.push(make("p", note, "dim"));
+  const go = (list) => {  // to hear a line
+    [...list.querySelectorAll("li")].forEach((item) => {
+      const [minutes, seconds] = item.firstChild.textContent.split(" ")[0].split(":").map(Number);
+      item.title = "Hear it";
+      item.classList.add("heard");
+      item.onclick = () => { player.currentTime = Math.max(0, minutes * 60 + seconds - 1); player.play(); };
+    });
+  };
+  for (const part of [...lines("Furthest from the melody", take.furthest, "far"), ...lines("Closest to the melody", take.closest, "close")]) {
+    if (part.tagName === "UL") go(part);
+    parts.push(part);
+  }
+  if (reference && reference.replayed) {
+    parts.push(button("Replay it over the melody", () => show("replay", { song: title, take: take.number })));
+  }
+  return parts;
+}
+
+function linesShown(sung) {
+  if (!sung.length) return [];
+  const table = make("table"), head = make("tr");
+  for (const name of ["Line", "Off", "Sits", "Takes"]) head.append(make("th", name));
+  table.append(head);
+  for (const line of sung) {
+    const row = make("tr", undefined, line.kind);
+    const mark = { off: "Often off", close: "Among the closest" }[line.kind];
+    const text = make("td", line.text);
+    if (mark) text.append(" ", make("span", mark, "mark"));
+    row.append(text, make("td", line.off), make("td", line.lean), make("td", line.takes));
+    table.append(row);
+  }
+  return [make("h2", "Line by line"), make("p", "Over your latest takes, each line against where the rest of its take sits "
+    + "(100¢ is a semitone).", "dim"), table];
+}

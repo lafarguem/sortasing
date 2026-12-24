@@ -174,20 +174,22 @@ def credentials(folder: Path) -> tuple[Path, Path, str]:
 
 class Server(ThreadingHTTPServer):
     """The page, and the takes it sends: `received(raw, seconds, waiting)` is told of each one kept. With `sing`,
-    the page can sing along to a song too; with `replay`, replay a take over its song's melody."""
+    the page can sing along to a song too; with `replay`, replay a take over its song's melody. Without a certificate,
+    it's for this Mac alone (the desktop app's window), over plain HTTP."""
 
     daemon_threads = True
 
-    def __init__(self, songs: Library, secret: str, cert: Path, key: Path, port: int,
+    def __init__(self, songs: Library, secret: str, cert: Path | None, key: Path | None, port: int,
                  received: Callable[[Path, float, int], None], session: Session | None = None, filing: bool = False,
                  max_bytes: int = MAX_UPLOAD_BYTES, sing: "Singing | None" = None,
                  replay: "Replaying | None" = None):
-        super().__init__(("0.0.0.0", port), _Handler)
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.load_cert_chain(cert, key)
-        # The handshake happens in each request's own thread: a phone that stops at the certificate warning
-        # mustn't hold up the others.
-        self.socket = context.wrap_socket(self.socket, server_side=True, do_handshake_on_connect=False)
+        super().__init__(("0.0.0.0" if cert else "127.0.0.1", port), _Handler)
+        if cert:
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(cert, key)
+            # The handshake happens in each request's own thread: a phone that stops at the certificate warning
+            # mustn't hold up the others.
+            self.socket = context.wrap_socket(self.socket, server_side=True, do_handshake_on_connect=False)
         self.songs, self.secret, self.received, self.max_bytes = songs, secret, received, max_bytes
         self.session, self.filing = session or Session(), filing  # filing: they're filed here as they come
         self.sing, self.replay = sing, replay

@@ -211,7 +211,7 @@
     </div>
   </div>
   <div class="view" id="tune-view" hidden>
-    <p class="hint">Tune your guitar: pluck a string, one at a time, near the phone. Tap a string to keep to that
+    <p class="hint" id="tune-hint">Tune your guitar: pluck a string, one at a time, near the phone. Tap a string to keep to that
       one. Nothing is recorded.</p>
     <div id="tuner" hidden>
       <select id="t-tuning" aria-label="Tuning"></select>
@@ -225,7 +225,15 @@
   </div>
 <script>
 "use strict";
-const key = new URLSearchParams(location.search).get("key");
+const asked = new URLSearchParams(location.search), key = asked.get("key");
+// In the desktop app's window, which has tabs of its own: it says which of this page's to show.
+const APP = asked.get("in") === "app";
+const GONE = APP ? "Woodshed didn't answer: close it, and open it again." : "Your Mac didn't answer: is shed serve still running?";
+const GONE_MEANWHILE = APP ? GONE : GONE_MEANWHILE;
+const ALLOW = APP ? "The microphone isn't allowed: allow Woodshed in System Settings → Privacy & Security → Microphone, then "
+  : "The microphone isn't allowed: allow it for this page (the icon next to the address), then ";
+const SET_REFERENCE = APP ? "set a song's reference (for now, in a terminal: shed reference). One set before Woodshed 0.9 has " +
+  "to be set again." : "set a song's reference on your Mac with shed reference (again, if it was set before Woodshed 0.9).";
 const $ = (id) => document.getElementById(id);
 const button = $("record"), status = $("status");
 let recorder = null, stream = null, chunks = [], started = 0, ticker = 0, wakeLock = null, audioContext = null;
@@ -250,8 +258,19 @@ async function microphone() {
     if (!wanted || !["OverconstrainedError", "NotFoundError"].includes(error.name)) throw error;
     found = await navigator.mediaDevices.getUserMedia({ audio: MUSIC });
   }
+  if (APP && !wanted) found = await theOneRecorded(found);
   showMicrophones(found);
   return found;
+}
+
+// In the app, until another is picked here: the microphone it records from, which it gives the name of.
+async function theOneRecorded(found) {
+  const name = asked.get("mic");
+  if (!name || found.getAudioTracks()[0].label === name) return found;
+  const same = (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === "audioinput" && d.label === name);
+  if (!same) return found;
+  found.getTracks().forEach((track) => track.stop());
+  return navigator.mediaDevices.getUserMedia({ audio: { ...MUSIC, deviceId: { exact: same.deviceId } } });
 }
 
 // The microphones the phone has (its own, a headset's, an audio interface's), to pick the one listened to. A browser
@@ -269,7 +288,7 @@ async function showMicrophones(listening) {
   if (named.length) {
     select.replaceChildren(...named.map((input) => option(input.label, input.deviceId)));
     if (used) select.value = used;
-  } else select.replaceChildren(option("The phone's own", ""), option("Others…", FIND));
+  } else select.replaceChildren(option(APP ? "The usual one" : "The phone's own", ""), option("Others…", FIND));
   $("mics").hidden = !inputs.length || (named.length === 1);
 }
 
@@ -282,7 +301,7 @@ async function start() {
     stream = await microphone();
   } catch (error) {
     say(error.name === "NotAllowedError"
-      ? "The microphone isn't allowed: allow it for this page (the icon next to the address), then try again."
+      ? ALLOW + "try again."
       : `Can't use the microphone: ${error.message}`);
     return;
   }
@@ -514,12 +533,11 @@ async function songsToSing(why) {
     const response = await fetch("sing", { headers: { "X-Woodshed-Key": key }, cache: "no-store" });
     answer = await response.json();
   } catch (_) {
-    list.replaceChildren(element("div", "Your Mac didn't answer: is shed serve still running?", "dim"));
+    list.replaceChildren(element("div", GONE, "dim"));
     return;
   }
   if (!answer.available || !answer.songs.length) {
-    list.replaceChildren(element("div", "No song has a recording to sing along to yet: set a song's reference on your " +
-                                        "Mac with shed reference (again, if it was set before Woodshed 0.9).", "dim"));
+    list.replaceChildren(element("div", "No song has a recording to sing along to yet: " + SET_REFERENCE, "dim"));
     return;
   }
   for (const song of answer.songs) {
@@ -538,7 +556,7 @@ async function startSinging(title) {
     singing.stream = await microphone();
   } catch (error) {
     list.prepend(element("div", error.name === "NotAllowedError"
-      ? "The microphone isn't allowed: allow it for this page (the icon next to the address), then try again."
+      ? ALLOW + "try again."
       : `Can't use the microphone: ${error.message}`, "dim"));
     return;
   }
@@ -566,7 +584,7 @@ async function startSinging(title) {
     if (!started.ok) throw new Error((await started.json().catch(() => ({}))).error || `the Mac answered ${started.status}`);
   } catch (error) {
     stopSinging();
-    songsToSing(error instanceof TypeError ? "Your Mac didn't answer: is shed serve still running?"
+    songsToSing(error instanceof TypeError ? GONE
                                            : `Couldn't get the song: ${error.message}.`);
     return;
   }
@@ -811,7 +829,7 @@ async function sendSung(context) {
       songsToSing("It stopped while the page was away: pick the song again.");
       return;
     } else {
-      $("s-wait").textContent = "Your Mac didn't answer: is shed serve still running, and the phone on the same Wi-Fi?";
+      $("s-wait").textContent = GONE_MEANWHILE;
       await sleep(1000);
     }
   }
@@ -1083,7 +1101,6 @@ const replay = { context: null, buffer: null, source: null, song: null, playing:
                  wakeLock: null };
 const ONLY = document.body.dataset.only === "replay";
 const keyed = key ? { "X-Woodshed-Key": key } : {};
-const serving = ONLY ? "shed replay" : "shed serve";
 
 async function songsToReplay(why) {
   $("replay").hidden = true;
@@ -1097,13 +1114,12 @@ async function songsToReplay(why) {
     const response = await fetch("replay", { headers: keyed, cache: "no-store" });
     answer = await response.json();
   } catch (_) {
-    list.replaceChildren(element("div", "Your Mac didn't answer: is shed serve still running?", "dim"));
+    list.replaceChildren(element("div", GONE, "dim"));
     return;
   }
   if (!answer.available || !answer.songs.length) {
-    list.replaceChildren(element("div", "No song has both a take and a melody to replay it over yet: set a song's " +
-                                        "reference on your Mac with shed reference (again, if it was set before " +
-                                        "Woodshed 0.9).", "dim"));
+    list.replaceChildren(element("div", "No song has both a take and a melody to replay it over yet: " + SET_REFERENCE,
+                                 "dim"));
     return;
   }
   for (const song of answer.songs) {
@@ -1149,7 +1165,7 @@ async function startReplay(title, number) {
   } catch (error) {
     if (replay.context !== context) return;  // left meanwhile
     stopReplay();
-    const why = error instanceof TypeError ? `Your Mac didn't answer: is ${serving} still running?`
+    const why = error instanceof TypeError ? (ONLY ? "Your Mac didn't answer: is shed replay still running?" : GONE)
                                            : `Couldn't get the take: ${error.message}.`;
     if (ONLY) say(why); else songsToReplay(why);
     return;
@@ -1340,7 +1356,7 @@ async function startTuning() {
   } catch (error) {
     if (tuning.context === context) stopTuning();
     say(error.name === "NotAllowedError"
-      ? "The microphone isn't allowed: allow it for this page (the icon next to the address), then tap Tune again."
+      ? ALLOW + "tap Tune again."
       : `Can't use the microphone: ${error.message}`);
     return;
   }
@@ -1357,7 +1373,7 @@ async function startTuning() {
     answer = await response.json();
   } catch (error) {
     if (tuning.context === context) stopTuning();
-    say(error instanceof TypeError ? "Your Mac didn't answer: is shed serve still running?"
+    say(error instanceof TypeError ? GONE
                                    : `Couldn't get the tunings: ${error.message}.`);
     return;
   }
@@ -1444,7 +1460,7 @@ async function sendPlucked(context) {
     } catch (_) { /* the Mac is out of reach */ }
     if (tuning.context !== context) return;
     if (!answer) {
-      $("t-wait").textContent = "Your Mac didn't answer: is shed serve still running, and the phone on the same Wi-Fi?";
+      $("t-wait").textContent = GONE_MEANWHILE;
       await sleep(1000);
       continue;
     }
@@ -1555,6 +1571,16 @@ if (ONLY) {  // shed replay's page: the take it was asked for, and nothing else
   $("replay-view").hidden = false;
   songsToReplay();
   startReplay();
+} else if (APP) {
+  document.querySelector("h1").hidden = document.querySelector(".tabs").hidden = true;
+  $("tune-hint").textContent = "Tune your guitar: pluck a string, one at a time, near the microphone. Click a string to keep "
+    + "to that one. Nothing is recorded.";
+  if (asked.get("take")) {  // straight to a take, without the songs to pick from
+    $("record-view").hidden = true;
+    $("replay-view").hidden = false;
+    $("mics").classList.add("unused");
+    startReplay(asked.get("song"), Number(asked.get("take")));
+  } else tab(asked.get("tab"));
 } else if (!key) say("Open the link that shed serve shows: this one is missing its key.");
 else {
   follow();  // the takes sent before this page was (re)loaded

@@ -5,7 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from woodshed import audio, feedback, genius, library as lib, melody, rating
+from woodshed import audio, feedback, genius, library as lib, melody, models, rating
 from woodshed.library import Library, Take
 from woodshed.listener import Listener
 
@@ -36,13 +36,14 @@ def follow(recording: Path, language: str | None, listener: Listener) -> tuple[m
         start, end = audio.playing_bounds(samples)
     if end <= start:
         start, end = 0.0, len(samples) / audio.SAMPLE_RATE
-    with listener.step("Separating the voice from the instruments…"):
-        stems = isolate.separate(recording, start, end - start)
-    with listener.step("Transcribing the lyrics…"):
-        lines = transcribe.transcribe(stems.vocals_16k(), language)
-    with listener.step("Following the melody…"):
-        track = rating.pitch_track(stems)
-        sung = melody.extract(stems, lines, track)
+    with models.using:
+        with listener.step("Separating the voice from the instruments…"):
+            stems = isolate.separate(recording, start, end - start)
+        with listener.step("Transcribing the lyrics…"):
+            lines = transcribe.transcribe(stems.vocals_16k(), language)
+        with listener.step("Following the melody…"):
+            track = rating.pitch_track(stems)
+            sung = melody.extract(stems, lines, track)
     if len(sung.words) < MIN_WORDS:
         raise TooFewWords(len(sung.words))
     return sung, along.contour(track), stems

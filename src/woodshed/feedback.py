@@ -52,7 +52,7 @@ def rate(songs: Library, takes: list[Take], listener: Listener, with_melody: boo
     if todo:
         models.check()
     for i, take in enumerate(todo, 1):
-        with listener.step(f"Rating take {i} of {len(todo)} (only needed once)…"):
+        with models.using, listener.step(f"Rating take {i} of {len(todo)} (only needed once)…"):
             stems = isolate.separate(take.path)
             needs_melody = with_melody and take.melody is None
             track = rating.pitch_track(stems) if needs_melody else None

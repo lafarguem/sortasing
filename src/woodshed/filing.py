@@ -12,7 +12,7 @@ from typing import IO
 
 import numpy as np
 
-from woodshed import audio, config, feedback, genius, library as lib, melody, phone, rating
+from woodshed import audio, config, feedback, genius, library as lib, melody, models, phone, rating
 from woodshed.feedback import Rated
 from woodshed.library import Library
 from woodshed.listener import Listener
@@ -141,19 +141,20 @@ def listen(src: Path, recorded: datetime, songs: Library, language: str | None, 
     take = songs.encode(src, start, end, take_format)
     try:
         metrics = sung = None
-        if isolate_voice:
-            with listener.step("Separating your voice from the instrument…"):
-                stems = isolate.separate(take)
-            voice = stems.vocals_16k()
-        else:
-            voice = audio.load(take)
-        with listener.step("Transcribing the lyrics…"):
-            lines = transcribe.transcribe(voice, language)
-        if isolate_voice:
-            with listener.step("Rating the take…"):
-                track = rating.pitch_track(stems)
-                metrics = rating.analyze(stems, track)
-                sung = melody.extract(stems, lines, track)  # kept, for when the song has a reference melody
+        with models.using:
+            if isolate_voice:
+                with listener.step("Separating your voice from the instrument…"):
+                    stems = isolate.separate(take)
+                voice = stems.vocals_16k()
+            else:
+                voice = audio.load(take)
+            with listener.step("Transcribing the lyrics…"):
+                lines = transcribe.transcribe(voice, language)
+            if isolate_voice:
+                with listener.step("Rating the take…"):
+                    track = rating.pitch_track(stems)
+                    metrics = rating.analyze(stems, track)
+                    sung = melody.extract(stems, lines, track)  # kept, for when the song has a reference melody
     except BaseException:
         take.unlink()
         raise

@@ -41,7 +41,9 @@ goes online are when you ask it to find a song's original on YouTube
 
 ## The desktop app
 
-A first version of Woodshed as a Mac app records takes, files them and shows how they rated. It needs a Mac with
+Woodshed is also a Mac app. It records takes, files them and shows how they rated; its other tabs are your library
+(each song's takes to play, how they've gone over time, and line by line), singing along, replaying a take over the
+melody, a tuner, and the settings. It needs a Mac with
 Apple Silicon and macOS 14, but neither Homebrew nor a terminal. Download the `.dmg` from the
 [latest release](https://github.com/lafarguem/woodshed/releases/latest) and drag Woodshed into Applications.
 
@@ -51,7 +53,7 @@ Apple Silicon and macOS 14, but neither Homebrew nor a terminal. Download the `.
   `~/Library/Application Support/io.github.lafarguem.woodshed`. It shares its settings, library and models with
   `shed`, if you use both.
 
-Everything else is in the terminal for now.
+Setting a song's reference, adding files you already have and everything else are in the terminal for now.
 
 ## Setup
 

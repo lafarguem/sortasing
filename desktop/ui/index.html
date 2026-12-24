@@ -7,7 +7,15 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
+<nav id="tabs" aria-label="Views">
+  <button type="button" data-tab="record" aria-current="page">Record</button>
+  <button type="button" data-tab="library">Library</button>
+  <button type="button" data-tab="sing">Sing</button>
+  <button type="button" data-tab="replay">Replay</button>
+  <button type="button" data-tab="tune">Tune</button>
+  <button type="button" data-tab="settings">Settings</button>
+</nav>
+<main id="record-view" class="view">
   <button type="button" id="record" disabled>Record</button>
   <div id="clock" aria-live="off">0:00</div>
   <div id="meter"><div id="level"></div></div>
@@ -18,6 +26,12 @@
   <button type="button" id="waiting" hidden></button>
   <section id="takes" aria-label="Takes"></section>
 </main>
+<main id="library-view" class="view" hidden></main>
+<main id="settings-view" class="view" hidden></main>
+<div id="page-view" hidden></div>
+<p id="toast" role="status" hidden></p>
 <script src="main.js"></script>
+<script src="library.js"></script>
+<script src="settings.js"></script>
 </body>
 </html>
