@@ -7,6 +7,8 @@
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="apple-mobile-web-app-title" content="Zong">
+<meta name="theme-color" content="#f7f4ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151412" media="(prefers-color-scheme: dark)">
 <style>
   /* The same look as the desktop app's window (desktop/ui/style.css): heavy type, no boxes, and the logo's echo behind
      whatever's picked. Its red is for that, and for marks; how in tune you are is green, yellow or red. */
@@ -117,6 +119,7 @@
   .meter::after { content: ""; position: absolute; left: 50%; top: 0; width: 2px; height: 20px; margin-left: -1px; background: var(--dim); }
   .needle { position: absolute; top: 0; width: 6px; height: 20px; margin-left: -3px; border-radius: 2px; z-index: 1; }
   .roll { display: block; width: 100%; height: 320px; margin: 18px 0 14px; border-radius: 6px; touch-action: none; }
+  .phone-only { display: none; }
   #r-whole { display: block; width: 100%; height: 26px; margin: 0 0 16px; border-radius: 4px; background: var(--soft); touch-action: none; cursor: pointer; }
   .line { font-weight: 700; font-size: 30px; line-height: 1.2; letter-spacing: -.03em; min-height: 1.2em; }
   .line .to-come { color: var(--dim); }
@@ -130,14 +133,14 @@
   .app .sliders { grid-template-columns: auto 1fr auto 1fr; max-width: none; }
   /* Drawn here, as WebKit doesn't fill a slider up to its handle. --at: where that is, from 0 to 1 (fill). */
   .sliders input { -webkit-appearance: none; appearance: none; width: 100%; height: 26px; margin: 0; background: none;
-                   --to: calc(8px + var(--at, 0) * (100% - 16px)); }
+                   --thumb: 16px; --to: calc(var(--thumb) / 2 + var(--at, 0) * (100% - var(--thumb))); }
   .sliders input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
     background: linear-gradient(to right, var(--fg) var(--to), var(--line) var(--to)); }
-  .sliders input::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 0; border-radius: 50%;
+  .sliders input::-webkit-slider-thumb { -webkit-appearance: none; width: var(--thumb); height: var(--thumb); margin-top: calc(2px - var(--thumb) / 2); border: 0; border-radius: 50%;
     background: var(--fg); }
   .sliders input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
   .sliders input::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--fg); }
-  .sliders input::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--fg); }
+  .sliders input::-moz-range-thumb { width: var(--thumb); height: var(--thumb); border: 0; border-radius: 50%; background: var(--fg); }
   #s-under { margin-top: 24px; justify-content: space-between; }
   #s-sync { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
 
@@ -190,6 +193,154 @@
 
   @media (max-width: 560px) { .app .sliders { grid-template-columns: auto 1fr; } #t-note { font-size: 150px; } .plucked { min-height: 122px; }
                               #t-strings { gap: 6px; } #t-strings button { font-size: 21px; } #t-state { font-size: 23px; } }
+  /* On a phone: held in one hand, so what's tapped is at the bottom, where the thumb is, and stays there. The page is as
+     tall as the screen, and only what's between its edges scrolls. --tall: less, while the keyboard is up (fitKeyboard()). */
+  .phone { position: fixed; inset: 0 0 auto; height: var(--tall, 100vh); min-height: 0; display: flex; flex-direction: column;
+           padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); overflow: hidden; }
+  @supports (height: 100dvh) { .phone { height: var(--tall, 100dvh); } }
+  .phone main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden auto; overscroll-behavior: contain;
+                padding: 0 max(20px, 50vw - 300px) 0 max(28px, 50vw - 300px); }
+  .phone main > div:not(#top) { flex: 1 0 auto; display: flex; flex-direction: column; padding: 14px 0 18px; }
+  .phone #top { margin: 0; padding-top: 10px; flex: none; flex-wrap: nowrap; }
+  .phone #top > * { min-width: 0; }
+  .phone button, .phone select, .phone .actions a { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .phone button, .phone .actions a { position: relative; }
+  .phone button::after, .phone .actions a::after { content: ""; position: absolute; inset: -8px -9px; }  /* a finger is wider than a word */
+  .phone select { padding-top: 9px; padding-bottom: 7px; min-height: 44px; }
+  .phone .main { min-height: 52px; }
+
+  .phone .tabs { order: 2; flex: none; flex-wrap: nowrap; gap: 0; margin: 0; border-top: 1px solid var(--line);
+                 padding: 0 max(6px, 50vw - 300px) env(safe-area-inset-bottom); }
+  .phone .tabs button { flex: 1; min-width: 0; height: 54px; padding: 0; text-align: center; font-size: 15px; font-weight: 700; }
+  .phone .tabs button::after { inset: 0; }
+  .phone .tabs button.on { box-shadow: none; }
+  .phone .tabs button.on::before { content: ""; position: absolute; top: -1px; left: 14%; right: 14%; height: 3px; background: var(--hot); }
+  .phone.typing #dock { display: none; }
+  .phone.recording .tabs button:not(.on) { opacity: .4; }
+  .phone.typing .tabs, .phone:has(#sing-view:not([hidden]) > #sing:not([hidden])) .tabs,
+  .phone:has(#replay-view:not([hidden]) > #replay:not([hidden])) .tabs { display: none; }
+  .phone:has(#sing-view:not([hidden]) > #sing:not([hidden])) main, .phone:has(#replay-view:not([hidden]) > #replay:not([hidden])) main {
+    padding-bottom: env(safe-area-inset-bottom); }
+
+  .phone main > div#record-view { padding-bottom: 0; }
+  .phone #takes { margin: 0; }
+  .phone #dock { position: sticky; bottom: 0; margin-top: auto; padding: 14px 0 18px; background: var(--bg); }
+  .phone #status { min-height: 0; margin: 0 0 12px; }
+  .phone #status:empty { display: none; }
+  .phone #dock .actions { margin-bottom: 18px; gap: 16px 24px; }
+  .phone #clock { margin: 0 0 12px -3px; }
+  .phone:not(.recording) #sound, .phone.recording #r-mic, .phone.recording #status { display: none; }
+  .phone #r-mic, .phone #sound { margin-bottom: 18px; }
+  .phone #record { width: calc(100% - 30px); height: clamp(96px, 17vh, 140px); margin: 0 0 0 30px; }
+  .phone #record::after { inset: 0 0 0 -30px; }
+  .phone .choices { gap: 0; align-items: stretch; }
+  .phone .choices > button { padding: 14px 0; border-bottom-width: 1px; }
+  .phone .choices > button::after { inset: 0; }
+  .phone .choices form { order: 1; margin-top: 16px; align-items: center; }
+
+  .phone .songs input[type=search], .phone #library #l-back { position: sticky; top: 0; z-index: 2; background: var(--bg); }
+  .phone .songs input[type=search] { flex: none; min-height: 52px; margin-bottom: 8px; }
+  .phone .songs button { min-height: 56px; font-size: 28px; }
+  .phone .songs button::after { inset: 0; }
+  .phone .songs.small button:not(.back) { font-size: 20px; }
+  .phone .songs button.back { min-height: 0; margin: 20px 0 8px; }
+  .phone .songs button.back::after { inset: -10px; }
+  .phone #library #l-back { padding: 10px 0 6px; margin-bottom: 14px; }
+  .phone h2 { font-size: 36px; }
+  .phone #library .take { padding: 0; }
+  .phone #library section.take { padding: 16px 0; }
+  .phone #library summary { min-height: 56px; align-items: center; -webkit-tap-highlight-color: transparent; }
+  .phone #library details[open] { padding-bottom: 18px; }
+  .phone #library .take button { margin: 8px 24px 14px 0; }
+  .phone #library > p { overflow-wrap: anywhere; }
+
+  /* Singing along, and replaying a take: all on one screen, the picture taking what room there is. */
+  .phone #sing, .phone #replay { flex: 1 0 auto; display: flex; flex-direction: column; }
+  .phone .sung-top { flex-wrap: nowrap; align-items: center; gap: 14px; }
+  .phone .sung-top > div:first-child { min-width: 0; line-height: 1.3; font-size: 14px; }
+  .phone .sung-top .song-name { font-size: 24px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .phone .between { display: none; }
+  .phone :is(#r-take, #r-clock) { display: block; }
+  .phone #r-take { font-size: 13px; }
+  .phone .tuner { flex: none; gap: 6px 8px; display: grid; grid-template-columns: 1fr auto; min-height: 54px; width: 112px; }
+  .phone .tuner .meter { grid-row: 2; grid-column: 1 / 3; width: 112px; }
+  .phone .note { font-size: 26px; min-height: 1em; text-align: left; }
+  .phone .cents { font-size: 14px; text-align: right; }
+  .phone .picture { position: relative; flex: 1 0 150px; margin: 12px 0; }
+  .phone .picture .roll { position: absolute; inset: 0; height: 100%; margin: 0; }
+  .phone #r-whole { height: 40px; margin-bottom: 12px; }
+  .phone .line { font-size: 24px; min-height: 2.4em; }
+  .phone .next { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .phone .judged { margin-top: 2px; }
+  .phone .phone-only { display: inline-block; }
+  .phone .sound:not(.open) { display: none; }
+  .phone .sound { order: 1; border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; }
+  .phone .sliders { margin: 0; max-width: none; gap: 0 18px; }
+  .phone .sliders input { --thumb: 28px; height: 48px; }
+  .phone #s-under { margin-top: 6px; gap: 12px; }
+  .phone #s-sync { width: 100%; font-size: 15px; gap: 14px 24px; }
+  .phone #s-sync > span:first-child { width: 100%; }
+  .phone #r-sits { order: 1; margin-top: 8px; font-size: 15px; min-height: 44px; }
+  .phone #r-sits input { width: 24px; height: 24px; }
+  .phone .playing { order: 2; position: sticky; bottom: 0; z-index: 1; display: grid; grid-template-columns: repeat(12, 1fr); gap: 20px 0;
+                    padding: 14px 0 18px; background: var(--bg); }
+  .phone main > div:is(#sing-view, #replay-view):has(> :is(#sing, #replay):not([hidden])) { padding-bottom: 0; }
+  .phone .words:has(~ .sound.open) { display: none; }  /* the picture stays, to set it by */
+  .phone .playing .grow { display: none; }
+  .phone .playing .main { grid-column: 4 / 10; grid-row: 1; min-height: 60px; font-size: 20px; }
+  .phone .playing .skip { grid-row: 1; min-height: 48px; font-size: 17px; border: 0; }
+  .phone .playing .skip.on-left { grid-column: 1 / 4; justify-self: start; }
+  .phone .playing .skip.on-right { grid-column: 10 / 13; justify-self: end; }
+  .phone .playing .under { grid-row: 2; }
+  .phone .playing .leave { grid-column: 1 / 6; justify-self: start; }
+  .phone .playing .again { grid-column: 6 / 10; justify-self: center; }
+  .phone .playing .more { grid-column: 10 / 13; justify-self: end; }
+  .phone .playing .more[aria-expanded=true] { border-color: var(--hot); }
+  .phone #replay .again { grid-column: 9 / 13; justify-self: end; }
+
+  .phone #tuner { flex: 1 0 auto; display: flex; flex-direction: column; max-width: none; }
+  .phone .plucked { flex: 1 0 auto; flex-direction: column; justify-content: center; align-items: flex-start; gap: 18px; margin: 10px 0; min-height: 190px; }
+  .phone #t-note { font-size: clamp(110px, 24vh, 190px); }
+  .phone #t-state { font-size: 25px; min-height: 2.3em; }
+  .phone #t-strings { gap: 4px; margin: 26px 0 0 8px; }
+  .phone #t-strings button { min-height: 60px; font-size: 21px; padding: 0; }
+  .phone #t-strings button::after { inset: 0 -2px; }
+  .phone #t-wait:empty, .phone #s-wait:empty { display: none; }
+
+  @media (max-height: 600px) { .phone .plucked { min-height: 170px; } .phone .line { min-height: 1.2em; }
+                               .phone .picture { flex-basis: 120px; } .phone #r-whole { height: 32px; } }
+  @media (orientation: landscape) and (max-height: 500px) {  /* a phone on its side: the tabs beside, and two columns */
+    .phone { flex-direction: row; }
+    .phone .tabs { order: 0; flex-direction: column; justify-content: center; width: 92px; padding: 0 0 env(safe-area-inset-bottom); border: 0;
+                   border-right: 1px solid var(--line); }
+    .phone .tabs button { flex: 0 1 58px; }
+    .phone .tabs button.on::before { top: 20%; bottom: 20%; left: auto; right: -1px; width: 3px; height: auto; }
+    .phone main { padding: 0 20px 0 28px; }
+    .phone main > div:not(#top) { padding: 10px 0 12px; }
+    .phone main > div#record-view { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: end; padding: 0; }
+    .phone #takes { align-self: start; padding: 10px 0; }
+    .phone #dock { padding-bottom: 14px; }
+    .phone #clock { font-size: 64px; }
+    .phone #sing, .phone #replay { display: grid; grid-template-columns: minmax(0, 1fr) 270px; grid-template-rows: auto 1fr auto auto; column-gap: 24px; }
+    .phone .picture { grid-area: 1 / 1 / 3 / 2; margin: 0 0 8px; min-height: 130px; }
+    .phone #r-whole { grid-area: 3 / 1; height: 30px; margin: 0 0 8px; }
+    .phone .words { grid-area: 4 / 1; min-width: 0; }
+    .phone .sung-top { grid-area: 1 / 2; }
+    .phone .sound, .phone #r-sits { grid-area: 2 / 2; align-self: start; font-size: 14px; margin-top: 4px; padding-top: 0; border: 0; }
+    .phone .sliders input { height: 36px; }
+    .phone #s-under { margin-top: 0; gap: 4px; }
+    .phone #s-sync { font-size: 13px; gap: 10px 18px; }
+    .phone .words { padding-bottom: 12px; }
+    .phone .playing { grid-area: 3 / 2 / 5 / 3; align-self: end; gap: 16px 0; padding: 8px 0 12px; }
+    .phone .playing .main { min-height: 52px; }
+    .phone .playing .under { font-size: 15px; }
+    .phone .line { font-size: 21px; min-height: 1.2em; }
+    .phone .judged { margin: 0; font-size: 13px; }
+    .phone #tuner { display: grid; grid-template-columns: 1fr 1.2fr; column-gap: 32px; align-content: center; align-items: end; }
+    .phone .plucked { grid-row: 1 / 4; min-height: 0; margin: 0; align-self: center; }
+    .phone #t-note { font-size: 110px; }
+    .phone #t-state { font-size: 21px; }
+  }
   @media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; } }
 </style>
 </head>
@@ -198,78 +349,79 @@
   <div class="tabs"><button type="button" id="tab-record" class="on">Record</button><button type="button"
     id="tab-library">Library</button><button type="button" id="tab-sing">Sing</button><button type="button" id="tab-replay">Replay</button><button type="button"
     id="tab-tune">Tune</button></div>
+  <main id="main">
   <div id="top"><h1 id="heading" hidden></h1><span id="tunings" hidden><select id="t-tuning" aria-label="Tuning"></select></span><div
     id="mics" hidden><select id="mic" aria-label="Microphone"></select></div></div>
   <div id="record-view">
-  <button id="record" type="button">Record</button>
-  <div id="clock">0:00</div>
-  <div id="meter"><div id="level"></div></div>
-  <p id="status">Each take you record here is sent to your Mac and filed under its song.</p>
-  <div class="actions" hidden id="actions">
-    <button type="button" id="retry">Send again</button>
-    <a id="save" download>Save on the phone</a>
-    <button type="button" id="forget">Delete</button>
-  </div>
   <div id="takes"></div>
+  <div id="dock">
+    <p id="status"></p>
+    <div class="actions" hidden id="actions">
+      <button type="button" id="retry">Send again</button>
+      <a id="save" download>Save to phone</a>
+      <button type="button" id="forget">Delete</button>
+    </div>
+    <div id="sound"><div id="clock">0:00</div><div id="meter"><div id="level"></div></div></div>
+    <div id="r-mic"></div>
+    <button id="record" type="button">Record</button>
+  </div>
   </div>
   <div id="library-view" hidden><div id="library"></div></div>
   <div id="sing-view" hidden>
-    <p class="hint" id="sing-hint">Put headphones on (wired ones if you can), and pick a song. Its melody scrolls by, and what you
-      sing is drawn over it. Nothing is recorded.</p>
     <div id="sing-songs" class="songs"></div>
     <div id="sing" hidden>
       <div class="sung-top"><div><div id="s-song" class="song-name"></div><span id="s-clock" class="dim"></span></div>
         <div class="tuner"><span id="s-note" class="note"></span><div class="meter"><div id="s-needle" class="needle"
           hidden></div></div><span id="s-cents" class="cents dim"></span></div></div>
-      <canvas id="s-roll" class="roll"></canvas>
-      <div id="s-line" class="line"></div>
-      <div id="s-next" class="next dim"></div>
-      <div id="s-score" class="judged dim"></div>
+      <div class="picture"><canvas id="s-roll" class="roll"></canvas></div>
+      <div class="words"><div id="s-line" class="line"></div>
+        <div id="s-next" class="next dim"></div>
+        <div id="s-score" class="judged dim"></div></div>
       <div class="row playing">
         <button type="button" id="s-play" class="main">Play</button>
-        <button type="button" id="s-back">−10 s</button>
-        <button type="button" id="s-forward">+10 s</button>
-        <button type="button" id="s-start">Start over</button>
+        <button type="button" id="s-back" class="skip on-left">−10 s</button>
+        <button type="button" id="s-forward" class="skip on-right">+10 s</button>
+        <button type="button" id="s-start" class="under again">Start over</button>
         <span class="grow"></span>
-        <button type="button" id="s-stop">Another song</button>
+        <button type="button" id="s-stop" class="under leave">Another song</button>
+        <button type="button" id="s-more" class="under more phone-only" aria-expanded="false" aria-controls="s-sound">Sound</button>
       </div>
+      <div id="s-sound" class="sound">
       <div class="sliders">
         <label for="s-band" class="dim">Band</label><input type="range" id="s-band" min="0" max="1" step="0.05">
         <label for="s-voice" class="dim">Singer</label><input type="range" id="s-voice" min="0" max="1" step="0.05">
       </div>
       <div class="row" id="s-under"><span id="s-mic"></span>
-        <div id="s-sync" class="dim">Your notes drawn late or early?
+        <div id="s-sync" class="dim"><span>Shift your notes</span>
           <button type="button" id="s-earlier">Earlier</button><span id="s-shift"></span><button type="button" id="s-later">Later</button>
         </div></div>
+      </div>
       <p class="dim" id="s-wait"></p>
     </div>
   </div>
   <div id="replay-view" hidden>
-    <p class="hint" id="replay-hint">Replay a take over its song's melody: what you sang is drawn over it, green on the
-      melody's note (in any octave), yellow a semitone off, red further.</p>
     <div id="replay-songs" class="songs"></div>
     <div id="replay" hidden>
-      <div class="sung-top"><div><div id="r-song" class="song-name"></div><span class="dim"><span id="r-take"></span> · <span id="r-clock"></span></span></div>
+      <div class="sung-top"><div><div id="r-song" class="song-name"></div><span class="dim"><span id="r-take"></span><span class="between"> · </span><span id="r-clock"></span></span></div>
         <div class="tuner"><span id="r-note" class="note"></span><div class="meter"><div id="r-needle" class="needle"
           hidden></div></div><span id="r-cents" class="cents dim"></span></div></div>
-      <canvas id="r-roll" class="roll"></canvas>
-      <canvas id="r-whole" title="The whole take: click to go there"></canvas>
-      <div id="r-line" class="line"></div>
-      <div id="r-next" class="next dim"></div>
-      <div id="r-score" class="judged dim"></div>
+      <div class="picture"><canvas id="r-roll" class="roll"></canvas></div>
+      <canvas id="r-whole" title="Click to jump"></canvas>
+      <div class="words"><div id="r-line" class="line"></div>
+        <div id="r-next" class="next dim"></div>
+        <div id="r-score" class="judged dim"></div></div>
       <div class="row playing">
         <button type="button" id="r-play" class="main">Play</button>
-        <button type="button" id="r-back">−10 s</button>
-        <button type="button" id="r-forward">+10 s</button>
-        <button type="button" id="r-start">Start over</button>
+        <button type="button" id="r-back" class="skip on-left">−10 s</button>
+        <button type="button" id="r-forward" class="skip on-right">+10 s</button>
+        <button type="button" id="r-start" class="under again">Start over</button>
         <span class="grow"></span>
-        <button type="button" id="r-stop">Another take</button>
+        <button type="button" id="r-stop" class="under leave">Another take</button>
       </div>
       <label id="r-sits" class="dim" hidden><input type="checkbox" id="r-moved"><span id="r-sits-text"></span></label>
     </div>
   </div>
   <div id="tune-view" hidden>
-    <p class="hint" id="tune-hint">Pluck a string, one at a time, near the phone. Tap a string to keep to that one.</p>
     <div id="tuner" hidden>
       <div class="plucked"><div id="t-note"></div><div id="t-state"></div></div>
       <div id="t-meter"><div id="t-needle" hidden></div></div>
@@ -278,6 +430,7 @@
     </div>
     <p class="dim" id="t-wait"></p>
   </div>
+  </main>
 <script>
 "use strict";
 const asked = new URLSearchParams(location.search), key = asked.get("key");
@@ -285,16 +438,44 @@ const asked = new URLSearchParams(location.search), key = asked.get("key");
 const APP = asked.get("in") === "app";
 // Served by the desktop app to your phone, rather than by `zong serve`.
 const FROM_APP = document.body.dataset.from === "app";
-const GONE = APP ? "Zong didn't answer: close it, and open it again." : FROM_APP ? "Your Mac didn't answer: is Zong open there?"
-  : "Your Mac didn't answer: is zong serve still running?";
-const GONE_MEANWHILE = APP ? GONE : FROM_APP ? "Your Mac didn't answer: is Zong open there, and the phone on the same Wi-Fi?"
-  : "Your Mac didn't answer: is zong serve still running, and the phone on the same Wi-Fi?";
-const ALLOW = APP ? "The microphone isn't allowed: allow Zong in System Settings → Privacy & Security → Microphone, then "
-  : "The microphone isn't allowed: allow it for this page (the icon next to the address), then ";
-const SET_REFERENCE = APP || FROM_APP ? (APP ? "" : "in Zong on your Mac, ") + "open a song in the Library, and set its " +
-  "reference. One set before version 0.9 has to be set again." : "set a song's reference on your Mac with zong reference (again, if it was set before Zong 0.9).";
-const STOPPED = FROM_APP ? "Zong was closed on your Mac, or its page for the phone turned off." : "zong serve was stopped on your Mac.";
+const GONE = APP ? "Zong isn't responding. Close it and open it again." : FROM_APP ? "Can't reach your Mac. Is Zong open?"
+  : "Can't reach your Mac. Is zong serve still running?";
+const GONE_MEANWHILE = APP ? GONE : FROM_APP ? "Can't reach your Mac. Check that Zong is open and your phone is on the same Wi-Fi."
+  : "Can't reach your Mac. Check that zong serve is running and your phone is on the same Wi-Fi.";
+const ALLOW = APP ? "Zong can't use the microphone. Allow it in System Settings → Privacy & Security → Microphone, then "
+  : "This page can't use the microphone. Allow it from the icon next to the address, then ";
+const SET_REFERENCE = APP || FROM_APP ? (APP ? "Open" : "In Zong on your Mac, open") + " a song in the Library and set its reference."
+  : "Set a song's reference on your Mac with zong reference (again, if it was set before Zong 0.9).";
+const STOPPED = FROM_APP ? "Zong was closed on your Mac, or its phone page was turned off." : "zong serve was stopped on your Mac.";
+const ONLY = document.body.dataset.only === "replay";  // zong replay's page: the take it was asked for, and nothing else
+const PHONE = !APP && !ONLY;
 const $ = (id) => document.getElementById(id);
+
+// On the phone, what's opened within a tab (a song, a take) is left by swiping back too, rather than the page itself.
+const behind = [];  // how to leave each, the one shown last
+let depth = window.history?.state?.depth ?? 0;
+function opened(leave) {
+  if (!PHONE) return;
+  behind.push(leave);
+  history.pushState({ depth: ++depth }, "");
+}
+const goBack = (otherwise) => { if (behind.length) history.back(); else otherwise(); };
+window.addEventListener("popstate", (event) => {
+  const to = event.state?.depth ?? 0, back = to < depth;
+  depth = to;
+  const leave = back && behind.pop();
+  if (leave) leave();
+});
+
+// The keyboard covers the bottom of the page rather than making it shorter: the page is fitted above it.
+function fitKeyboard() {
+  const seen = window.visualViewport;
+  if (seen.scale > 1.01) return;  // zoomed in
+  const up = seen.height < innerHeight - 120;
+  document.body.classList.toggle("typing", up);
+  if (up) document.body.style.setProperty("--tall", `${seen.height}px`); else document.body.style.removeProperty("--tall");
+  window.scrollTo(0, 0);
+}
 const button = $("record"), status = $("status");
 let recorder = null, stream = null, chunks = [], started = 0, ticker = 0, wakeLock = null, audioContext = null;
 let unsent = [];  // the takes not sent yet, oldest first: {blob, started, why (it was refused)}
@@ -370,7 +551,7 @@ async function showMicrophones(listening) {
   if (named.length) {
     select.replaceChildren(...named.map((input) => option(input.label, input.deviceId)));
     if (used || first) select.value = used || first.deviceId;
-  } else select.replaceChildren(option(APP ? "The usual one" : "The phone's own", ""), option("Others…", FIND));
+  } else select.replaceChildren(option("Default microphone", ""), option("Others…", FIND));
   $("mics").hidden = !inputs.length || (named.length === 1 && !APP);
   select.shown?.();
 }
@@ -427,7 +608,7 @@ function asMenu(select, side) {
 
 async function start() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
-    say("This browser won't let the page use the microphone. Open the https:// link that your Mac shows.");
+    say("This browser won't let the page use the microphone. Open the https:// link shown on your Mac.");
     return;
   }
   try {
@@ -449,7 +630,8 @@ async function start() {
   started = Date.now();
   button.textContent = "Stop";
   button.classList.add("on");
-  say("Recording…");
+  document.body.classList.add("recording");
+  say("");
   ticker = setInterval(() => { $("clock").textContent = clock((Date.now() - started) / 1000); }, 250);
   try { wakeLock = await navigator.wakeLock.request("screen"); } catch (_) { wakeLock = null; }  // keep it recording
   meter(stream);
@@ -487,6 +669,8 @@ function finish() {
   if (audioContext) audioContext.close().catch(() => {});
   button.textContent = "Record";
   button.classList.remove("on");
+  document.body.classList.remove("recording");
+  $("clock").textContent = clock(0);
   const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
   recorder = null;
   button.disabled = false;
@@ -495,7 +679,7 @@ function finish() {
 
 // The takes not sent yet are kept by the browser, so that they aren't lost with the page: closed, or the phone's battery
 // flat. They're sent as soon as the Mac answers. (Where the browser won't keep them, they last as long as the page.)
-const LEFT = "It's kept on the phone, and is sent once your Mac answers.";
+const LEFT = "The take is saved on your phone and will be sent once your Mac is back.";
 const drawer = new Promise((resolve) => {
   try {
     const opening = indexedDB.open("zong", 1);
@@ -557,9 +741,9 @@ async function sendAll() {
     } catch (_) { gone = true; }  // the browser's "Failed to fetch": no answer at all
   }
   sending = false;
-  if (!unsent.length) return tell("Sent.");
+  if (!unsent.length) return tell("");
   const [take] = unsent;
-  tell(gone ? `${GONE_MEANWHILE} ${unsent.length > 1 ? `${unsent.length} takes are kept on the phone, and are sent once it answers.` : LEFT}`
+  tell(gone ? `${GONE_MEANWHILE} ${unsent.length > 1 ? `${unsent.length} takes are saved on your phone and will be sent once it's back.` : LEFT}`
     : `Couldn't send the take of ${new Date(take.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}: ${take.why}.`);
   URL.revokeObjectURL($("save").href);
   $("save").href = URL.createObjectURL(take.blob);
@@ -594,18 +778,24 @@ async function follow() {
 }
 
 // A list of songs, with a field above it to find one by its title, whatever the case and accents. `rows`: [title, its row].
-function findable(list, rows) {
+function findable(list, rows, typedBefore = "") {
   const plain = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-  const find = element("input"), none = element("p", "No song by that name.", "dim");
+  const find = element("input"), none = element("p", "No matches.", "dim");
   find.type = "search";
   find.placeholder = "Find a song";
   find.setAttribute("aria-label", "Find a song");
-  none.hidden = true;
-  find.addEventListener("input", () => {
+  find.autocomplete = "off";
+  find.setAttribute("autocorrect", "off");
+  find.enterKeyHint = "search";
+  find.value = typedBefore;
+  const narrow = () => {
     const typed = plain(find.value.trim());
     for (const [title, row] of rows) row.hidden = !plain(title).includes(typed);
     none.hidden = rows.some(([, row]) => !row.hidden);
-  });
+  };
+  narrow();
+  find.addEventListener("input", narrow);
+  find.addEventListener("keydown", (event) => { if (PHONE && event.key === "Enter") find.blur(); });  // the keyboard put away
   list.replaceChildren(find, ...rows.map(([, row]) => row), none);
 }
 
@@ -628,12 +818,12 @@ function show(takes) {
     header.append(element("span", take.name || new Date(take.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })),
                   element("span", clock(take.seconds)));
     card.append(header);
-    if (take.status === "kept") card.append(element("div", FROM_APP ? "Waiting on your Mac: file it there."
-      : "Waiting on your Mac: file it there with zong add.", "state dim"));
-    if (take.status === "waiting") card.append(element("div", "Waiting its turn to be filed on your Mac…", "state dim"));
-    if (take.status === "filing") card.append(element("div", "Being filed on your Mac (about a minute)…", "state dim"));
-    if (take.status === "short") card.append(element("div", "Hardly any playing: keep it or not, on your Mac.", "state dim"));
-    if (take.status === "unsure") card.append(element("div", "Its song isn't clear: you'll be asked once the others are filed.", "state dim"));
+    if (take.status === "kept") card.append(element("div", FROM_APP ? "Waiting to be filed on your Mac."
+      : "File it on your Mac with zong add.", "state dim"));
+    if (take.status === "waiting") card.append(element("div", "Waiting to be filed…", "state dim"));
+    if (take.status === "filing") card.append(element("div", "Filing…", "state dim"));
+    if (take.status === "short") card.append(element("div", "Very little playing. Keep or discard it on your Mac.", "state dim"));
+    if (take.status === "unsure") card.append(element("div", "Not sure which song yet.", "state dim"));
     if (take.status === "skipped") card.append(element("div", "Skipped", "state dim"));
     if (take.status === "failed") card.append(element("div", `Couldn't file it: ${take.error}.`, "state"));
     if (take.status === "question") card.append(question(take));
@@ -665,21 +855,21 @@ function question(take) {
   });
   const form = element("form");
   const name = element("input");
-  name.placeholder = "Or type its name";
+  name.placeholder = "Another song";
   name.autocapitalize = "words";
-  const file = element("button", "File it", "main");
+  const file = element("button", "File", "main");
   form.append(name, file);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     if (name.value.trim()) reply({ name: name.value.trim() });
   });
   name.addEventListener("blur", () => setTimeout(follow, 300));
-  const unsorted = element("button", "Leave it in Unsorted");
+  const unsorted = element("button", "Leave unsorted");
   unsorted.type = "button";
   unsorted.addEventListener("click", () => reply({ unsorted: true }));
   choices.append(form, unsorted);
   if (take.optional) {
-    const skip = element("button", "Skip it, and don't ask again");
+    const skip = element("button", "Skip and don't ask again");
     skip.type = "button";
     skip.addEventListener("click", () => reply({ skip: true }));
     choices.append(skip);
@@ -692,7 +882,7 @@ function result(filed) {
   const parts = [element("div", filed.take ? `${filed.song} · take ${filed.take} of ${filed.of}` : filed.song, "song")];
   if (filed.rating) parts.push(element("div", filed.rating, "state"));
   for (const note of filed.notes) parts.push(element("div", note, "state dim"));
-  const listed = [["Furthest from the melody:", filed.furthest, "off"], ["Closest to the melody:", filed.closest, "close"]];
+  const listed = [["Furthest from the melody", filed.furthest, "off"], ["Closest to the melody", filed.closest, "close"]];
   for (const [heading, lines, style] of listed) {
     if (!lines || !lines.length) continue;
     parts.push(element("div", heading, "state"));
@@ -709,6 +899,9 @@ function result(filed) {
 
 function tab(name, going) {  // `going`: to one of its songs, without the list to pick from
   if (recorder) return;  // a take is being recorded
+  if (!going) behind.length = 0;
+  $("main").scrollTop = 0;
+  placeMicrophone(PHONE && name === "record" ? "r-mic" : "top");
   if (["record", "sing", "tune"].includes(name) && listening !== name) {
     listening = name;
     if (navigator.mediaDevices) showMicrophones(null);
@@ -723,15 +916,13 @@ function tab(name, going) {  // `going`: to one of its songs, without the list t
   if (name !== "sing") stopSinging();
   if (name === "tune") startTuning(); else stopTuning();
   if (name === "sing" && !going) songsToSing();
-  if (name === "library") showLibrary(); else quietLibrary();
+  if (name !== "library") quietLibrary(); else if (!going) showLibrary();
   if (name !== "replay") stopReplay(); else if (!going) songsToReplay();
   $("mics").classList.toggle("unused", name === "replay" || name === "library");  // nothing listens there
 }
 
-// Where its microphone is picked: above, or while singing, under the song.
-function placeMicrophone(under) {
-  if (under) $("s-mic").append($("mics")); else $("top").append($("mics"));
-}
+// Where its microphone is picked: above, or while singing, under the song; on the phone, by its Record button.
+function placeMicrophone(where) { $(where).append($("mics")); }
 
 // Your library: the songs, then one's takes, the latest first, as they rated (shelf.py on the Mac).
 let songShown = 0;  // counts the songs opened: an answer that comes once another was is let go
@@ -745,13 +936,15 @@ async function fromLibrary(path) {
 const whyNot = (error) => element("p", error instanceof TypeError ? GONE_MEANWHILE : `That didn't work: ${error.message}.`, "dim");
 function quietLibrary() { document.querySelectorAll("#library audio").forEach((audio) => audio.pause()); }
 
-async function showLibrary() {
+let leftAt = { typed: "", top: 0 };  // where the list of songs was, for when it's come back to
+
+async function showLibrary(again) {
   const box = $("library"), mine = ++songShown;
   quietLibrary();
   let answer;
   try { answer = await (await fromLibrary("library")).json(); } catch (error) { box.replaceChildren(whyNot(error)); return; }
   if (mine !== songShown) return;
-  if (!answer.songs.length) { box.replaceChildren(element("p", "No songs yet: record a take, and it's filed here under its song.", "dim")); return; }
+  if (!answer.songs.length) { box.replaceChildren(element("p", "No songs yet.", "dim")); return; }
   const list = element("div", undefined, "songs"), rows = [];
   for (const song of answer.songs.sort((a, b) => !b.latest - !a.latest || (b.latest || "").localeCompare(a.latest || ""))) {
     const row = element("button"), text = element("span");
@@ -760,28 +953,37 @@ async function showLibrary() {
       + (song.latest ? ` · ${song.latest.slice(0, 10)}` : ""), "dim"));
     row.append(text);
     if (typeof song.rating === "number") row.append(element("span", song.rating.toFixed(1), "score"));
-    row.addEventListener("click", () => showSong(song.title));
+    row.addEventListener("click", () => {
+      leftAt = { typed: list.querySelector("input").value, top: $("main").scrollTop };
+      showSong(song.title);
+      opened(() => showLibrary(true));
+    });
     rows.push([song.title, row]);
   }
-  findable(list, rows);
+  findable(list, rows, again ? leftAt.typed : "");
   box.replaceChildren(list);
+  $("main").scrollTop = again ? leftAt.top : 0;
 }
 
-async function showSong(title) {
+async function showSong(title, number) {  // `number`: of the take to open there
   const box = $("library"), mine = ++songShown, back = element("button", "All songs");
   back.type = "button";
   back.id = "l-back";
-  back.addEventListener("click", showLibrary);
+  back.addEventListener("click", () => goBack(() => showLibrary(true)));
   box.replaceChildren(back, element("h2", title));
-  window.scrollTo(0, 0);
+  $("main").scrollTop = 0;
   let song;
   try { song = await (await fromLibrary(`library/song?title=${encodeURIComponent(title)}`)).json(); }
   catch (error) { if (mine === songShown) box.append(whyNot(error)); return; }
   if (mine !== songShown) return;
-  if (!song.takes.length) box.append(element("p", "No takes yet: record one, and it's filed here by its lyrics.", "dim"));
+  if (!song.takes.length) box.append(element("p", "No takes yet.", "dim"));
   const rated = song.takes.filter((take) => take.overall !== null);
   if (rated.length > 1) box.append(progress(rated));
-  for (const take of [...song.takes].reverse()) box.append(takeFiled(song, take));
+  for (const take of [...song.takes].reverse()) {
+    const card = takeFiled(song, take);
+    box.append(card);
+    if (take.number === number) card.open = true;
+  }
   const lines = song.lines.filter((line) => line.kind === "off");
   if (lines.length) {
     const card = element("section", undefined, "take"), list = element("ul");
@@ -790,10 +992,11 @@ async function showSong(title) {
       item.append(element("span", `“${line.text}”  `), element("span", `${line.off} · ${line.lean}`, "off"));
       list.append(item);
     }
-    card.append(element("div", "Often off the melody, over your latest takes", "song"), list);
+    card.append(element("div", "Often off the melody", "song"), list);
     box.append(card);
   }
   if (song.reference) box.append(element("p", `Rated against ${song.reference.shown}.`, "dim"));
+  if (number) box.querySelector("details[open]")?.scrollIntoView({ block: "center" });
 }
 
 /** How the takes rated, first to latest. The list under it says the same. */
@@ -829,20 +1032,23 @@ function takeFiled(song, take) {
     play.addEventListener("click", () => playTake(song.title, take.number, play));
     card.append(play);
     if (song.reference && song.reference.replayed) {
-      const replay = element("button", "Replay it over the melody");
+      const replay = element("button", "Replay over the melody");
       replay.type = "button";
-      replay.addEventListener("click", () => { tab("replay", true); startReplay(song.title, take.number); });
+      replay.addEventListener("click", () => {
+        tab("replay", true);
+        startReplay(song.title, take.number, () => { tab("library", true); showSong(song.title, take.number); });
+      });
       card.append(replay);
     }
     if (take.rating) card.append(...result({ ...take, song: "", take: 0 }).slice(1));
-    else card.append(element("div", "Not rated yet: open the song on your Mac.", "state dim"));
+    else card.append(element("div", "Not rated yet. Open the song on your Mac to rate it.", "state dim"));
   });
   return card;
 }
 
 async function playTake(title, number, button) {
   button.disabled = true;
-  button.textContent = "Getting it…";
+  button.textContent = "Loading…";
   const audio = element("audio");
   audio.controls = true;
   try {
@@ -877,11 +1083,11 @@ const fill = (slider) => slider.style.setProperty("--at", (slider.value - slider
 const store = (name, value) => { try { localStorage.setItem(name, String(value)); } catch (_) { /* not kept */ } };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+let toSing = "";  // the songs listed, as the Mac gave them
 async function songsToSing(why) {
   $("sing").hidden = true;
   $("heading").hidden = !APP;
-  placeMicrophone(false);
-  $("sing-hint").hidden = false;
+  placeMicrophone("top");
   const list = $("sing-songs");
   list.hidden = false;
   list.replaceChildren(element("div", why || "", "dim"));
@@ -893,8 +1099,26 @@ async function songsToSing(why) {
     list.replaceChildren(element("div", GONE, "dim"));
     return;
   }
+  listToSing(answer);
+  if (APP) parent.postMessage("drawn", "*");
+}
+
+// The app loads this page before it's opened. Once it is: what may have changed since.
+if (APP) window.addEventListener("message", async (event) => {
+  if (event.source !== parent || !event.data?.shown) return;
+  if (event.data.mic) asked.set("mic", event.data.mic); else asked.delete("mic");
+  if (!singing.stream) showMicrophones(null);
+  try {
+    const answer = await (await fetch("sing", { headers: { "X-Zong-Key": key }, cache: "no-store" })).json();
+    if (!singing.stream && !$("sing-songs").hidden && JSON.stringify(answer) !== toSing) listToSing(answer);
+  } catch (_) { /* as it was */ }
+});
+
+function listToSing(answer) {
+  const list = $("sing-songs");
+  toSing = JSON.stringify(answer);
   if (!answer.available || !answer.songs.length) {
-    list.replaceChildren(element("div", "No song has a recording to sing along to yet: " + SET_REFERENCE, "dim"));
+    list.replaceChildren(element("div", "No songs to sing along to yet. " + SET_REFERENCE, "dim"));
     return;
   }
   findable(list, answer.songs.map((song) => {
@@ -902,10 +1126,11 @@ async function songsToSing(why) {
     choice.type = "button";
     choice.addEventListener("click", () => startSinging(song));
     return [song, choice];
-  }));
+  }), list.querySelector("input")?.value);
 }
 
 async function startSinging(title) {
+  if (APP) parent.postMessage("singing", "*");
   stopSinging();
   const list = $("sing-songs");
   const say = (text) => list.replaceChildren(element("div", text, "dim"));
@@ -919,7 +1144,7 @@ async function startSinging(title) {
   }
   const context = singing.context = new AudioContext();
   await context.resume();
-  say("Getting the recording…");
+  say("Loading the recording…");
   const query = `title=${encodeURIComponent(title)}`, headers = { "X-Zong-Key": key };
   let song, band, voice;
   try {
@@ -935,14 +1160,14 @@ async function startSinging(title) {
     if (singing.context !== context) return;  // stopped meanwhile
     singing.song = song;
     singing.buffers = { band, voice };
-    say("Getting the pitch tracker ready…");
+    say("Getting ready…");
     const started = await fetch("sing/start", { method: "POST", headers: { ...headers, "Content-Type": "application/json" },
                                                 body: JSON.stringify({ song: title, rate: context.sampleRate }) });
     if (!started.ok) throw new Error((await started.json().catch(() => ({}))).error || `the Mac answered ${started.status}`);
   } catch (error) {
     stopSinging();
     songsToSing(error instanceof TypeError ? GONE
-                                           : `Couldn't get the song: ${error.message}.`);
+                                           : `Couldn't load the song: ${error.message}.`);
     return;
   }
   if (singing.context !== context) return;
@@ -981,10 +1206,11 @@ async function startSinging(title) {
   singing.seconds = Math.min(band.duration, voice.duration);
   singing.shift = stored("zong-sync", 0);
   list.hidden = true;
-  $("sing-hint").hidden = true;
   $("heading").hidden = true;
-  placeMicrophone(true);
+  placeMicrophone("s-mic");
   $("sing").hidden = false;
+  $("main").scrollTop = 0;
+  opened(() => { stopSinging(); songsToSing(); });
   $("s-song").textContent = song.title;
   $("s-wait").textContent = "";
   showShift();
@@ -1186,7 +1412,7 @@ async function sendSung(context) {
       for (const [seconds, pitch, sure] of answer.read) sung(seconds, pitch, sure);
     } else if (status === 409) {
       stopSinging();
-      songsToSing("It stopped while the page was away: pick the song again.");
+      songsToSing("Stopped while the page was in the background. Pick the song again.");
       return;
     } else {
       $("s-wait").textContent = GONE_MEANWHILE;
@@ -1352,7 +1578,7 @@ function voiceAt(view, now, within) {
 // How much of what was sung (the moments set against the melody) was on its note.
 function scoreText(judged) {
   const share = (within) => Math.round(100 * judged.filter((point) => Math.abs(point.off) < within).length / judged.length);
-  return `Of what you sang: ${share(0.5)}% on the melody's note (in any octave), ${share(1.5)}% a semitone off at most`;
+  return `${share(0.5)}% on the note, ${share(1.5)}% within a semitone`;
 }
 
 function drawSung() {
@@ -1425,7 +1651,7 @@ function showLine(page, view, now) {
 
 function showShift() {
   $("s-shift").textContent = singing.shift ? `${Math.abs(singing.shift)} ms ${singing.shift > 0 ? "earlier" : "later"}`
-                                             : "as heard";
+                                             : "0 ms";
 }
 
 $("s-play").addEventListener("click", () => (singing.playing ? pauseSinging() : playFrom(
@@ -1433,7 +1659,10 @@ $("s-play").addEventListener("click", () => (singing.playing ? pauseSinging() : 
 $("s-start").addEventListener("click", () => playFrom(0));
 $("s-back").addEventListener("click", () => playFrom(position() - 10));
 $("s-forward").addEventListener("click", () => playFrom(position() + 10));
-$("s-stop").addEventListener("click", () => { stopSinging(); songsToSing(); });
+$("s-stop").addEventListener("click", () => goBack(() => { stopSinging(); songsToSing(); }));
+$("s-more").addEventListener("click", () => {
+  $("s-more").setAttribute("aria-expanded", String($("s-sound").classList.toggle("open")));
+});
 for (const part of ["band", "voice"]) {
   $(`s-${part}`).addEventListener("input", (event) => {
     fill(event.target);
@@ -1458,12 +1687,10 @@ for (const [id, by] of [["s-earlier", 20], ["s-later", -20]]) {
 const replay = { context: null, buffer: null, source: null, song: null, playing: false, startedAt: 0, offset: 0,
                  seconds: 0, trace: [], low: 0, high: 0, goal: null, shownLine: "", moved: 0, whole: null, frame: 0,
                  wakeLock: null };
-const ONLY = document.body.dataset.only === "replay";
 const keyed = key ? { "X-Zong-Key": key } : {};
 
 async function songsToReplay(why) {
   $("replay").hidden = true;
-  $("replay-hint").hidden = false;
   const list = $("replay-songs");
   list.hidden = false;
   list.classList.remove("small");
@@ -1478,14 +1705,14 @@ async function songsToReplay(why) {
     return;
   }
   if (!answer.available || !answer.songs.length) {
-    list.replaceChildren(element("div", "No song has both a take and a melody to replay it over yet: " + SET_REFERENCE,
+    list.replaceChildren(element("div", "Nothing to replay yet: a song needs a take and a reference. " + SET_REFERENCE,
                                  "dim"));
     return;
   }
   findable(list, answer.songs.map((song) => {
     const choice = element("button", song.title);
     choice.type = "button";
-    choice.addEventListener("click", () => takesToReplay(song));
+    choice.addEventListener("click", () => { takesToReplay(song); opened(songsToReplay); });
     return [song.title, choice];
   }));
 }
@@ -1493,26 +1720,29 @@ async function songsToReplay(why) {
 // A song's takes, the latest first.
 function takesToReplay(song) {
   const list = $("replay-songs"), back = element("button", "Another song");
+  $("replay").hidden = true;
+  list.hidden = false;
+  $("main").scrollTop = 0;
   back.type = "button";
   back.className = "back";
-  back.addEventListener("click", () => songsToReplay());
+  back.addEventListener("click", () => goBack(songsToReplay));
   list.classList.add("small");
   list.replaceChildren(element("div", song.title, "song-name"));
   song.takes.map((recorded, i) => [recorded, i + 1]).reverse().forEach(([recorded, number]) => {
     const choice = element("button", `Take ${number} · ${recorded}`);
     choice.type = "button";
-    choice.addEventListener("click", () => startReplay(song.title, number));
+    choice.addEventListener("click", () => startReplay(song.title, number, () => takesToReplay(song)));
     list.append(choice);
   });
   list.append(back);
 }
 
-async function startReplay(title, number) {
+async function startReplay(title, number, leave = songsToReplay) {  // `leave`: where to go from it, on the phone
   stopReplay();
   const list = $("replay-songs");
   const say = (text) => list.replaceChildren(element("div", text, "dim"));
   const context = replay.context = new AudioContext();  // made in the tap itself, or a phone keeps it silent
-  say("Laying the melody along the take (a few seconds for each minute of it)…");
+  say("Lining up the melody…");
   const query = ONLY ? "" : `?title=${encodeURIComponent(title)}&take=${number}`;
   let song, buffer;
   try {
@@ -1526,8 +1756,8 @@ async function startReplay(title, number) {
   } catch (error) {
     if (replay.context !== context) return;  // left meanwhile
     stopReplay();
-    const why = error instanceof TypeError ? (ONLY ? "Your Mac didn't answer: is zong replay still running?" : GONE)
-                                           : `Couldn't get the take: ${error.message}.`;
+    const why = error instanceof TypeError ? (ONLY ? "Can't reach your Mac. Is zong replay still running?" : GONE)
+                                           : `Couldn't load the take: ${error.message}.`;
     if (ONLY) say(why); else songsToReplay(why);
     return;
   }
@@ -1536,12 +1766,12 @@ async function startReplay(title, number) {
   pitch.forEach((sung, i) => { if (sung !== null) trace.push({ t: i * hop, pitch: sung, off: null, sure: true }); });
   Object.assign(replay, { song, buffer, trace, seconds: buffer.duration, moved: 0 });
   $("r-song").textContent = song.title;
-  $("r-take").textContent = song.take;
+  $("r-take").textContent = PHONE ? song.take.replace("recorded ", "") : song.take;
   $("r-moved").checked = false;
   $("r-sits").hidden = !song.sits;
   if (song.sits) {
-    const cents = Math.round(Math.abs(song.lean) * 100), side = song.lean < 0 ? "under" : "over";
-    $("r-sits-text").textContent = `Move the melody to where your voice sits (${cents}¢ ${side} it, all through)`;
+    const cents = Math.round(Math.abs(song.lean) * 100), side = song.lean < 0 ? "lower" : "higher";
+    $("r-sits-text").textContent = `Shift the melody to your voice (${cents}¢ ${side})`;
   }
   judgeReplay();
   // The picture starts on what you sang (the melody is drawn in the octave nearest it).
@@ -1553,9 +1783,10 @@ async function startReplay(title, number) {
     }, () => {});
   } catch (_) { /* the screen may sleep */ }
   list.hidden = true;
-  $("replay-hint").hidden = true;
   $("heading").hidden = true;
   $("replay").hidden = false;
+  $("main").scrollTop = 0;
+  opened(() => { stopReplay(); leave(); });
   replay.frame = requestAnimationFrame(drawReplay);
 }
 
@@ -1576,7 +1807,7 @@ function judgeReplay() {
     point.off = melody === null ? null : ((point.pitch - melody - replay.moved + 6) % 12 + 12) % 12 - 6;
   }
   const judged = replay.trace.filter((point) => point.off !== null);
-  $("r-score").textContent = judged.length < 100 ? "Too little of this take was sung where the melody is to compare them."
+  $("r-score").textContent = judged.length < 100 ? "Not enough singing to compare with the melody."
                                                  : scoreText(judged);
   replay.whole = null;
 }
@@ -1664,8 +1895,8 @@ $("r-start").addEventListener("click", () => replayFrom(0));
 $("r-back").addEventListener("click", () => replayFrom(replayPosition() - 10));
 $("r-forward").addEventListener("click", () => replayFrom(replayPosition() + 10));
 $("r-stop").addEventListener("click", () => {
-  stopReplay();
-  if (APP && asked.get("take")) parent.postMessage("back", "*"); else songsToReplay();  // the window goes back to the take
+  if (APP && asked.get("take")) { stopReplay(); parent.postMessage("back", "*"); }  // the window goes back to the take
+  else goBack(() => { stopReplay(); songsToReplay(); });
 });
 $("r-moved").addEventListener("change", (event) => {
   replay.moved = event.target.checked ? replay.song.lean : 0;
@@ -1739,7 +1970,7 @@ async function startTuning() {
   } catch (error) {
     if (tuning.context === context) stopTuning();
     say(error instanceof TypeError ? GONE
-                                   : `Couldn't get the tunings: ${error.message}.`);
+                                   : `Couldn't load the tunings: ${error.message}.`);
     return;
   }
   if (tuning.context !== context) return;
@@ -1919,9 +2150,10 @@ async function untilStopped() {
   stopReplay();
   stopTuning();
   window.close();
-  const again = element("button", "Open it again");
+  const again = element("button", "Reload");
   again.className = "main";
   again.addEventListener("click", () => location.reload());
+  document.body.className = "";
   document.body.replaceChildren(element("h1", "Zong"),
                                 element("p", `${STOPPED} You can close this page.`, "hint"), again);
 }
@@ -1942,6 +2174,13 @@ addEventListener("online", () => { if (unsent.length) sendAll(); });
 window.addEventListener("beforeunload", (event) => {
   if (recorder || unsent.some((take) => !take.safe)) { event.preventDefault(); event.returnValue = ""; }  // a take would be lost
 });
+if (PHONE) {
+  document.body.classList.add("phone");
+  $("title").hidden = true;
+  $("r-stop").textContent = "Back";
+  placeMicrophone("r-mic");
+  window.visualViewport?.addEventListener("resize", fitKeyboard);
+}
 if (ONLY) {  // zong replay's page: the take it was asked for, and nothing else
   document.querySelector(".tabs").hidden = $("record-view").hidden = $("r-stop").hidden = true;
   $("mics").classList.add("unused");
@@ -1951,7 +2190,6 @@ if (ONLY) {  // zong replay's page: the take it was asked for, and nothing else
 } else if (APP) {
   document.body.classList.add("app");
   $("title").hidden = document.querySelector(".tabs").hidden = true;
-  $("tune-hint").textContent = "Pluck a string, one at a time. Click a string to keep to that one.";
   $("r-stop").textContent = asked.get("take") ? "Back to the take" : "Another take";
   asMenu($("mic"), "right");
   asMenu($("t-tuning"), "");
@@ -1964,7 +2202,7 @@ if (ONLY) {  // zong replay's page: the take it was asked for, and nothing else
     tab("sing", true);
     startSinging(asked.get("song"));
   } else tab(asked.get("tab"));
-} else if (!key) say("Open the link that your Mac shows: this one is missing its key.");
+} else if (!key) say("This link is incomplete. Open the one shown on your Mac.");
 else {
   follow();  // the takes sent before this page was (re)loaded
   unsentBefore();

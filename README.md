@@ -56,7 +56,7 @@ drag Zong into Applications.
   `zong`, if you use both.
 - **Recordings you already have** are added from the Library, or dropped onto the window: files, or a folder to pick
   the songs out of. The originals are left where they are.
-- **Add… → A song from YouTube**, above your songs, is for one you haven't recorded yet: type its name, pick the original among the
+- **Add… → Song from YouTube**, above your songs, is for one you haven't recorded yet: type its name, pick the original among the
   videos YouTube finds, and it's ready to sing along to. Your first take of it is then recognized by the original's
   lyrics.
 - **A song's reference** has a page of its own, opened from the song's: found on YouTube, or a recording of yours, with
@@ -173,9 +173,10 @@ order they arrive, so naming the first take of a new song lets the next ones be 
   melody as you sing along (see Singing along).
 - The page's Replay tab plays one of your takes with what you sang drawn over its song's melody, as `zong replay`
   does (see Replaying a take).
+- Swiping back leaves the song or the take you opened, rather than the page. On its side, the phone shows the melody wider.
 - The page's Tune tab tunes your guitar, as `zong tune` does (see Tuning your guitar), from the phone's microphone.
-- When the phone has more than one microphone (a headset's, an audio interface's), a list under the tabs picks
-  the one to listen to. Record, Sing and Tune each have their own, which the page remembers. Picked while singing or tuning, it's listened
+- When the phone has more than one microphone (a headset's, an audio interface's), a list on those tabs picks
+  the one to listen to (while singing, under Sound). Record, Sing and Tune each have their own, which the page remembers. Picked while singing or tuning, it's listened
   to at once; while recording, from the next take.
 - Ctrl+C stops it, and the page on your phone closes (or, where the browser won't let a page close itself, says
   it can be closed, and stops listening). A take being filed is finished first; one whose song you haven't said yet waits for

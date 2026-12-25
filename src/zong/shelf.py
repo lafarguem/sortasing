@@ -2,33 +2,54 @@
 
 from pathlib import Path
 
-from zong import feedback, filing, library as lib, melody, rating
+from zong import feedback, filing, library as lib, melody, rating, references as refs
 from zong.library import Library, Take
 from zong.listener import Listener
 
 
-_latest: dict[Path, tuple[tuple, feedback.Rated | None]] = {}  # a song's latest take -> as of when, and how it rated
+_rated: dict[Path, tuple[tuple, feedback.Rated | None]] = {}  # a take -> as of when, and how it rated
 
 
-def songs(library: Library, references: rating.References) -> list[dict]:
+def songs(library: Library, references: rating.References, at_once: bool = False) -> list[dict]:
     """Every song, with how many takes it has, when the latest was recorded and how it rated (None if it hasn't been
-    yet), and whether it has a reference."""
+    yet), and whether it has a reference. `at_once`: only with the ratings already known, reading no take."""
     return [{"title": title, "takes": len(paths), "latest": feedback.when(paths[-1]) if paths else None,
-             "rating": _rating(library, title, paths[-1], references) if paths else None,
+             "rating": _rating(library, title, paths[-1], references, at_once) if paths else None,
              "reference": library.has_reference(title)} for title, paths in library.songs().items()]
 
 
-def _rating(library: Library, title: str, path: Path, references: rating.References) -> float | None:
+def _rating(library: Library, title: str, path: Path, references: rating.References, at_once: bool = False) -> float | None:
     """How a take rated overall. It's only read again once it, or its song's reference, has changed."""
     try:
-        as_of = (path.stat().st_mtime_ns, library.reference_changed(title))
+        as_of = _as_of(library, title, path)
     except OSError:
         return None
-    if path not in _latest or _latest[path][0] != as_of:
+    if path not in _rated or _rated[path][0] != as_of:
+        if at_once:
+            return None
         take, reference = library.take(path, title), library.reference(title)
-        _latest[path] = as_of, feedback.rated(take.metrics, take.melody, reference if reference and reference.melody else None)
-    rated = _latest[path][1]
+        _rated[path] = as_of, feedback.rated(take.metrics, take.melody, reference if reference and reference.melody else None)
+    rated = _rated[path][1]
     return rated.scores(references)["overall"] if rated else None
+
+
+def _as_of(library: Library, title: str, path: Path) -> tuple:
+    return path.stat().st_mtime_ns, library.reference_changed(title)
+
+
+def _ratings(library: Library, title: str, paths: list[Path], listener: Listener,
+             ) -> tuple[list[Take], list[feedback.Rated | None], lib.Reference | None]:
+    """A song's takes, how each rated, and its reference. A take is only compared with it again once either has changed."""
+    before = [_as_of(library, title, path) for path in paths]  # first: changed meanwhile, it's compared again the next time
+    reference = feedback.reference_of(library, title, listener)
+    takes, ratings = [], []
+    for path, as_of in zip(paths, before):
+        take = library.take(path, title)
+        if path not in _rated or _rated[path][0] != as_of:
+            _rated[path] = as_of, feedback.rated(take.metrics, take.melody, reference)
+        takes.append(take)
+        ratings.append(_rated[path][1])
+    return takes, ratings, reference
 
 
 def unrated(library: Library, title: str) -> list[Take]:
@@ -42,9 +63,7 @@ def unrated(library: Library, title: str) -> list[Take]:
 def song(library: Library, title: str, references: rating.References, listener: Listener) -> dict:
     """A song's takes, oldest first, with how each rated (as far as it's been measured), how each of its lines goes
     against its reference melody, and that reference."""
-    reference = feedback.reference_of(library, title, listener)
-    takes = library.takes_of(title, melody=reference is not None)
-    ratings = [feedback.rated(take.metrics, take.melody, reference) for take in takes]
+    takes, ratings, reference = _ratings(library, title, library.songs().get(title, []), listener)
     return {"title": title, "reference": _reference(library, title),
             "takes": [_take(library, title, number, len(takes), take, rated, reference, references)
                       for number, (take, rated) in enumerate(zip(takes, ratings), 1)],
@@ -68,6 +87,7 @@ def _reference(library: Library, title: str) -> dict | None:
     return {"shown": str(reference), "added": f"{reference.added:%Y-%m-%d}", "outdated": reference.melody is None,
             "replayed": bool(reference.melody and reference.contour),
             "again": _again(reference.file), "tab": reference.tab and reference.tab.get("track"),
+            "tab_name": reference.tab and refs.tab_name(title, reference.tab),
             "tracks": (reference.tab or {}).get("tracks") or [],
             "contour": bool(reference.contour)}
 

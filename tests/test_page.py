@@ -19,7 +19,7 @@ globalThis.window = globalThis;
 globalThis.location = { search: "%s", hash: "" };
 Object.defineProperty(globalThis, "navigator", { value: anything() });
 for (const name of ["localStorage", "indexedDB", "matchMedia", "devicePixelRatio", "getComputedStyle", "ResizeObserver",
-                    "AudioContext", "MediaRecorder", "requestAnimationFrame", "cancelAnimationFrame"]) globalThis[name] = anything();
+                    "AudioContext", "MediaRecorder", "requestAnimationFrame", "cancelAnimationFrame", "parent"]) globalThis[name] = anything();
 globalThis.addEventListener = () => {};
 globalThis.setTimeout = globalThis.setInterval = () => 0;
 globalThis.fetch = () => new Promise(() => {});

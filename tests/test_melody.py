@@ -109,7 +109,7 @@ def test_the_melody_moves_with_your_instrument():
     capo = melody.compare(sing(shift=3), REFERENCE)
     assert (capo.shift, capo.typical) == (3, 0)
     assert melody.transposed(capo) == ("Your instrument plays 3 semitones over the reference, so the melody was "
-                                       "moved to match.")
+                                       "shifted to match.")
     # The voice didn't follow the instrument: it's judged against it.
     same_voice = melody.compare(sing(shift=3, voice_shift=0), REFERENCE)
     assert same_voice.where == pytest.approx(-300)

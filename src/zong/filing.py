@@ -190,7 +190,7 @@ def _search_genius(lines: list[str], token: str | None, listener: Listener) -> l
     if not genius.snippets(lines):
         return []
     try:
-        with listener.step("Looking the lyrics up on Genius…"):
+        with listener.step("Looking up the lyrics on Genius…"):
             return genius.identify(lines, token)
     except genius.GeniusError as e:
         listener.genius_failed(str(e))

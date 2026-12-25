@@ -132,14 +132,14 @@ function drawWave(db) {
 
 // The microphone takes are recorded with. Singing along and the tuner have their own (phone.html).
 let mics = { microphones: [], chosen: null, usual: null }, picking = null;
-const USUAL = "The Mac's usual microphone";
+const USUAL = "Default microphone";
 
 function showMicrophone(clipping = false) {
   const { microphones, chosen, usual } = mics;
   const here = !chosen || !microphones.length || microphones.some(({ name }) => name.toLowerCase().includes(chosen.toLowerCase()));
   const shown = !chosen ? usual || USUAL : here ? chosen : `${chosen} (not connected)`;
   if (recording) {
-    $("mic").replaceChildren(make("span", clipping ? "Too loud: turn the microphone down, or move away from it" : here ? shown : usual || USUAL,
+    $("mic").replaceChildren(make("span", clipping ? "Too loud: turn the microphone down or move back" : here ? shown : usual || USUAL,
                                   clipping ? "failed" : "dim"));
     return;
   }
@@ -159,13 +159,13 @@ function question(take) {
     list.append(row);
   });
   const form = make("form"), name = make("input"), row = make("div", undefined, "row wrap");
-  name.placeholder = take.options.length ? "Another song" : "The song's name";
+  name.placeholder = take.options.length ? "Another song" : "Song name";
   name.setAttribute("aria-label", name.placeholder);
   name.maxLength = 200;
   form.append(name, make("button", "File", "main"));
   form.onsubmit = (e) => { e.preventDefault(); if (name.value.trim()) answer({ name: name.value.trim() }); };
-  row.append(button("Leave it in Unsorted", () => answer({ unsorted: true })));
-  if (take.optional) row.append(button("Skip it, and don't ask again", () => answer({ skip: true })));
+  row.append(button("Leave unsorted", () => answer({ unsorted: true })));
+  if (take.optional) row.append(button("Skip and don't ask again", () => answer({ skip: true })));
   box.append(list, form, row);
   return box;
 }
@@ -187,7 +187,7 @@ const titled = (text) => make("h1", text, text.length > 22 ? "long" : "");
 const detailed = (rating) => { const rest = rating.replace(/^Rated [\d.]+\/10( · )?/, ""); return rest && rest[0].toUpperCase() + rest.slice(1); };
 const asks = (take) => take.status === "question" || take.status === "short";
 const STATES = { filing: "Filing…", skipped: "Skipped", waiting: "Waiting to be filed", kept: "Waiting to be filed", failed: "Not filed",
-                 short: "Keep it?", question: "Which song?", unsure: "Not sure which song it is" };
+                 short: "Keep it?", question: "Which song?", unsure: "Not sure which song" };
 
 /** The take that fills the view: what became of it, or what there is to say about it. */
 function shownTake(take) {
@@ -205,14 +205,13 @@ function shownTake(take) {
     parts.push(...lines(WORK_ON, result.furthest, "far"), ...lines(SPOT_ON, result.closest, "close"));
   } else if (take.status === "question") parts.push(titled("Which song is this?"), question(take));
   else if (take.status === "short") {
-    parts.push(titled("Keep this take?"), make("p", `There's only ${Math.round(take.seconds)} s of playing in it.`));
+    parts.push(titled("Keep this take?"), make("p", `Only ${Math.round(take.seconds)} seconds of playing.`));
     const keep = button("Keep", () => send("keep", { take: take.id }));
     keep.className = "main";
     row.append(keep, button("Discard", () => send("discard", { take: take.id })));
   } else {
     parts.push(titled(STATES[take.status] || STATES.waiting));
     if (take.status === "failed") parts.push(make("p", take.error, "failed"));
-    if (take.status === "unsure") parts.push(make("p", "You'll be asked once the others are filed.", "dim"));
     if (take.status === "filing") parts.push(make("p", doing, "dim doing"));
   }
   const again = button(asks(take) ? "Record another" : "Record again", () => { hush(); send("record"); });
@@ -248,7 +247,7 @@ function showFront() {
     if (typeof result?.overall === "number") row.append(make("span", result.overall.toFixed(1), "score"));
     list.append(row);
   }
-  $("takes").replaceChildren(...(others.length ? [make("h2", take ? "Other takes" : "Since you opened Zong"), list] : []));
+  $("takes").replaceChildren(...(others.length ? [make("h2", take ? "Other takes" : "This session"), list] : []));
 }
 
 /** Whether there's something to do before it can record. */
@@ -277,7 +276,7 @@ function install() {
 
 function failed(why) {
   progress(null);
-  say(`Couldn't install what Zong needs.\n${why}`);
+  say(`The setup didn't finish.\n${why}`);
   offer("Try again", install);
 }
 
@@ -292,8 +291,7 @@ let loudAt = -9, tooLoud = false;  // when it last clipped, in seconds of the ta
 const heard = {
   install({ first }) {
     if (!first) return install();  // an update needs it
-    say("Zong works on this Mac, without sending your takes anywhere. First, it has to install what it needs: "
-        + "about 3 GB, once.");
+    say("One-time setup: about 3 GB to download.");
     offer("Install", () => { settingUp = true; install(); });
   },
   installing({ doing }) { say(doing); },
@@ -303,8 +301,7 @@ const heard = {
     ready = false;
     showRecording(false);
     if (settingUp) { settingUp = false; return download(); }
-    say(`To recognize and rate your takes, Zong needs to download ${names.join(", ")}: `
-        + `${(bytes / 1e9).toFixed(1)} GB, once.`);
+    say(`One-time download: ${names.join(", ")} (${(bytes / 1e9).toFixed(1)} GB).`);
     offer("Download", download);
   },
   downloading({ done }) {
@@ -321,6 +318,7 @@ const heard = {
     mics.chosen = microphone;
     showRecording(recording);
     send("microphones");
+    if (!toSing) send("page", { tab: "sing", ahead: true });
   },
   setup({ why }) { ready = false; showRecording(false); setup(true); say(why); },
   microphones(said) {
@@ -360,7 +358,7 @@ const heard = {
   },
   note({ text }) { tell(text); },
   error({ text }) { tell(text); },
-  page({ url }) { showPage(url); },
+  page({ url, ahead }) { if (ahead) loadAhead(url); else showPage(url); },
   restart() { say("Opening your library…"); show("record"); invoke("restart"); },
   stopped({ why, asked }) {
     ready = false;
@@ -369,7 +367,7 @@ const heard = {
     if (asked) { session = []; front = null; showRecording(false); start(); return; }
     showRecording(false);
     say(`Zong stopped unexpectedly.\n${why}`);
-    offer("Start again", start);
+    offer("Restart", start);
   },
 };
 
@@ -380,8 +378,11 @@ function tell(text) {
 }
 
 // The views. Sing, Replay and Tune are the phone's page (src/zong/phone.html), which Python serves to this window:
-// it's taken away when another view is picked, which stops what it plays and listens to.
+// it's taken away when another view is picked, which stops what it plays and listens to. Sing's is loaded ahead, so
+// that it's there at once: it listens to nothing until a song is picked.
 let view = "record";
+let page = null;  // the one shown
+let toSing = null;  // the one loaded ahead
 
 function show(name, asked = {}) {
   if (recording && name !== "record") return toast("Stop recording first.");
@@ -393,10 +394,20 @@ function show(name, asked = {}) {
   }
   const paged = ["sing", "replay", "tune"].includes(name);
   for (const known of ["record", "library", "phone", "settings"]) $(`${known}-view`).hidden = known !== name;
-  $("page-view").hidden = !paged;
-  $("page-view").replaceChildren();
+  $("page-view").classList.toggle("away", !paged);
+  if (page && page.title === "sing" && !page.dataset.used && !toSing) {  // no song was picked: it's kept for the next time
+    toSing = page;
+    toSing.classList.add("ahead");
+  } else page?.remove();
+  page = null;
   for (const playing of document.querySelectorAll("audio")) playing.pause();
-  if (paged) send("page", { tab: name, ...asked });
+  if (name === "sing" && !asked.song && toSing) {
+    page = toSing;
+    toSing = null;
+    page.classList.remove("ahead");
+    page.contentWindow.postMessage({ shown: true, mic: mics.chosen }, "*");
+  } else if (paged) send("page", { tab: name, ...asked });
+  if (!toSing && ready && name !== "sing") send("page", { tab: "sing", ahead: true });
   if (name === "record") showFront();
   if (name === "library") openLibrary();
   if (name === "phone") send("phone");
@@ -404,14 +415,26 @@ function show(name, asked = {}) {
 }
 
 function showPage(url) {
-  if ($("page-view").hidden || new URL(url).searchParams.get("tab") !== view) return;  // another was picked meanwhile
+  if (new URL(url).searchParams.get("tab") !== view) return;  // another was picked meanwhile
+  page?.remove();
+  page = framed(url, view, 30);
+}
+
+function loadAhead(url) {
+  if (toSing) return;
+  toSing = framed(url, "sing", 400);  // seen once it has its songs, if it's opened before
+  toSing.classList.add("ahead");
+}
+
+function framed(url, title, wait) {
   const frame = make("iframe");
-  frame.title = view;
+  frame.title = title;
   frame.allow = "microphone; autoplay";
   frame.className = "loading";  // WebKit shows a page white until it's drawn
-  frame.onload = () => setTimeout(() => frame.classList.remove("loading"), 30);
+  frame.onload = () => setTimeout(() => frame.classList.remove("loading"), wait);
   frame.src = url;
-  $("page-view").replaceChildren(frame);
+  $("page-view").append(frame);
+  return frame;
 }
 
 /** Files recordings you already have: the Record view shows how it goes, and asks which songs they are. */
@@ -431,15 +454,21 @@ for (const tab of document.querySelectorAll("#tabs button")) {
   };
 }
 
-window.addEventListener("message", (event) => {  // the phone's page: done with the take it replays
-  if (event.source === $("page-view").firstChild?.contentWindow && event.data === "back") show("library");
+window.addEventListener("message", (event) => {
+  if (event.data === "back" && page && event.source === page.contentWindow) show("library");  // done with the take it replays
+  const drawn = event.data === "drawn" && [page, toSing].find((frame) => frame && event.source === frame.contentWindow);
+  if (drawn) drawn.classList.remove("loading");
+  if (event.data === "singing") {
+    if (page && event.source === page.contentWindow) page.dataset.used = "yes";
+    else if (toSing && event.source === toSing.contentWindow) { toSing.remove(); toSing = null; }  // left as it was picked
+  }
 });
 
 async function start() {
   $("again").hidden = true;
   setup(false);
   say("Starting…");
-  try { await invoke("start"); } catch (e) { say(e); offer("Start again", start); }
+  try { await invoke("start"); } catch (e) { say(e); offer("Restart", start); }
 }
 
 $("record").onclick = () => { hush(); send(recording ? "stop" : "record"); };

@@ -19,13 +19,14 @@ def test_playing_bounds_trim_silence_but_ignore_clicks(tone):
 def test_filed_takes_are_recognized_and_follow_their_folder(tmp_path, tone, rng):
     songs = Library(tmp_path / "lib")
     when = datetime(2026, 9, 21, 18, 30)
+    ids = {song: number for number, song in enumerate(SONGS, 1)}
     for song, text in SONGS.items():
-        add_take(songs, tone, song, 2, 7, when, mishear(text, 0.3, rng), genius_id=hash(song) % 1000)
+        add_take(songs, tone, song, 2, 7, when, mishear(text, 0.3, rng), genius_id=ids[song])
 
     new_take = mishear(SONGS["Winter Town"], 0.3, rng, keep=0.6)
     ranked = songs.match(new_take)
     assert ranked[0][0] == "Winter Town" and is_confident(new_take, ranked)
-    assert songs.song_for_genius_id(hash("Winter Town") % 1000) == "Winter Town"
+    assert songs.song_for_genius_id(ids["Winter Town"]) == "Winter Town"
     assert songs.find_song("winter  town") == "Winter Town"
 
     # Moving a take in Finder re-files it: its lyrics now count for the new folder.

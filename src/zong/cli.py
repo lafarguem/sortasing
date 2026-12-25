@@ -947,7 +947,7 @@ def _set_tab(songs: Library, song: str, file: Path | Literal["songsterr"] | None
         if current and current.tab:
             songs.set_tab(song, None)
             refs.time_lyrics(songs, song)
-            console.print(f"Singing along to “{escape(song)}” goes by the melody heard in its recording again.")
+            console.print(f"Singing along to “{escape(song)}” follows the melody of its recording again.")
         else:
             console.print(f"“{escape(song)}” has no tab.")
         return

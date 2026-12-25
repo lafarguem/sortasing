@@ -30,6 +30,7 @@ the rate at which lines get misread even when they're sung right.
 
 import json
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 import numpy as np
 
@@ -220,9 +221,7 @@ def _compared(take: Melody, reference: Melody, pairs: list[tuple[int, int]]) -> 
 def align(take: list[tuple], reference: list[tuple]) -> list[tuple[int, int]]:
     """Each of the take's lines placed where it fits best among the reference's words: the (take word,
     reference word) pairs heard as the same word."""
-    from difflib import SequenceMatcher
-
-    vocabulary = sorted({w[0] for w in reference})
+    vocabulary = tuple(sorted({w[0] for w in reference}))
     position = {word: i for i, word in enumerate(vocabulary)}
     in_reference = np.array([position[w[0]] for w in reference], int)
     likeness: dict[str, list[float]] = {}  # a take word -> how alike it is to each of the reference's words
@@ -230,12 +229,20 @@ def align(take: list[tuple], reference: list[tuple]) -> list[tuple[int, int]]:
     for i, w in enumerate(take):
         lines.setdefault(w[3], []).append(i)
         if w[0] not in likeness:
-            alike = np.array([SequenceMatcher(None, w[0], v).ratio() for v in vocabulary])
-            likeness[w[0]] = alike[in_reference].tolist()
+            likeness[w[0]] = np.array(_likeness(w[0], vocabulary))[in_reference].tolist()
     pairs = []
     for rows in lines.values():
         pairs += [(rows[i], j) for i, j in _place([likeness[take[k][0]] for k in rows])]
     return pairs
+
+
+@lru_cache(maxsize=2048)  # a song's takes are of the same words
+def _likeness(word: str, vocabulary: tuple[str, ...]) -> list[float]:
+    """How alike a word is to each of these: 0 for those whose length alone tells that they aren't the same."""
+    from difflib import SequenceMatcher
+
+    return [SequenceMatcher(None, word, other).ratio()
+            if 2 * min(len(word), len(other)) >= _SAME_WORD * (len(word) + len(other)) else 0.0 for other in vocabulary]
 
 
 def _place(alike: list[list[float]]) -> list[tuple[int, int]]:
@@ -298,7 +305,7 @@ def transposed(comparison: Comparison) -> str | None:
     if not comparison.by_instrument or shift == 0:
         return None
     return (f"Your instrument plays {_semitones(abs(shift))} {'under' if shift < 0 else 'over'} the reference, "
-            "so the melody was moved to match.")
+            "so the melody was shifted to match.")
 
 
 def side(comparison: Comparison) -> str | None:

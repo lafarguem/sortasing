@@ -13,7 +13,7 @@ import pytest
 from test_reference import harbor, set_reference, text  # noqa: F401 (a fixture)
 from test_tab import heard
 
-from zong import songsterr, tab
+from zong import references, songsterr, tab
 
 GUITAR = [64, 59, 55, 50, 45, 40]  # the highest string first, as Songsterr lists them
 SENT = {"songId": 27, "revisionId": 5184162, "image": "v5-2-1-GEwclkOmjsFXZOxQ", "title": "Harbor Lights",
@@ -240,12 +240,12 @@ def test_shed_reference_gets_a_tab_from_songsterr(harbor, monkeypatch):
 
     result = harbor("reference", "harbor", "--songsterr")
     assert result.exit_code == 0, result.output
-    assert said[0][0] is False and "None of the tracks of Songsterr's tab of “Other”" in said[0][1]
+    assert said[0][0] is False and "No track of Songsterr's tab of “Other”" in said[0][1]
     assert said[1][0] is True and said[1][1].startswith("✓ Singing along to “Harbor Lights”")
     shown = text(result)
     assert "Songsterr couldn't be reached (offline). Pick the tab yourself:" in shown  # asked first: see below
     assert "Waiting for another tab" in shown
-    assert ("Singing along to “Harbor Lights” now goes by the 48 notes of “Singer” in Songsterr's tab of “Harbor "
+    assert ("Singing along to “Harbor Lights” now follows “Singer” in Songsterr's tab of “Harbor "
             "Lights” by The Tides.") in shown
     reference = harbor.library.reference("Harbor Lights")
     assert reference.tab["file"] == SENT["url"] and reference.tab["notes"][0] == pytest.approx([2.0, 2.5, -12.0], abs=0.08)
@@ -306,7 +306,6 @@ def test_shed_reference_asks_songsterr_before_the_bookmark_and_times_the_lyrics_
     from conftest import add_take
     from test_melody import LINES
 
-    from zong import references
     from zong.lyrics import words
     from zong.melody import Melody
 
@@ -334,7 +333,7 @@ def test_shed_reference_asks_songsterr_before_the_bookmark_and_times_the_lyrics_
 
     result = harbor("reference", "harbor", "--songsterr")
     assert result.exit_code == 0, result.output
-    assert "Singing along to “Harbor Lights” now goes by" in text(result) and "Pick the tab" not in text(result)
+    assert "Singing along to “Harbor Lights” now follows" in text(result) and "Pick the tab" not in text(result)
     reference = harbor.library.reference("Harbor Lights")
     assert len(reference.tab["words"]) == len(sung) and reference.tab["file"] == SENT["url"]
     shown = references.to_sing_along(harbor.library, "Harbor Lights").lines
@@ -346,3 +345,15 @@ def test_shed_reference_asks_songsterr_before_the_bookmark_and_times_the_lyrics_
 
     harbor("reference", "harbor", "--no-tab")  # without the tab, by the words heard again
     assert all(len(w) == 3 for line in references.to_sing_along(harbor.library, "Harbor Lights").lines for w in line["words"])
+
+
+@pytest.mark.parametrize("song, tab, name", [
+    ("Harbor Lights", {"file": "~/Tabs/harbor.gp", "name": None}, "harbor.gp"),
+    ("Harbor", {"file": "https://www.songsterr.com/a/wsa/x-tab-s7", "name": "Harbor Lights by The Originals"},
+     "Harbor Lights by The Originals, on Songsterr"),
+    ("Don't Go", {"file": "https://www.songsterr.com/a/wsa/the-originals-dont-go-tab-s7"},  # kept before its name was
+     "Don't Go by The Originals, on Songsterr"),
+    ("Lights", {"file": "https://www.songsterr.com/a/wsa/the-originals-harbor-tab-s7"}, "The Originals Harbor, on Songsterr"),
+    ("Harbor Lights", {"file": "songsterr:7"}, "Songsterr")])
+def test_a_songs_tab_is_shown_by_its_name(song, tab, name):
+    assert references.tab_name(song, tab) == name

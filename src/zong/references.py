@@ -1,6 +1,7 @@
 """A song's reference: the recording its takes are rated against, with its lyrics and its tab, and what they're for,
 singing along to it (along.py) and replaying a take over it (replay.py)."""
 
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -53,7 +54,7 @@ def follow(recording: Path, language: str | None, listener: Listener) -> tuple[m
 def keep(songs: Library, song: str, sung, contour, stems, source: str, shown: str, title: str | None,
          genius_token: str | None, listener: Listener) -> None:
     """Keeps a recording followed (follow()) as the song's reference, and gets its lyrics from Genius."""
-    with listener.step("Keeping the recording to sing along to…"):
+    with listener.step("Saving the recording to sing along to…"):
         songs.set_reference(song, sung, source, title, contour, stems)
     listener.reference_kept(song, shown, len(sung.lines),
                             sum(t.melody is None for t in songs.takes_of(song, melody=True)))
@@ -108,23 +109,39 @@ def lines_shown(reference: lib.Reference) -> list[dict]:
 
 def not_the_melody(tab: str, song: str, track: str | None = None) -> str:
     if track:
-        return (f"None of the tracks of {tab} named “{track}” follows the melody sung in the reference recording of "
-                f"“{song}”.")
-    return (f"None of the tracks of {tab} follows the melody sung in the reference recording of “{song}”: is it a tab "
-            "of this song, with its melody?")
+        return (f"No track of {tab} named “{track}” matches the melody of “{song}”.")
+    return (f"No track of {tab} matches the melody of “{song}”. Check that it's a tab of this song, with "
+            "its melody.")
 
 
-def keep_tab(songs: Library, song: str, placed, source: str, shown: str) -> str:
-    """Keeps a tab laid over the song's recording (tab.Placed), from `source` (a file, a link): what to say."""
-    songs.set_tab(song, {"file": source, "track": placed.track.name, "notes": [list(n) for n in placed.notes],
+def keep_tab(songs: Library, song: str, placed, source: str, shown: str, name: str | None = None) -> str:
+    """Keeps a tab laid over the song's recording (tab.Placed), from `source` (a file, a link), with the `name` it has
+    there: what to say."""
+    songs.set_tab(song, {"file": source, "name": name, "track": placed.track.name, "notes": [list(n) for n in placed.notes],
                          "share": round(placed.share, 3), "key": placed.key, "tracks": placed.tracks or [],
                          "words": placed.words or []})
     time_lyrics(songs, song)  # by the words under the tab's notes, if it writes them
     key = "" if not placed.key else (f", written {abs(placed.key)} semitone{'' if abs(placed.key) == 1 else 's'} "
                                      f"{'under' if placed.key > 0 else 'over'} the recording (a capo?)")
-    close = "" if not placed.close else (f" “{placed.close}” fit nearly as well{TRACK_HINT}.")
-    return (f"Singing along to “{song}” now goes by the {len(placed.notes)} notes of “{placed.track.name}” in "
+    close = "" if not placed.close else (f" “{placed.close}” is nearly as close{TRACK_HINT}.")
+    return (f"Singing along to “{song}” now follows “{placed.track.name}” in "
             f"{shown}{key}.{close}")
+
+
+def tab_name(song: str, tab: dict) -> str:
+    """What a song's tab is called: the file's name, or the song's on Songsterr (read in its link, if it was kept
+    before its name was)."""
+    from zong import songsterr
+
+    if songsterr.song_id(tab["file"]) is None:
+        return Path(tab["file"]).name
+    name = tab.get("name")
+    if not name and (slug := re.search(r"/([^/]+)-tab-s\d+$", tab["file"])):
+        ends = "-" + re.sub(r"[^a-z0-9]+", "-", song.casefold().replace("'", "").replace("’", "")).strip("-")
+        by = slug[1].removesuffix(ends)
+        words = by.replace("-", " ").title()
+        name = f"{song} by {words}" if by != slug[1] else words
+    return f"{name}, on Songsterr" if name else "Songsterr"
 
 
 def lay_songsterr(songs: Library, song: str, tab: "songsterr.Song", contour: list, track: str | None,
@@ -142,7 +159,8 @@ def lay_songsterr(songs: Library, song: str, tab: "songsterr.Song", contour: lis
         placed = tabs.place(tabs.timed(songsterr.score(found)), contour, along.CONTOUR_HOP, track)
     if placed is None:
         return None, not_the_melody(shown, song, track)
-    return keep_tab(songs, song, placed, tab.url or f"songsterr:{tab.id}", shown), ""
+    name = f"{tab.title} by {tab.artist}" if tab.artist else tab.title
+    return keep_tab(songs, song, placed, tab.url or f"songsterr:{tab.id}", shown, name), ""
 
 
 def find_on_songsterr(songs: Library, song: str, contour: list, track: str | None,
@@ -186,7 +204,7 @@ def refresh_tabs(songs: Library, listener: Listener) -> None:
         if song_id is None or "words" in kept:
             continue
         try:
-            with listener.step(f"Getting the words of Songsterr's tab of “{song}”…"):
+            with listener.step(f"Getting the lyrics from Songsterr's tab of “{song}”…"):
                 tab = songsterr.fetch(song_id)
                 found = tabs.timed(songsterr.score(songsterr.download(tab)))
                 named = kept.get("track") if any(t.name == kept.get("track") for t in found) else None
@@ -261,12 +279,11 @@ def replay_notes(shown: "replay.Replay") -> list[str]:
     notes = []
     away = lambda semitones: f"{melody._semitones(abs(semitones))} {'under' if semitones < 0 else 'over'}"  # noqa: E731
     if shown.key:
-        notes.append(f"Your instrument plays {away(shown.key)} the reference, so the melody was moved to match.")
+        notes.append(f"Your instrument plays {away(shown.key)} the reference, so the melody was shifted to match.")
     if shown.apart:
-        notes.append(f"All through, you sing the melody about {away(shown.apart)} where your instrument plays it: "
-                     "it's drawn where you sing it.")
+        notes.append(f"You sing the melody about {away(shown.apart)} where your instrument plays it, so it's "
+                     "drawn where you sing it.")
     if abs(shown.lean) >= replay.SITS:
         notes.append(f"Your voice sits about {abs(shown.lean) * 100:.0f}¢ {'under' if shown.lean < 0 else 'over'} "
-                     "the melody all through: the page can move the melody there, to see each line against the "
-                     "rest.")
+                     "the melody throughout. The page can shift the melody to match it.")
     return notes

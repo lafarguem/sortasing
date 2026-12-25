@@ -6,11 +6,11 @@ const settingsView = $("settings-view");
 let unfoldedSetting = null;  // the line whose details are shown: "token" or "rating"
 
 const POINTS = [
-  ["Pitch against the song's scale", "pitch_best_cents", "pitch_worst_cents", "¢ off"],
-  ["Pitch against a reference melody", "melody_best_cents", "melody_worst_cents", "¢ off"],
-  ["Timing", "timing_best_percent", "timing_worst_percent", "% tempo wobble"],
+  ["Pitch, compared with the scale", "pitch_best_cents", "pitch_worst_cents", "¢ off"],
+  ["Pitch, compared with the melody", "melody_best_cents", "melody_worst_cents", "¢ off"],
+  ["Timing", "timing_best_percent", "timing_worst_percent", "% tempo drift"],
 ];
-const FORMATS = { mp3: ["MP3", "about 1.4 MB a minute"], m4a: ["Apple Lossless", "exactly as recorded, about 4 times larger"] };
+const FORMATS = { mp3: ["MP3", "about 1.4 MB a minute"], m4a: ["Apple Lossless", "lossless, about 4 times larger"] };
 
 /** Saves what was changed. What there's to say of it goes under its line. */
 let saving = null;  // {settings, line} last sent
@@ -40,13 +40,13 @@ heard.settings = ({ settings, defaults }) => {
   });
 
   const folder = line("Library folder", settings.library, button("Change…", async () => {
-    const [picked] = await pick("Where should your recordings go?");
+    const [picked] = await pick("Choose a folder for your recordings");
     if (picked) saveSettings({ library: picked }, folder);
   }));
 
   const [format, about] = FORMATS[settings.take_format], kept = make("span", `${format} `);
   kept.append(make("span", about, "dim"));
-  const saved = line("Save takes as", kept, menu("Change", () => Object.entries(FORMATS).map(([key, [name, more]]) =>
+  const saved = line("Recording format", kept, menu("Change", () => Object.entries(FORMATS).map(([key, [name, more]]) =>
     [name, () => saveSettings({ take_format: key }, saved), key === settings.take_format, more]), { right: true }));
 
   const silent = Boolean(localStorage.getItem(opening.SILENT));  // the window's own
@@ -56,7 +56,7 @@ heard.settings = ({ settings, defaults }) => {
   }));
 
   const share = settings.pitch_weight_percent;
-  const rating = line("How takes are rated", `Pitch ${share}%, timing ${100 - share}%`, unfolding("rating", unfoldedSetting === "rating" ? "Done" : "Adjust…"));
+  const rating = line("Ratings", `Pitch ${share}%, timing ${100 - share}%`, unfolding("rating", unfoldedSetting === "rating" ? "Done" : "Adjust…"));
   if (unfoldedSetting === "rating") {
     const more = make("div", undefined, "more"), points = make("form", undefined, "points");
     const number = (key, label) => {
@@ -70,26 +70,25 @@ heard.settings = ({ settings, defaults }) => {
     for (const [name, best, worst, unit] of POINTS) {
       points.append(make("span", name), number(best, `${name}: 10/10 at`), number(worst, `${name}: 0/10 at`), make("span", unit, "dim"));
     }
-    points.append(make("span", "Pitch's share of the rating"), number("pitch_weight_percent", "Pitch's share of the rating"),
-                  make("span"), make("span", "%, timing the rest", "dim"));
+    points.append(make("span", "Weight of pitch"), number("pitch_weight_percent", "Weight of pitch"),
+                  make("span"), make("span", "%, the rest is timing", "dim"));
     points.onchange = () => { if (points.checkValidity()) saveSettings(all(), rating); };
     points.onsubmit = (event) => event.preventDefault();
-    more.append(points, button("Back to the defaults", () => {
+    more.append(points, button("Restore defaults", () => {
       for (const input of points.querySelectorAll("input")) input.value = defaults[input.name];
       saveSettings(all(), rating);
-    }), make("p", "Changing these scores all your takes again, at once.", "dim"));
+    }));
     rating.append(more);
   }
 
-  const token = line("Genius token", settings.genius_token ? "Saved" : "None: only songs you've recorded are recognized",
+  const token = line("Genius token", settings.genius_token ? "Saved" : "Not set",
     unfolding("token", unfoldedSetting === "token" ? "Cancel" : settings.genius_token ? "Replace" : "Add…"),
     ...(settings.genius_token ? [button("Remove", () => saveSettings({ genius_token: null }, token))] : []));
   if (unfoldedSetting === "token") {
     const more = make("form", undefined, "more"), input = make("input");
-    Object.assign(input, { type: "password", autocomplete: "off", placeholder: "Paste it here, and press Return" });
+    Object.assign(input, { type: "password", autocomplete: "off", placeholder: "Paste your token and press Return" });
     input.setAttribute("aria-label", "Genius access token");
-    more.append(input, make("p", "It lets Zong recognize songs you haven't recorded yet. Create a free API client at "
-      + "genius.com/api-clients, then click “Generate Access Token”.", "dim"));
+    more.append(input, make("p", "Recognizes songs you haven't recorded yet. Get a free token at genius.com/api-clients.", "dim"));
     more.onsubmit = (event) => { event.preventDefault(); if (input.value.trim()) { input.blur(); saveSettings({ genius_token: input.value.trim() }, token); } };
     token.append(more);
   }
@@ -103,5 +102,5 @@ heard.saved = () => {
 };
 heard.unsaved = ({ why, moves }) => {
   const again = (move) => () => saveSettings(saving.settings, saving.line, move);
-  answered(why, ...(moves ? [button("Move them there", again(true)), button("Leave them", again(false))] : []));
+  answered(why, ...(moves ? [button("Move them", again(true)), button("Leave them", again(false))] : []));
 };

@@ -36,7 +36,7 @@ class YtDlp:
     def ready(self, listener: Listener) -> None:
         """To be called before youtube.py is used. Raises youtube.YouTubeError if it can't be installed."""
         if self.installed() is None:
-            with listener.step("Installing yt-dlp, to get recordings from YouTube (only needed once)…"):
+            with listener.step("Installing yt-dlp, to download from YouTube (only once)…"):
                 self._install()
         elif time.time() - self._checked.stat().st_mtime > CHECK_EVERY if self._checked.exists() else True:
             try:

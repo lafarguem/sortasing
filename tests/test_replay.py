@@ -210,7 +210,7 @@ def test_shed_replay_lays_the_melody_along_the_latest_take_and_opens_its_page(zo
     output = " ".join(result.output.split())
     assert result.exit_code == 0, result.output
     assert "▶ Harbor Lights, take 1 of 1, recorded 2026-06-01 20:00, over its melody: http://127.0.0.1:4321/" in output
-    assert "Your instrument plays 2 semitones over the reference, so the melody was moved to match." in output
+    assert "Your instrument plays 2 semitones over the reference, so the melody was shifted to match." in output
     assert replayed.opened == ["http://127.0.0.1:4321/"] and replayed.closed
     shown = replayed.shown.shown()
     assert shown["title"] == "Harbor Lights" and shown["take"] == "take 1 of 1, recorded 2026-06-01 20:00"
@@ -227,14 +227,14 @@ def test_shed_replay_says_where_the_voice_sits_and_when_it_sings_in_another_key(
         replayed.sung = painted(take)
 
     sings(sing(shift=2, off=-0.4))
-    assert "Your voice sits about 40¢ under the melody all through: the page can move the melody there" in " ".join(
+    assert "Your voice sits about 40¢ under the melody throughout. The page can shift the melody to match it" in " ".join(
         zong("replay", "harbor").output.split())
     assert replayed.shown.shown()["sits"] and replayed.shown.lean == pytest.approx(-0.4, abs=0.02)
 
     sings(sing(shift=2, voice_shift=7))  # the chords say 2 semitones up, the voice sings 7 up
     output = " ".join(zong("replay", "harbor", "--take", "1", "--port", "9000").output.split())
-    assert "Your instrument plays 2 semitones over the reference, so the melody was moved to match." in output
-    assert ("All through, you sing the melody about 5 semitones over where your instrument plays it: it's drawn where "
+    assert "Your instrument plays 2 semitones over the reference, so the melody was shifted to match." in output
+    assert ("You sing the melody about 5 semitones over where your instrument plays it, so it's drawn where "
             "you sing it.") in output
     assert replayed.port == 9000 and (replayed.shown.key, replayed.shown.apart) == (2, 5)
 

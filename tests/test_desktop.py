@@ -49,6 +49,9 @@ def app(zong, tmp_path, monkeypatch):
 
     monkeypatch.setattr(recorder, "capture", capture)
     app.open()
+    if app.songs:  # what's sent ahead of the views being opened isn't what the tests ask for
+        window.wait(lambda: len([s for s in window.said if s["event"] == "songs"]) == 2)
+        window.said[:] = [s for s in window.said if s["event"] not in ("settings", "songs", "phone")]
     yield app
     app.close()
 
@@ -251,6 +254,67 @@ def test_a_song_is_shown_at_once_then_again_as_its_takes_get_rated(app, zong, to
     app.window.wait(lambda: app.window.said[-1]["event"] == "songs")
 
 
+def test_what_the_views_show_is_there_before_they_are_opened(zong, tone, monkeypatch):
+    from datetime import datetime
+
+    from zong import shelf
+
+    path = add_take(zong.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES, metrics=Metrics(20, 0.02))
+    window = Window()
+    app = desktop.App(window)
+    app.open()
+    try:
+        window.wait(lambda: window.last("settings") and window.last("phone") and window.last("songs")
+                    and window.last("songs")["songs"][0]["rating"] is not None)
+        assert window.last("songs")["songs"][0]["title"] == "Harbor Lights" and path in shelf._rated
+        first = next(s for s in window.said if s["event"] == "songs")
+        assert first["songs"][0]["title"] == "Harbor Lights"  # without waiting for its rating
+    finally:
+        app.close()
+
+
+def test_a_page_is_opened_while_a_song_still_is(app, monkeypatch):
+    from threading import Event
+
+    opening, go_on = Event(), Event()
+    monkeypatch.setattr(desktop.shelf, "songs", lambda *_, **__: opening.set() or go_on.wait(10) and [])
+    app.do({"do": "songs"})
+    assert opening.wait(10)
+    try:
+        app.do({"do": "page", "tab": "sing"})
+        app.window.wait(lambda: app.window.last("page"))
+        assert not go_on.is_set()
+    finally:
+        go_on.set()
+
+
+def test_a_songs_takes_are_compared_once_until_one_or_its_reference_changes(harbor, zong, monkeypatch):
+    from zong import melody, shelf
+    from zong.listener import Listener
+
+    library, compared, compare = zong.library, [], melody.compare
+    monkeypatch.setattr(melody, "compare", lambda *asked: compared.append(1) or compare(*asked))
+
+    def shown():
+        compared.clear()
+        song = shelf.song(library, "Harbor Lights", config.Config().references(), Listener())
+        return song["takes"][0], len(compared)
+
+    path = library.songs()["Harbor Lights"][0]
+    library.save_melody(path, sing(off=0.2))
+    before, times = shown()
+    assert times == 0  # no reference
+    library.set_reference("Harbor Lights", sing(), "original.mp3")
+    against, times = shown()
+    assert times == 1 and against["pitch"] != before["pitch"]
+    assert shown() == (against, 0)
+    library.save_melody(path, sing(off=0.4))
+    flatter, times = shown()
+    assert times == 1 and flatter["pitch"] < against["pitch"]
+    library.remove_reference("Harbor Lights")
+    assert shown() == (before, 0)
+
+
 def test_the_phones_page_is_served_to_the_app_alone(app):
     import urllib.request
 
@@ -259,6 +323,9 @@ def test_the_phones_page_is_served_to_the_app_alone(app):
     url = app.window.last("page")["url"]
     assert url.startswith("http://127.0.0.1:") and app._pages.server_address[0] == "127.0.0.1"
     assert b"tab-tune" in urllib.request.urlopen(url).read()
+    app.do({"do": "page", "tab": "sing", "ahead": True})  # to be loaded before it's opened
+    app.window.wait(lambda: app.window.last("page")["ahead"])
+    assert "tab=sing" in app.window.last("page")["url"]
     with pytest.raises(urllib.error.HTTPError):
         urllib.request.urlopen(url.split("?")[0])
 
@@ -441,7 +508,9 @@ def test_recordings_are_added_and_those_unclear_asked_about_last(app, zong, tmp_
     memo, other = recording(memos, "a.m4a"), recording(memos, "b.mp3")
     zong.heard = mishear(SONGS["Harbor Lights"], 0.2, rng)
     assert added(app, memos) == "2 recordings to file."
-    app.window.wait(lambda: sorted(t["status"] for t in app.window.last("takes")["takes"]) == ["question", "unsure"])
+    # The first is asked about at once if the second is slow to come: that one then waits.
+    app.window.wait(lambda: sorted(t["status"] for t in app.window.last("takes")["takes"]) in (
+        ["question", "unsure"], ["question", "waiting"]))
     first = next(t for t in app.window.last("takes")["takes"] if t["status"] == "question")
     assert first["optional"] and first["name"] in ("a.m4a", "b.mp3")
     app.do({"do": "answer", "take": first["id"], "answer": {"name": "Harbor Lights"}})
@@ -499,13 +568,13 @@ def tabbed(harbor, zong, monkeypatch):
 
 def test_a_reference_can_come_with_its_tab_and_another_of_its_tracks_be_picked(tabbed, zong):
     said = referring(tabbed, do="reference", file=str(tabbed.mic), tab=True)["said"]
-    assert "Rated against the melody" in said and "Singing along to “Harbor Lights” now goes by" in said
+    assert "Rated against the melody" in said and "Singing along to “Harbor Lights” now follows" in said
     assert "--track" not in said
     assert zong.library.reference("Harbor Lights").tab["tracks"] == ["Singer", "Singer 2", "Bass"]
     for name in ("Singer 2", "Singer"):  # its whole name, though the other's starts the same
         assert "said" in referring(tabbed, do="tab", track=name)
         assert zong.library.reference("Harbor Lights").tab["track"] == name
-    assert "None of the tracks" in referring(tabbed, do="tab", track="Bass")["why"]
+    assert "No track of" in referring(tabbed, do="tab", track="Bass")["why"]
     assert zong.library.reference("Harbor Lights").tab["track"] == "Singer"
 
 
@@ -546,7 +615,7 @@ def test_the_bookmark_sends_a_tab(tabbed, zong, monkeypatch):
     assert send({"title": "junk"})["ok"] is False
     assert "Can't read it" in tabbed.window.last("reference")["waiting"]
     assert send(tabbed.sent)["ok"] is True
-    assert "now goes by" in tabbed.window.last("reference")["said"]
+    assert "now follows" in tabbed.window.last("reference")["said"]
     assert zong.library.reference("Harbor Lights").tab["file"] == tabbed.sent["url"]
 
 

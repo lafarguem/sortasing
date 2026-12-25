@@ -99,7 +99,7 @@ def _suggested_microphone() -> str | None:
 
 
 # What's done apart from what the window waits for, and by which thread: what one is asked is done in turn.
-_JOBS = {"songs": "window", "song": "window", "page": "window", "settings": "window", "save": "window",
+_JOBS = {"songs": "window", "song": "window", "page": "page", "ready-pages": "page", "prepare": "window", "compare": "ahead", "settings": "window", "save": "window",
          "microphones": "sound", "microphone": "sound",
          "phone": "window",
          "add-song": "window", "remove-song": "window", "remove-reference": "window", "remove-tab": "window", "drop-reference": "window",
@@ -113,7 +113,7 @@ class _Failed(Exception):
 
 def _in_app(said: str) -> str:
     """What refs.keep_tab() says, for the app."""
-    return said.replace(refs.TRACK_HINT, ": its tracks are listed under the song's reference")
+    return said.replace(refs.TRACK_HINT, ": choose another under Melody track")
 
 
 def _newer(version: str, than: str) -> bool:
@@ -123,7 +123,7 @@ def _newer(version: str, than: str) -> bool:
 class Session(phone.Session):
     """The takes recorded since the app opened: the window is sent them all whenever one changes."""
 
-    waits = "It's kept, with the takes waiting to be filed"
+    waits = "The take is safe, and waiting to be filed"
 
     def __init__(self, say):
         super().__init__()
@@ -175,8 +175,8 @@ class Window(Listener):
         self._say("note", text=why)
 
     def outdated_reference(self, song: str, reference: lib.Reference) -> None:
-        self._say("note", text=f"The reference melody of “{song}” was analyzed by an older version, so it's "
-                               "rated against its scale until you set it again.")
+        self._say("note", text=f"The reference of “{song}” is from an older version of Zong. Set it again to "
+                               "rate your takes against its melody.")
 
 
 class Referring(Window):
@@ -195,7 +195,7 @@ class Referring(Window):
         self.notes.append(f"Rated against the melody of {shown} from now on ({lines} lines heard).")
 
     def lyrics_failed(self, song: str, why: str) -> None:
-        self.notes.append(f"Its lyrics couldn't be got: {why}.")
+        self.notes.append(f"Couldn't get the lyrics: {why}.")
 
 
 class App:
@@ -247,8 +247,10 @@ class App:
                                   Window(self.say))
         self.hello()
         self._jobs["online"].put(("news", {}))
-        if settings.phone:
-            self._jobs["window"].put(("phone", {}))
+        self._jobs["page"].put(("ready-pages", {}))
+        self._jobs["window"].put(("prepare", {}))
+        self._jobs["window"].put(("phone", {}))
+        self._jobs["ahead"].put(("compare", {}))
         threading.Thread(target=self._check_models, daemon=True).start()  # loads torch: not to be waited for
 
     def _check_models(self) -> None:
@@ -285,7 +287,7 @@ class App:
         if download.returncode:
             why = next((line.strip() for line in reversed(said) if line.strip()), "it stopped")
             self.say("downloading", done=None)
-            return self.say("error", text=f"The models couldn't be downloaded: {why}")
+            return self.say("error", text=f"The download failed: {why}")
         self._why = None
         self.hello()
         self._check_models()
@@ -364,7 +366,7 @@ class App:
     def _record(self) -> None:
         device, names = self.microphone, self._list_microphones()
         if device and not device.isdigit() and names and not any(device.casefold() in name.casefold() for name in names):
-            self.say("note", text=f"“{device}” isn't connected: this take is from the Mac's usual microphone.")
+            self.say("note", text=f"“{device}” isn't connected, so this take uses the default microphone.")
             device = None
         with self._listening:
             self._capture(device)
@@ -406,7 +408,7 @@ class App:
         samples = audio.load(raw)
         if filing.silent(samples):
             raw.unlink()
-            self.say("error", text="The recording is completely silent, so it wasn't kept. Allow Zong to use the "
+            self.say("error", text="The recording was silent, so it wasn't kept. Check that Zong can use the "
                                    "microphone in System Settings → Privacy & Security → Microphone.")
             return
         playing = filing.playing_seconds(samples, *audio.playing_bounds(samples))
@@ -433,6 +435,24 @@ class App:
     def _songs(self) -> None:
         self.say("songs", songs=shelf.songs(self.songs, self.settings.references()))
 
+    def _prepare(self) -> None:
+        """What the views show, before they're opened."""
+        self._settings()
+        self.say("songs", songs=shelf.songs(self.songs, self.settings.references(), at_once=True))
+
+    def _compare(self) -> None:
+        """Compares every take with its song's reference ahead of its being looked at, the latest of each first."""
+        references = self.settings.references()
+        shelf.songs(self.songs, references)
+        self._jobs["window"].put(("songs", {}))
+        for title in self.songs.songs():
+            if self._closing.is_set():
+                return
+            try:
+                shelf.song(self.songs, title, references, Listener())
+            except Exception:  # it's said when the song is opened
+                traceback.print_exc()
+
     def _song(self, title: str | None) -> None:
         if title is None:  # none is looked at any more
             return
@@ -452,9 +472,9 @@ class App:
 
     def _remove_song(self, title: str) -> None:
         if title in self._referring:
-            return self.say("error", text="Its reference is still being set: remove it once that's done.")
+            return self.say("error", text="Its reference is still being set. Try again once that's done.")
         if not self.songs.remove_song(title):
-            self.say("error", text="Only a song with no takes can be removed here: use Finder for the others.")
+            self.say("error", text="Only songs with no takes can be removed here. Use Finder for the others.")
         self._songs()
 
     def _show_song(self, title: str, unrated: int, listener: Listener) -> None:
@@ -467,27 +487,27 @@ class App:
         for i, take in enumerate(todo, 1):
             if self._closing.is_set() or self._open != title:  # another is looked at: the rest, the next time
                 return
-            with window.step(f"Rating take {i} of {len(todo)} (only needed once)…"):
+            with window.step(f"Rating take {i} of {len(todo)}…"):
                 feedback.rate(self.songs, [take], silent, with_melody=needs_melody)
             self._show_song(title, len(todo) - i, silent)
 
     def _add(self, paths: list[str]) -> None:
         try:
             if self._why:
-                return self.say("error", text="Recordings can be added once the models are downloaded.")
+                return self.say("error", text="Finish the one-time download first.")
             window, tally = Window(self.say), Counter()
             found = filing.recordings([path for path in map(Path, paths) if path.exists()], self.songs)
             filed, passed_over = self.songs.sources(), self.songs.skipped()
             for i, (path, recorded, kind) in enumerate(found, 1):
                 if self._closing.is_set():
                     return
-                with window.step(f"Looking at {path.name} ({i} of {len(found)})…"):
+                with window.step(f"Checking {path.name} ({i} of {len(found)})…"):
                     tally[self._add_one(path, recorded, kind == "folder", filed, passed_over)] += 1
         finally:
             self._adding -= 1
         adding = tally.pop("", 0)
         left_out = ", ".join(f"{count} {why}" for why, count in tally.most_common())
-        self.say("note", text=("No recordings were found there." if not found else
+        self.say("note", text=("No recordings found there." if not found else
                                f"{adding} recording{'' if adding == 1 else 's'} to file"
                                f"{f' (left out: {left_out})' if left_out else ''}."))
 
@@ -537,9 +557,9 @@ class App:
         listener, video = Referring(self.say, title), None
         try:
             if self._why:
-                raise _Failed("The models have to be downloaded first.")
+                raise _Failed("Finish the one-time download first.")
             if title not in self.songs.songs():
-                raise _Failed("That song isn't in your library any more.")
+                raise _Failed("That song is no longer in your library.")
             if link:
                 if not link.startswith(("https://", "http://")):
                     raise _Failed("That isn't a link.")
@@ -555,7 +575,7 @@ class App:
             else:
                 recording = Path(file).expanduser()
         except Exception as e:
-            return self._unset(title, e, "Couldn't get it from YouTube: ")
+            return self._unset(title, e, "Couldn't download it: ")
         self._jobs["models"].put(("follow", {"title": title, "recording": recording, "video": video,
                                              "source": link or lib.tilde(recording), "tab": tab, "anyway": anyway}))
 
@@ -571,7 +591,7 @@ class App:
                 self._referring.discard(title)
                 return self.say("reference", title=title, unlike=likeliest or "")
         except refs.TooFewWords as e:
-            return self._unset(title, f"Only {e.words} words were heard in it: too few to follow its melody.")
+            return self._unset(title, f"Only {e.words} words could be heard, too few to follow the melody.")
         except Exception as e:
             return self._unset(title, e, "That recording can't be used: ")
         finally:
@@ -586,7 +606,7 @@ class App:
         elif asked:
             self._jobs["online"].put(("reference", {"title": title, **asked, "anyway": True}))
         else:
-            self._unset(title, "Pick the recording again.")
+            self._unset(title, "Choose the recording again.")
 
     def _drop_reference(self, title: str) -> None:
         self._unlike.pop(title, None)
@@ -610,7 +630,7 @@ class App:
         try:
             reference = self.songs.reference(title)
             if not (reference and reference.contour):
-                raise _Failed("Set the song's reference first: the tab is laid over it.")
+                raise _Failed("Set the reference first, then add a tab.")
             source = reference.tab["file"] if track and reference.tab else None
             if source and (tab_id := songsterr.song_id(source)):
                 with listener.step("Getting the tab from Songsterr…"):
@@ -618,7 +638,7 @@ class App:
                 said, why = refs.lay_songsterr(self.songs, title, tab, reference.contour, track, listener)
             elif file or source:
                 path = Path(file or source).expanduser()
-                with listener.step("Finding the melody in the tab…"):
+                with listener.step("Looking for the melody in the tab…"):
                     placed = tabs.place(tabs.tracks(path), reference.contour, along.CONTOUR_HOP, track)
                 said = placed and refs.keep_tab(self.songs, title, placed, lib.tilde(path), path.name)
                 why = refs.not_the_melody(path.name, title, track)
@@ -640,7 +660,7 @@ class App:
             self._stop_waiting(self._waiting[0])
         listener, reference = Referring(self.say, title), self.songs.reference(title)
         if not (reference and reference.contour):
-            return self._unset(title, "Set the song's reference first: the tab is laid over it.")
+            return self._unset(title, "Set the reference first, then add a tab.")
 
         def received(sent) -> tuple[bool, str]:
             try:
@@ -649,19 +669,19 @@ class App:
                 said, why = None, f"Can't read it: {e}."
             if not said:
                 self.say("reference", title=title, waiting=why)
-                return False, f"{why} Try another tab of it."
+                return False, f"{why} Try another tab."
             self._waiting = None
             self._set(title, _in_app(said))
             return True, f"✓ {_in_app(said)}"
 
         artist = self.songs.artist(title)
         page = songsterr.page(title, f"{artist} {title}" if artist else title, stop="click Stop waiting in Zong",
-                              again="click Pick a tab on Songsterr in the app again")
+                              again="choose the tab again in Zong")
         try:
             server = songsterr.Waiting(songsterr.PORT, page, received)
         except OSError as e:
-            return self._unset(title, f"Can't wait for a tab: {e.strerror or e}. Is zong waiting for one "
-                                      "in a terminal?")
+            return self._unset(title, f"Can't wait for a tab: {e.strerror or e}. Is zong already "
+                                      "waiting for one in a terminal?")
         server.see = ""
 
         def wait() -> None:
@@ -683,13 +703,13 @@ class App:
 
     def _remove_reference(self, title: str) -> None:
         self.songs.remove_reference(title)
-        self._set(title, "Rated against its scale again.")
+        self._set(title, "Reference removed.")
 
     def _remove_tab(self, title: str) -> None:
         if (reference := self.songs.reference(title)) and reference.tab:
             self.songs.set_tab(title, None)
             refs.time_lyrics(self.songs, title)
-        self._set(title, "Singing along goes by the melody heard in its recording again.")
+        self._set(title, "Tab removed.")
 
     def _set(self, title: str, said: str) -> None:
         self._referring.discard(title)
@@ -723,13 +743,18 @@ class App:
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass  # offline, say: the next time
 
-    def _page(self, tab: str, song: str | None = None, take: int | None = None) -> None:
+    def _page(self, tab: str, song: str | None = None, take: int | None = None, ahead: bool = False) -> None:
+        """`ahead`: to be loaded before it's opened."""
+        self._ready_pages()
+        asked = {"in": "app", "key": self._pages.secret, "tab": tab, "mic": self.microphone, "song": song, "take": take}
+        self.say("page", ahead=ahead, url=f"http://127.0.0.1:{self._pages.server_port}/?"
+                                          + urlencode({key: value for key, value in asked.items() if value is not None}))
+
+    def _ready_pages(self) -> None:
+        """Puts up the pages of Sing, Replay and Tune, before the first is asked for."""
         if self._pages is None:
             self._pages = self._serve_pages()
             threading.Thread(target=self._pages.serve_forever, daemon=True).start()
-        asked = {"in": "app", "key": self._pages.secret, "tab": tab, "mic": self.microphone, "song": song, "take": take}
-        self.say("page", url=f"http://127.0.0.1:{self._pages.server_port}/?"
-                             + urlencode({key: value for key, value in asked.items() if value is not None}))
 
     def _serve_pages(self) -> phone.Server:
         from zong import along
@@ -831,10 +856,10 @@ class App:
         changed = config.Config(**{**asdict(config.load()), **{key: value for key, value in settings.items() if key in known}})
         for key in config.REFERENCES:
             if isinstance(getattr(changed, key), bool) or not isinstance(getattr(changed, key), int | float):
-                return self.say("unsaved", why="Every rating setting has to be a number.")
+                return self.say("unsaved", why="Enter a number in every field.")
         if not changed.consistent():
-            return self.say("unsaved", why="For each rating setting, the 10/10 value has to be below the 0/10 value, and "
-                                           "pitch's share between 0 and 100%.")
+            return self.say("unsaved", why="Each 10/10 value must be below its 0/10 value, and the weight of pitch "
+                                           "between 0 and 100%.")
         if changed.take_format not in lib.FORMATS or not str(changed.library).strip():
             return self.say("unsaved", why="Choose a folder and a format.")
         if changed.genius_token and changed.genius_token != before.genius_token:
@@ -843,7 +868,7 @@ class App:
             except genius.InvalidToken:
                 return self.say("unsaved", why="Genius rejected that token.")
             except genius.GeniusError as e:
-                self.say("note", text=f"{e}: the token is saved without having been checked.")
+                self.say("note", text=f"{e}. The token was saved without being checked.")
         old, new = Path(before.library).expanduser(), Path(changed.library).expanduser()
         elsewhere = old.resolve() != new.resolve()
         if elsewhere and (why := self._why_stay(old, new, move)):
@@ -862,8 +887,8 @@ class App:
             except OSError as e:
                 self._moving, self._lock = False, filing.recover(self.songs)
                 self._phone()
-                return self.say("unsaved", why=f"The folder couldn't be changed: {e}. What was moved is in {new}, the "
-                                               f"rest still in {old}.")
+                return self.say("unsaved", why=f"Couldn't change the folder: {e}. What was already moved is in {new}, "
+                                               f"the rest is still in {old}.")
         config.save(changed)
         for field in fields(config.Config):  # the Filer has the same settings
             setattr(before, field.name, getattr(changed, field.name))
@@ -878,15 +903,15 @@ class App:
         if self._recording and self._recording.is_alive() or any(
                 take["status"] in ("short", "waiting", "filing", "question", "unsure") for take in self.session.takes()
                 ) or self._adding or self._referring:
-            return {"why": "Takes or references are still being recorded or filed: change the folder once they're done."}
+            return {"why": "Zong is still working on a take or a reference. Change the folder once it's done."}
         if not lib.contents(old):
             return None
         if move is None:
-            return {"moves": True, "why": f"Your recordings are in {old}. Left there, Zong won't see them."}
+            return {"moves": True, "why": f"Move your recordings from {old} too? Zong won't see them there."}
         if move and new.resolve().is_relative_to(old.resolve()):
-            return {"why": "That folder is inside your library: pick one outside of it."}
+            return {"why": "That folder is inside your library. Choose one outside it."}
         if move and (clashes := lib.clashes(old, new)):
-            return {"why": f"That folder already has {', '.join(clashes[:3])}{'…' if len(clashes) > 3 else ''}: pick "
+            return {"why": f"That folder already has {', '.join(clashes[:3])}{'…' if len(clashes) > 3 else ''}. Choose "
                            "another, or merge the two in Finder."}
         return None
 
@@ -898,6 +923,8 @@ class App:
             self._waiting[1].shutdown()
         for jobs in self._jobs.values():
             jobs.put(None)
+        if "page" in self._workers:
+            self._workers["page"].join()  # they may be being put up
         if self._pages:
             self._pages.shutdown()
             self._pages.server_close()
