@@ -1,0 +1,97 @@
+package io.github.lafarguem.zong.ui
+
+import android.text.format.DateFormat
+import android.text.format.DateUtils
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import io.github.lafarguem.zong.Zong
+import io.github.lafarguem.zong.library.State
+import io.github.lafarguem.zong.library.Take
+import io.github.lafarguem.zong.sound.Use
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+/** What the app may do: each asks first if it has to, and goes on if you agree. */
+interface May {
+    fun can(permission: String): Boolean
+    fun listening(then: () -> Unit)
+    fun recording(then: () -> Unit)
+    fun seeing(then: () -> Unit)
+}
+
+@Composable fun RecordPage(app: Zong, may: May, places: Places) = Column(Modifier.fillMaxSize()) {
+    Box(Modifier.weight(1f).fillMaxWidth().padding(start = EDGE + 42.dp, end = EDGE, top = 12.dp).echo(colors, 14.dp, 24.dp)
+        .clip(RoundedCornerShape(24.dp)).background(colors.fg).tap { may.recording { app.recorder.start() } }.semantics { contentDescription = "Record" }, Alignment.Center) {
+        Box(Modifier.size(132.dp).border(10.dp, colors.bg, CircleShape).padding(28.dp).background(colors.hot, CircleShape))
+    }
+    Box(Modifier.padding(horizontal = EDGE, vertical = 8.dp)) { Microphones(app.microphone, Use.Record, Modifier.fillMaxWidth(), up = true) }
+    Box(Modifier.fillMaxWidth().height(84.dp)) { Latest(app, places) }
+}
+
+/** The latest take: what's become of it. */
+@Composable private fun Latest(app: Zong, places: Places) {
+    val here = app.takes.all.firstOrNull { it.state != State.Recording }
+    val filed = app.songs.all.flatMap { it.takes }.maxByOrNull { it.recorded }
+    if (here != null && (filed == null || stamp(here.started) >= filed.recorded)) TakeRow(here) { places.take = Shown.Here(here.id) }
+    else if (filed != null) Row(filed.song, "Take ${filed.number} · ${day(filed.recorded)}", filed.rating) {
+        places.take = Shown.Filed(filed.song, filed.file)
+    }
+}
+
+@Composable fun TakeRow(take: Take, onClick: () -> Unit) = Row(when (take.state) {
+    State.Recording, State.Kept, State.Waiting -> take.song ?: "Waiting"
+    State.Filing -> if (take.song == null) "Sorting…" else "Rating…"
+    State.Question -> "Which song is this?"
+    State.Failed -> "Couldn't be sorted"
+    State.Filed -> take.song ?: "Unsorted"
+}, "${time(take.started)} · ${clock(take.seconds.toInt())}", take.rating, urgent = take.state == State.Question, onClick = onClick)
+
+/** A take or a song, in a list. */
+@Composable fun Row(name: String, under: String, rating: Double?, urgent: Boolean = false, onClick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().tap(onClick = onClick).padding(horizontal = EDGE, vertical = 11.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(name, Type.name, lines = 1)
+            Text(under, Type.small, if (urgent) colors.far else colors.dim, lines = 1)
+        }
+        if (rating != null) Text(outOfTen(rating), Type.figures)
+    }
+
+private val STAMP = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)  // as the Mac writes when a take was recorded
+
+fun stamp(at: Long): String = STAMP.format(Date(at))
+
+@Composable fun time(at: Long): String {
+    val context = LocalContext.current
+    val hour = DateFormat.getTimeFormat(context).format(Date(at))
+    return if (DateUtils.isToday(at)) hour else "${date(at)} $hour"
+}
+
+private fun date(at: Long): String {
+    val that = Calendar.getInstance().apply { timeInMillis = at }
+    val thisYear = that.get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR)
+    return SimpleDateFormat(if (thisYear) "d MMM" else "d MMM yyyy", Locale.getDefault()).format(Date(at))
+}
+
+/** When a take in the library was recorded. */
+@Composable fun day(recorded: String): String = STAMP.parse(recorded)?.time?.let { time(it) } ?: recorded

@@ -1,0 +1,74 @@
+//! Sound, brought to what the pitch tracker takes.
+
+use std::f64::consts::PI;
+
+const LOUDNESS: f32 = 0.1; // what's heard is brought to this RMS level (-20 dBFS)…
+const MAX_GAIN: f32 = 100.0; // …by at most 40 dB
+
+/// The samples brought to the same loudness, however far you are from the microphone.
+pub fn level(samples: &mut [f32]) {
+    let gain = (LOUDNESS / rms(samples).max(1e-9)).min(MAX_GAIN);
+    samples.iter_mut().for_each(|x| *x *= gain);
+}
+
+pub fn rms(samples: &[f32]) -> f32 {
+    let energy: f64 = samples.iter().map(|&x| f64::from(x).powi(2)).sum();
+    (energy / samples.len().max(1) as f64).sqrt() as f32
+}
+
+/// From one rate to another, as scipy's resample_poly() does it: through a low-pass filter shaped by a Kaiser window.
+pub struct Resampler {
+    up: usize,
+    down: usize,
+    half: usize,
+    filter: Vec<f64>,
+}
+
+impl Resampler {
+    pub fn new(from: usize, to: usize) -> Self {
+        let shared = gcd(from, to);
+        let (up, down) = (to / shared, from / shared);
+        let most = up.max(down);
+        let half = 10 * most;
+        let cutoff = 1.0 / most as f64;
+        let mut filter: Vec<f64> = (0..=2 * half)
+            .map(|i| {
+                let x = i as f64 - half as f64;
+                let sinc = if x == 0.0 { cutoff } else { (PI * cutoff * x).sin() / (PI * x) };
+                sinc * bessel(5.0 * (1.0 - (x / half as f64).powi(2)).max(0.0).sqrt()) / bessel(5.0)
+            })
+            .collect();
+        let total: f64 = filter.iter().sum();
+        filter.iter_mut().for_each(|x| *x *= up as f64 / total);
+        Self { up, down, half, filter }
+    }
+
+    pub fn apply(&self, samples: &[f32]) -> Vec<f32> {
+        if self.up == self.down {
+            return samples.to_vec();
+        }
+        (0..(samples.len() * self.up).div_ceil(self.down))
+            .map(|i| {
+                let middle = i * self.down + self.half; // of the filter, over the samples spread `up` apart
+                let first = (middle + 1).saturating_sub(self.filter.len()).div_ceil(self.up);
+                let last = (middle / self.up).min(samples.len() - 1);
+                (first..=last).map(|n| self.filter[middle - n * self.up] * f64::from(samples[n])).sum::<f64>() as f32
+            })
+            .collect()
+    }
+}
+
+fn gcd(a: usize, b: usize) -> usize {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+/// The modified Bessel function of the first kind, of order 0.
+fn bessel(x: f64) -> f64 {
+    let (mut term, mut sum, mut n) = (1.0, 1.0, 1.0);
+    while term > 1e-12 * sum {
+        term *= (x / (2.0 * n)).powi(2);
+        sum += term;
+        n += 1.0;
+    }
+    sum
+}

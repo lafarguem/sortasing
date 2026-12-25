@@ -1,0 +1,27 @@
+[package]
+name = "zong-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "zong_core"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bindgen.rs"
+
+[dependencies]
+caseless = "0.2"
+realfft = "3"
+thiserror = "2"
+unicode-normalization = "0.1"
+uniffi = { version = "0.30", features = ["cli"] }
+
+[dev-dependencies]
+serde_json = "1"
+
+[profile.release]
+lto = true
+strip = true

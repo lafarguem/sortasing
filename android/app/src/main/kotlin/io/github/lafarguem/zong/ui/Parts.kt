@@ -1,0 +1,133 @@
+package io.github.lafarguem.zong.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import io.github.lafarguem.zong.sound.Microphone
+import io.github.lafarguem.zong.sound.Use
+
+val EDGE = 24.dp  // from the sides of the screen to what's on it
+val CLEAR = 64.dp  // the top of the screen, where a finger may not be felt: what's on a page starts under it
+
+/** Words to tap, underlined. */
+@Composable fun Link(text: String, modifier: Modifier = Modifier, color: Color = colors.fg, enabled: Boolean = true, onClick: () -> Unit) {
+    val line = colors.line
+    Box(modifier.heightIn(min = 44.dp).tap(enabled, onClick), Alignment.CenterStart) {
+        Text(text, Type.strong, if (enabled) color else colors.dim, Modifier.drawBehind {
+            drawRect(line, Offset(0f, size.height + 3.dp.toPx()), Size(size.width, 1.5.dp.toPx()))
+        })
+    }
+}
+
+@Composable fun Slab(text: String, modifier: Modifier = Modifier, soft: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) =
+    Box(modifier.heightIn(min = 60.dp).tap(enabled, onClick).clip(RoundedCornerShape(12.dp)).background(if (soft) colors.soft else colors.fg), Alignment.Center) {
+        Text(text, Type.strong, (if (soft) colors.fg else colors.bg).copy(alpha = if (enabled) 1f else 0.35f))
+    }
+
+/** Three steps of red behind it, on the left. */
+fun Modifier.echo(colors: Colors, step: Dp, radius: Dp) = drawBehind {
+    for ((n, color) in listOf(3 to colors.echo3, 2 to colors.echo2, 1 to colors.hot))
+        drawRoundRect(color, Offset(-n * step.toPx(), 0f), size, CornerRadius(radius.toPx()))
+}
+
+@Composable fun Loading(modifier: Modifier) = Box(modifier.clip(RoundedCornerShape(10.dp)).background(colors.soft))
+
+@Composable fun Progress(share: Float, modifier: Modifier = Modifier) {
+    val (track, fill) = colors.line to colors.hot
+    Canvas(modifier.fillMaxWidth().height(3.dp)) { drawRect(track); drawRect(fill, size = Size(size.width * share, size.height)) }
+}
+
+@Composable fun Field(value: String, hint: String, onDone: () -> Unit = {}, onChange: (String) -> Unit) {
+    val line = colors.line
+    BasicTextField(value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = hint }, textStyle = Type.body.copy(color = colors.fg), singleLine = true,
+        cursorBrush = SolidColor(colors.hot), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { onDone() }) { field ->
+        Box(Modifier.height(52.dp).drawBehind { drawRect(line, Offset(0f, size.height - 1.5.dp.toPx()), Size(size.width, 1.5.dp.toPx())) }, Alignment.CenterStart) {
+            if (value.isEmpty()) Text(hint, color = colors.dim)
+            field()
+        }
+    }
+}
+
+/** What's picked, to tap for the others. It opens `up`, or down. */
+@Composable fun <T> Menu(options: List<T>, picked: T, name: (T) -> String, modifier: Modifier = Modifier, up: Boolean = false, enabled: Boolean = true, atEnd: Boolean = false, onPick: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val choice = enabled && options.size > 1
+    Box(modifier) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap(choice) { open = true }, Arrangement.spacedBy(8.dp, if (atEnd) Alignment.End else Alignment.Start), Alignment.CenterVertically) {
+            Text(name(picked), Type.strong, if (enabled) colors.fg else colors.dim, Modifier.weight(1f, fill = false), lines = 1)
+            if (choice) Icon(Icons.Chevron, colors.dim, 14.dp)
+        }
+        if (open) Popup(if (up) (if (atEnd) Alignment.BottomEnd else Alignment.BottomStart) else (if (atEnd) Alignment.TopEnd else Alignment.TopStart),
+            IntOffset(0, 0), { open = false }, PopupProperties(focusable = true)) {
+            Column(Modifier.padding(vertical = 44.dp).shadow(16.dp, RoundedCornerShape(12.dp)).background(colors.soft).padding(vertical = 8.dp).widthIn(min = 210.dp).width(IntrinsicSize.Max)) {
+                for (option in if (up) options.reversed() else options) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).tap { open = false; onPick(option) }.padding(start = 14.dp, end = 24.dp),
+                    Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Box(Modifier.size(7.dp).background(if (option == picked) colors.hot else Color.Transparent, CircleShape))
+                    Text(name(option), Type.strong)
+                }
+            }
+        }
+    }
+}
+
+@Composable fun Microphones(microphone: Microphone, use: Use, modifier: Modifier = Modifier, up: Boolean = false, enabled: Boolean = true, atEnd: Boolean = false) =
+    Menu(microphone.inputs, microphone.input(use), { it.name }, modifier, up, enabled, atEnd) { microphone.choose(use, it) }
+
+@Composable fun Slider(value: Float, name: String, modifier: Modifier = Modifier, onChange: (Float) -> Unit) {
+    val (track, fill) = colors.line to colors.fg
+    val change by rememberUpdatedState(onChange)
+    Canvas(modifier.height(44.dp).semantics { contentDescription = name }
+        .pointerInput(Unit) { detectTapGestures { change((it.x / size.width).coerceIn(0f, 1f)) } }
+        .pointerInput(Unit) { detectHorizontalDragGestures { event, _ -> event.consume(); change((event.position.x / size.width).coerceIn(0f, 1f)) } }) {
+        val (thick, knob) = 4.dp.toPx() to 9.dp.toPx()
+        val at = knob + (size.width - 2 * knob) * value
+        fun bar(color: Color, to: Float) = drawRoundRect(color, Offset(0f, center.y - thick / 2), Size(to, thick), CornerRadius(thick))
+        bar(track, size.width)
+        bar(fill, at)
+        drawCircle(fill, knob, Offset(at, center.y))
+    }
+}

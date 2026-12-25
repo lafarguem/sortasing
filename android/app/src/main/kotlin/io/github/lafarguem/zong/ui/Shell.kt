@@ -1,0 +1,138 @@
+package io.github.lafarguem.zong.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import io.github.lafarguem.zong.Zong
+import kotlinx.coroutines.launch
+
+enum class Tab(val icon: Drawing) { Record(Icons.Record), Library(Icons.Library), Sing(Icons.Sing), Tune(Icons.Tune), Settings(Icons.Settings) }
+
+/** A take, shown in a drawer over any page: one of the Mac's library, or one still on this phone. */
+sealed interface Shown {
+    data class Filed(val song: String, val file: String) : Shown
+    data class Here(val id: String) : Shown
+}
+
+/** Where you are. */
+@Stable class Places {
+    var tab by mutableStateOf(Tab.Record)
+    var song by mutableStateOf<String?>(null)  // the one open in the Library
+    var scanning by mutableStateOf(false)  // the Mac's code, in Settings
+    var take by mutableStateOf<Shown?>(null)
+}
+
+val ICONS = 64.dp  // how tall the row of icons is
+val STRIP = 68.dp  // …and the strip over it, while a take is recorded
+
+/** Quick, without bouncing. */
+fun <T> quick() = spring<T>(Spring.DampingRatioNoBouncy, 700f)
+
+@Composable fun Shell(app: Zong, may: May) {
+    val places = remember { Places() }
+    val open = remember { Animatable(0f) }  // the red screen: from 0, a strip, to 1, all of the screen
+    val scope = rememberCoroutineScope()
+    val under = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val recording = app.recorder.now
+    val full = recording != null && !app.singing.recording  // a take sung along to stays a strip: the melody is its screen
+
+    LaunchedEffect(recording) { if (full) open.animateTo(1f, quick()) else open.snapTo(0f) }
+    fun shrink() {
+        if (places.tab == Tab.Record) places.tab = Tab.Library
+        scope.launch { open.animateTo(0f, quick()) }
+    }
+
+    fun go(tab: Tab) {
+        places.take = null
+        places.scanning = false
+        when {
+            tab == Tab.Record && full -> scope.launch { open.animateTo(1f, quick()) }
+            tab == places.tab && tab == Tab.Library -> places.song = null
+            tab == places.tab && tab == Tab.Sing && !app.singing.recording -> app.singing.close()
+            else -> places.tab = tab
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(colors.bg)) {
+        Box(Modifier.fillMaxSize().padding(
+            top = maxOf(CLEAR, WindowInsets.statusBars.asPaddingValues().calculateTopPadding()), bottom = under + ICONS + if (recording != null && !(full && places.tab == Tab.Record)) STRIP else 0.dp)) {
+            when (places.tab) {
+                Tab.Record -> RecordPage(app, may, places)
+                Tab.Library -> LibraryPages(app, places)
+                Tab.Sing -> SingPages(app, may, places)
+                Tab.Tune -> TunePage(app, may)
+                Tab.Settings -> SettingsPages(app, may, places)
+            }
+        }
+        BackHandler(places.tab != Tab.Record && !(places.tab == Tab.Library && places.song != null) && !(places.tab == Tab.Settings && places.scanning) && !(places.tab == Tab.Sing && app.singing.title != null && !app.singing.recording)) {
+            places.tab = if (recording != null && places.tab == Tab.Library) Tab.Sing else Tab.Record
+        }
+        places.take?.let { TakeDrawer(app, places, it, under + ICONS + if (recording != null) STRIP else 0.dp) }
+        if (recording != null) Red(recording, open, full, under + ICONS, app.microphone, onOpen = {
+            if (full) scope.launch { open.animateTo(1f, quick()) } else places.tab = Tab.Sing
+        }, onShrink = ::shrink, onShrinking = { if (places.tab == Tab.Record) places.tab = Tab.Library }, onStop = app.singing::finish)
+        Row(Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, ((under + ICONS).toPx() * (open.value * 5).coerceAtMost(1f)).toInt()) }
+            .fillMaxWidth().height(under + ICONS).shadeAbove(colors.shade).background(colors.front).mark(places.tab, recording != null).padding(bottom = under), Arrangement.SpaceEvenly) {
+            for (tab in Tab.entries) {
+                val on = tab == places.tab
+                Box(Modifier.weight(1f).fillMaxHeight().tap { go(tab) }.semantics { contentDescription = tab.name }, Alignment.Center) {
+                    Icon(tab.icon, if (on) colors.fg else colors.dim, 30.dp)
+                }
+            }
+        }
+    }
+}
+
+/** The bar over the icon of the tab you're on: it slides there from the one before, its echoes behind it. */
+@Composable private fun Modifier.mark(tab: Tab, recording: Boolean): Modifier {
+    val colors = colors
+    val marks = listOf(220f to colors.echo3, 400f to colors.echo2, 900f to colors.hot).map { (stiffness, color) ->
+        animateFloatAsState(tab.ordinal.toFloat(), spring(Spring.DampingRatioNoBouncy, stiffness), label = "mark") to color
+    }
+    return drawBehind {
+        val (each, long) = size.width / Tab.entries.size to 56.dp.toPx()
+        for ((at, color) in marks) drawRect(if (recording) colors.fg else color, Offset((at.value + 0.5f) * each - long / 2, 0f), Size(long, 4.dp.toPx()))
+    }
+}
+
+/** The shadow of what's in front, on what's just above it. */
+private fun Modifier.shadeAbove(shade: Color) = drawBehind {
+    val high = 18.dp.toPx()
+    drawRect(Brush.verticalGradient(listOf(Color.Transparent, shade), -high, 0f), Offset(0f, -high), Size(size.width, high))
+}

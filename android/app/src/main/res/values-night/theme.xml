@@ -1,0 +1,7 @@
+<resources>
+    <color name="background">#151412</color>
+    <style name="Zong" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:windowSplashScreenBackground">@color/background</item>
+    </style>
+</resources>

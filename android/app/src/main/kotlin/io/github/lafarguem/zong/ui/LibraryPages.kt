@@ -1,0 +1,189 @@
+package io.github.lafarguem.zong.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import io.github.lafarguem.zong.Zong
+import io.github.lafarguem.zong.library.Filed
+import io.github.lafarguem.zong.library.Song
+import io.github.lafarguem.zong.library.State
+import io.github.lafarguem.zong.library.Take
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+
+@Composable fun LibraryPages(app: Zong, places: Places) {
+    val lists = rememberPagerState { 2 }  // Songs, then Takes
+    val scrolls = remember { listOf(LazyListState(), LazyListState()) }
+    BackHandler(places.song != null) { places.song = null }
+    places.song?.let { SongPage(app, places, app.songs[it]) } ?: Lists(app, places, lists, scrolls)
+}
+
+/** Your songs and your takes, side by side: swipe from one to the other, or tap its name. */
+@Composable private fun Lists(app: Zong, places: Places, lists: PagerState, scrolls: List<LazyListState>) = Column(Modifier.fillMaxSize()) {
+    val scope = rememberCoroutineScope()
+    Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = EDGE), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+        for ((page, name) in listOf("Songs", "Takes").withIndex()) Box(Modifier.fillMaxHeight().tap { scope.launch { lists.animateScrollToPage(page) } }, Alignment.Center) {
+            Text(name, Type.page, if (page == lists.targetPage) colors.fg else colors.dim)
+        }
+    }
+    HorizontalPager(lists, Modifier.weight(1f), beyondViewportPageCount = 1) { page ->
+        if (page == 0) Songs(app, places, scrolls[0]) else Takes(app, places, scrolls[1])
+    }
+    app.sync.getting?.let { (done, of) -> if (of > 1) Getting(done, of, Modifier.padding(horizontal = EDGE, vertical = 8.dp)) }
+}
+
+/** Songs are coming from the Mac. */
+@Composable private fun Getting(done: Int, of: Int, modifier: Modifier) = Column(modifier) {
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Text("Getting your songs…", Type.small, colors.dim); Text("$done of $of", Type.small, colors.dim) }
+    Progress(done.toFloat() / of, Modifier.padding(top = 8.dp))
+}
+
+/** What's said where there's nothing yet, and how to pair with the Mac, if that's what's missing. */
+@Composable fun Nothing(app: Zong, places: Places, why: String) = Column(Modifier.padding(vertical = 24.dp), Arrangement.spacedBy(20.dp)) {
+    Text(why, Type.body, colors.dim)
+    if (app.sync.link == null) Slab("Pair with your Mac", Modifier.fillMaxWidth()) { places.tab = Tab.Settings }
+}
+
+@Composable private fun Takes(app: Zong, places: Places, scroll: LazyListState) {
+    val here = app.takes.all.filter { it.state != State.Recording }
+    val filed = remember(app.songs.all) { app.songs.all.flatMap(Song::takes).sortedByDescending(Filed::recorded) }
+    LazyColumn(Modifier.fillMaxSize(), scroll) {
+        if (here.isEmpty() && filed.isEmpty()) item { Box(Modifier.padding(horizontal = EDGE)) { Nothing(app, places, "No takes yet.") } }
+        items(here, Take::id) { TakeRow(it) { places.take = Shown.Here(it.id) } }
+        items(filed, { "${it.song}/${it.file}" }) { take ->
+            Row(take.song, "Take ${take.number} · ${day(take.recorded)}${if (take.sungAlong) " · sung along" else ""}", take.rating) {
+                places.take = Shown.Filed(take.song, take.file)
+            }
+        }
+    }
+}
+
+@Composable private fun Songs(app: Zong, places: Places, scroll: LazyListState) {
+    var asked by rememberSaveable { mutableStateOf("") }
+    LazyColumn(Modifier.fillMaxSize(), scroll) {
+        item { Box(Modifier.padding(horizontal = EDGE)) { if (app.songs.all.isEmpty()) Nothing(app, places, "No songs yet.") else Field(asked, "Find a song") { asked = it } } }
+        items(app.songs.all.filter { it.title.contains(asked.trim(), ignoreCase = true) }, Song::title) { song ->
+            Row(song.title, if (song.takes.size == 1) "1 take" else "${song.takes.size} takes", song.rating) { places.song = song.title }
+        }
+    }
+}
+
+@Composable private fun Gone(places: Places) { LaunchedEffect(Unit) { places.song = null } }
+
+@Composable private fun SongPage(app: Zong, places: Places, song: Song?) {
+    if (song == null) return Gone(places)
+    val line = colors.line
+    Column(Modifier.fillMaxSize()) { LazyColumn(Modifier.weight(1f)) {
+        item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = EDGE), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                Text(song.title, Type.page, modifier = Modifier.weight(1f))
+                song.rating?.let { Text(outOfTen(it), Type.figure) }
+            }
+            Chart(song.takes, Modifier.fillMaxWidth().padding(horizontal = EDGE).padding(bottom = 16.dp)) { places.take = Shown.Filed(song.title, it.file) }
+            if (song.canSing) Slab("Sing along", Modifier.fillMaxWidth().padding(horizontal = EDGE), soft = true, enabled = app.recorder.now == null) {
+                app.singing.open(song.title)
+                places.tab = Tab.Sing
+            }
+        }
+        items(song.takes.reversed(), Filed::file) { take ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = EDGE).drawBehind { drawRect(line, Offset(0f, size.height - 1), Size(size.width, 1f)) }
+                .tap { places.take = Shown.Filed(song.title, take.file) }.height(56.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                val more = colors.dim
+                val at = day(take.recorded)
+                Text(buildAnnotatedString {
+                    append("Take ${take.number}")
+                    withStyle(SpanStyle(more)) { append(" · $at${if (take.sungAlong) " · sung along" else ""}") }
+                }, Type.body, lines = 1, modifier = Modifier.weight(1f))
+                if (take.rating != null) Text(outOfTen(take.rating), Type.strong)
+            }
+        }
+    } }
+}
+
+/** How the takes rated: a line, and those sung along apart from it. Touched, it says how the take nearest rated: tapping that opens it. */
+@Composable private fun Chart(takes: List<Filed>, modifier: Modifier, onOpen: (Filed) -> Unit) {
+    val rated = remember(takes) { takes.filter { it.rating != null } }
+    var touched by remember(rated) { mutableStateOf<Filed?>(null) }
+    if (rated.size < 2) return Box(Modifier.height(20.dp))
+    val lined = rated.filterNot(Filed::sungAlong).ifEmpty { rated }
+    val (dim, hot, bg) = Triple(colors.dim, colors.hot, colors.bg)
+    val (fg, rule) = colors.fg to colors.line
+    fun PointerInputScope.touch(x: Float) {
+        val edge = 8.dp.toPx()
+        touched = rated[((x - edge) / (size.width - 2 * edge) * (rated.size - 1)).roundToInt().coerceIn(rated.indices)]
+    }
+    Column(modifier) {
+        Box(Modifier.fillMaxWidth().height(44.dp), Alignment.CenterStart) {
+            touched?.let { take ->
+                Row(Modifier.fillMaxSize().tap { onOpen(take) }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    Text(outOfTen(take.rating!!), Type.figures)
+                    Text("Take ${take.number} · ${day(take.recorded)}${if (take.sungAlong) " · sung along" else ""}", Type.small, colors.dim, lines = 1)
+                }
+            }
+        }
+        Canvas(Modifier.fillMaxWidth().height(96.dp).pointerInput(rated) { detectTapGestures(onPress = { touch(it.x) }) }
+            .pointerInput(rated) { detectHorizontalDragGestures { event, _ -> event.consume(); touch(event.position.x) } }) {
+            val (least, most) = rated.minOf { it.rating!! } to rated.maxOf { it.rating!! }
+            val reach = maxOf(1.5, (most - least) / 2)
+            val edge = 8.dp.toPx()
+            fun place(take: Filed) = Offset(edge + (size.width - 2 * edge) * rated.indexOf(take) / (rated.size - 1),
+                (size.height / 2 - (size.height / 2 - edge) * (take.rating!! - (least + most) / 2) / reach).toFloat())
+            touched?.let { place(it).x.let { x -> drawLine(rule, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx()) } }
+            val path = Path()
+            lined.map(::place).forEachIndexed { i, at -> if (i == 0) path.moveTo(at.x, at.y) else path.lineTo(at.x, at.y) }
+            drawPath(path, dim, style = Stroke(2.dp.toPx()))
+            for (take in rated) {
+                val at = place(take)
+                val thin = Stroke(2.dp.toPx())
+                if (take == lined.last()) drawCircle(hot, 6.dp.toPx(), at)
+                else if (take in lined) { if (rated.size <= 30) { drawCircle(bg, 4.dp.toPx(), at); drawCircle(dim, 4.dp.toPx(), at, style = thin) } }
+                else {
+                    val r = 6.dp.toPx()
+                    val diamond = Path().apply { moveTo(at.x, at.y - r); lineTo(at.x + r, at.y); lineTo(at.x, at.y + r); lineTo(at.x - r, at.y); close() }
+                    drawPath(diamond, bg)
+                    drawPath(diamond, dim, style = thin)
+                }
+            }
+            touched?.let { drawCircle(fg, 6.dp.toPx(), place(it)) }
+        }
+    }
+}
