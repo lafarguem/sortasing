@@ -603,7 +603,7 @@ function tab(name, going) {  // `going`: to one of its songs, without the list t
   }
   if (name !== "sing") stopSinging();
   if (name === "tune") startTuning(); else stopTuning();
-  if (name === "sing") songsToSing();
+  if (name === "sing" && !going) songsToSing();
   if (name === "library") showLibrary(); else quietLibrary();
   if (name !== "replay") stopReplay(); else if (!going) songsToReplay();
   $("mics").classList.toggle("unused", name === "replay" || name === "library");  // nothing listens there
@@ -629,10 +629,10 @@ async function showLibrary() {
   if (mine !== songShown) return;
   if (!answer.songs.length) { box.replaceChildren(element("p", "No songs yet: record a take, and it's filed here under its song.", "dim")); return; }
   const list = element("div", undefined, "songs");
-  for (const song of answer.songs.sort((a, b) => (b.latest || "").localeCompare(a.latest || ""))) {
+  for (const song of answer.songs.sort((a, b) => !b.latest - !a.latest || (b.latest || "").localeCompare(a.latest || ""))) {
     const row = element("button"), text = element("span");
     row.type = "button";
-    text.append(element("div", song.title), element("div", `${song.takes} take${song.takes === 1 ? "" : "s"}`
+    text.append(element("div", song.title), element("div", (song.takes ? `${song.takes} take${song.takes === 1 ? "" : "s"}` : "No takes yet")
       + (song.latest ? ` · ${song.latest.slice(0, 10)}` : ""), "dim"));
     row.append(text);
     row.addEventListener("click", () => showSong(song.title));
@@ -652,6 +652,7 @@ async function showSong(title) {
   try { song = await (await fromLibrary(`library/song?title=${encodeURIComponent(title)}`)).json(); }
   catch (error) { if (mine === songShown) box.append(whyNot(error)); return; }
   if (mine !== songShown) return;
+  if (!song.takes.length) box.append(element("p", "No takes yet: record one, and it's filed here by its lyrics.", "dim"));
   const rated = song.takes.filter((take) => take.overall !== null);
   if (rated.length > 1) box.append(progress(rated));
   for (const take of [...song.takes].reverse()) box.append(takeFiled(song, take));
@@ -1821,6 +1822,9 @@ if (ONLY) {  // zong replay's page: the take it was asked for, and nothing else
     $("replay-view").hidden = false;
     $("mics").classList.add("unused");
     startReplay(asked.get("song"), Number(asked.get("take")));
+  } else if (asked.get("tab") === "sing" && asked.get("song")) {
+    tab("sing", true);
+    startSinging(asked.get("song"));
   } else tab(asked.get("tab"));
 } else if (!key) say("Open the link that your Mac shows: this one is missing its key.");
 else {

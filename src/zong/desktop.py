@@ -21,6 +21,8 @@ It's told {"do": …}:
   wait-tab / stop-waiting  (title)   for the tab the To Zong bookmark sends from songsterr.com (songsterr.py)
   remove-tab  (title)
   phone  (on)              put up the page to record from your phone, or not any more; without `on`, as it was left
+  add-song (title, artist)         a song to learn before any take of it: "added-song" comes back, with its title
+  remove-song (title)              one with no takes
   settings / save (settings, move)   move: whether to take the recordings along to another library
 
 It says {"event": …}:
@@ -97,7 +99,7 @@ def _suggested_microphone() -> str | None:
 # What's done apart from what the window waits for, and by which thread: what one is asked is done in turn.
 _JOBS = {"songs": "window", "song": "window", "page": "window", "settings": "window", "save": "window",
          "phone": "window",
-         "remove-reference": "window", "remove-tab": "window", "drop-reference": "window",
+         "add-song": "window", "remove-song": "window", "remove-reference": "window", "remove-tab": "window", "drop-reference": "window",
          "search": "online", "reference": "online", "add": "files", "keep-reference": "models", "tab": "models", "wait-tab": "window", "stop-waiting": "window"}
 RELEASE = "https://api.github.com/repos/lafarguem/zong/releases/latest"
 
@@ -428,6 +430,20 @@ class App:
         self._show_song(title, len(todo), Window(self.say))
         if todo and not self._why:  # the models are there
             self._jobs["models"].put(("rate", {"title": title}))
+
+    def _add_song(self, title: str, artist: str | None = None) -> None:
+        try:
+            new = self.songs.find_song(title) is None
+            self.say("added-song", title=self.songs.add_song(title, artist), new=new)
+        except (ValueError, OSError) as e:
+            self.say("added-song", why=str(e))
+
+    def _remove_song(self, title: str) -> None:
+        if title in self._referring:
+            return self.say("error", text="Its reference is still being set: remove it once that's done.")
+        if not self.songs.remove_song(title):
+            self.say("error", text="Only a song with no takes can be removed here: use Finder for the others.")
+        self._songs()
 
     def _show_song(self, title: str, unrated: int, listener: Listener) -> None:
         self.say("song", unrated=unrated, **shelf.song(self.songs, title, self.settings.references(), listener))

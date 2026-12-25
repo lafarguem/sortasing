@@ -38,6 +38,7 @@ _ARTIST = "woodshed:original_artist"
 _METRICS = "woodshed:metrics"
 _SOURCE = "woodshed:source"  # fingerprint of the file the take was made from, so it's never filed twice
 _MELODY = "woodshed:melody"  # its notes, words and chords, to compare it with a reference melody
+_ABOUT = ".about.json"  # in the folder of a song added before any take of it: who sings the original
 _REFERENCE = ".reference.json"  # in a song's folder: the melody its takes are rated against
 _BAND, _VOICE = ".reference-band.mp3", ".reference-voice.mp3"  # the recording itself, to sing along to (along.py)
 _FINDER_FILES = {".DS_Store"}  # Finder's own, left in any folder it shows
@@ -286,10 +287,37 @@ class Library:
     def save_melody(self, path: Path, melody: Melody) -> None:
         self._save_tag(path, _MELODY, melody.to_json())
 
+    def add_song(self, name: str, artist: str | None = None) -> str:
+        """A song to learn before recording a take of it: its folder, for its reference. The one there already, if
+        you have it. ValueError if a song can't be called that."""
+        if song := self.find_song(name):
+            return song
+        song = folder_name(name)
+        if not song or song.casefold() == UNSORTED.casefold():
+            raise ValueError("A song can't be called that.")
+        (self.root / song).mkdir(parents=True)
+        if artist:
+            self.save_artist(song, artist)
+        return song
+
+    def remove_song(self, song: str) -> bool:
+        """Takes away a song with no takes, and its reference. Whether it did: not if anything else is in its folder."""
+        folder = self.root / song
+        ours = {_ABOUT, _REFERENCE, _BAND, _VOICE, *_FINDER_FILES}
+        if song not in self.songs() or any(p.name not in ours for p in folder.iterdir()):
+            return False
+        for path in folder.iterdir():
+            path.unlink()
+        folder.rmdir()
+        return True
+
     def save_artist(self, song: str, artist: str) -> None:
-        """Who sings the song's original, on each of its takes."""
-        for path in self.songs().get(song, []):
+        """Who sings the song's original, on each of its takes; beside its reference if it has none."""
+        takes = self.songs().get(song, [])
+        for path in takes:
             self._save_tag(path, _ARTIST, artist)
+        if not takes:
+            (self.root / song / _ABOUT).write_text(json.dumps({"artist": artist}, ensure_ascii=False))
 
     def _save_tag(self, path: Path, desc: str, text: str) -> None:
         tags = _Tags(path)
@@ -349,8 +377,13 @@ class Library:
         path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
 
     def artist(self, song: str) -> str | None:
-        """Who sings the original, as far as its latest takes say."""
-        return next((t.artist for t in reversed(self.takes_of(song)) if t.artist), None)
+        """Who sings the original, as far as its latest takes say, or what you said when adding the song."""
+        if artist := next((t.artist for t in reversed(self.takes_of(song)) if t.artist), None):
+            return artist
+        try:
+            return json.loads((self.root / song / _ABOUT).read_text())["artist"]
+        except (FileNotFoundError, ValueError, KeyError, TypeError):
+            return None
 
     def genius_id(self, song: str) -> int | None:
         """The song Genius recognized the most of its takes as."""
@@ -375,11 +408,15 @@ class Library:
         return next((t.song for t in self.takes() if t.genius_id == genius_id), None)
 
     def match(self, lines: list[str]) -> list[tuple[str, float]]:
-        """Your songs, ranked by how many of this take's lyrics they share."""
+        """Your songs, ranked by how many of this take's lyrics they share: those of their earlier takes, or of its
+        reference for a song with none yet."""
         take = bigrams(words(" ".join(lines)))
         references: dict[str, set] = {}
         for t in self.takes():
             references.setdefault(t.song, set()).update(bigrams(words(t.transcript)))
+        for song in self.songs():
+            if not references.get(song) and (reference := self.reference(song)) and reference.melody:
+                references[song] = bigrams(words(" ".join(reference.melody.lines)))
         return sorted(((song, containment(take, ref)) for song, ref in references.items()),
                       key=lambda s: s[1], reverse=True)
 

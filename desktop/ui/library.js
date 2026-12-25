@@ -55,22 +55,62 @@ function showSongs() {
   order.title = "Change the order";
   head.append(find, order, button("Add recordings…", async () => add(await pick("Recordings to add", kinds, true))),
               button("Add a folder…", async () => add(await pick("A folder to pick the songs out of"))));
+  const adding = make("form", undefined, "adding");
+  adding.hidden = true;
+  const title = make("input"), artist = make("input");
+  title.placeholder = "Song";
+  artist.placeholder = "Who sings the original (optional)";
+  for (const input of [title, artist]) input.setAttribute("aria-label", input.placeholder);
+  adding.append(title, artist, make("button", "Add it", "main"));
+  adding.onsubmit = (event) => {
+    event.preventDefault();
+    if (title.value.trim()) send("add-song", { title: title.value.trim(), artist: artist.value.trim() || null });
+  };
+  head.append(button("Add a song…", () => { adding.hidden = !adding.hidden; if (!adding.hidden) title.focus(); }));
   if (songs.length) head.append(button("Set references…", startBatch));
   const fill = () => {
     const found = songs.filter((song) => song.title.toLowerCase().includes(search.toLowerCase()));
-    if (byDate) found.sort((a, b) => (b.latest || "").localeCompare(a.latest || ""));
+    // Those to learn, with no takes yet, come first.
+    if (byDate) found.sort((a, b) => !b.latest - !a.latest || (b.latest || "").localeCompare(a.latest || ""));
     list.replaceChildren(...found.map((song) => {
       const row = button("", () => openSong(song.title));
-      row.append(make("strong", song.title), make("span", `${song.takes} take${song.takes === 1 ? "" : "s"}`
+      row.append(make("strong", song.title), make("span", (song.takes ? `${song.takes} take${song.takes === 1 ? "" : "s"}` : "no takes yet")
         + `${song.latest ? ` · ${song.latest.slice(0, 10)}` : ""}${song.reference ? " · reference" : ""}`, "dim"));
       return row;
     }));
     if (!found.length) list.append(make("p", songs.length ? "No song by that name." : "No songs yet: record a take, and "
-      + "it's filed here under its song.", "dim"));
+      + "it's filed here under its song. Or add a song, to learn it first.", "dim"));
   };
   find.oninput = () => { search = find.value; fill(); };
   fill();
-  library.replaceChildren(head, list);
+  library.replaceChildren(head, adding, list);
+}
+
+heard["added-song"] = ({ title, new: added, why }) => {
+  if (why) return toast(why);
+  openSong(title);
+  if (!added) return toast(`You already have “${title}”.`);
+  about.set(title, { doing: "Looking on YouTube…" });
+  send("search", { title });
+};
+
+/** A song with no takes: what to do with it. */
+function toLearn(title, reference) {
+  const row = make("div", undefined, "row wrap");
+  if (reference?.contour) row.append(button("Sing along to it", () => show("sing", { song: title })));
+  return [make("p", reference ? "No takes yet: record one, and it's filed here by its lyrics."
+    : "No takes yet. Pick its original below, to sing along to it, and for your takes to be rated against.", "dim"), row];
+}
+
+function removing(title, reference) {
+  const row = make("div", undefined, "row removing");
+  row.append(button("Remove this song", (event) => {
+    const pressed = event.currentTarget;
+    if (!reference || pressed.dataset.sure) { about.delete(title); looked.delete(title); wanted = opened = null; return send("remove-song", { title }); }
+    pressed.dataset.sure = "yes";
+    pressed.textContent = "Remove it, and its reference?";
+  }));
+  return row;
 }
 
 function showSong() {
@@ -83,8 +123,9 @@ function showSong() {
     : reference.outdated ? `Its reference, ${reference.shown}, has to be set again: it was analyzed by an older version.`
     : `Pitch is rated against the melody of ${reference.shown} (set ${reference.added}).`
       + (reference.tab ? ` Singing along goes by its tab (“${reference.tab}”).` : ""), "dim against");
-  library.replaceChildren(head, doing, ...charted(takes), ...takesShown(title, takes, reference),
-                          ...linesShown(sung), make("h2", "Reference"), against, referring(title, reference));
+  library.replaceChildren(head, doing, ...(takes.length ? [] : toLearn(title, reference)), ...charted(takes), ...(takes.length ? takesShown(title, takes, reference) : []),
+                          ...linesShown(sung), make("h2", "Reference"), ...(takes.length || reference ? [against] : []),
+                          referring(title, reference), ...(takes.length ? [] : [removing(title, reference)]));
 }
 
 /** How the takes rated, first to latest: a line, with each take to point at. The takes listed below say the same. */
@@ -255,6 +296,7 @@ function refer(title) {
 function referring(title, reference) {
   const box = make("div", undefined, "referring"), said = about.get(title), found = looked.get(title);
   const ask = (what, more = {}) => {
+    if (what === "reference" && !reference && opened && !opened.takes.length) more = { ...more, tab: true };  // a new song
     about.set(title, { doing: "Waiting for its turn…" });
     looked.delete(title);
     send(what, { title, ...more });

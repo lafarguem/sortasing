@@ -725,6 +725,9 @@ def reference(
              "singer's), instead of the one found to follow the melody best.")] = None,
     no_tab: Annotated[bool, typer.Option("--no-tab", help="Sing along to the melody heard in the recording "
                                                           "again.")] = False,
+    new: Annotated[bool, typer.Option(
+        "--new", help="Add the song named, to learn it before recording a take of it: a take is then recognized by its "
+                      "reference's lyrics.")] = False,
     batch: Annotated[bool, typer.Option(
         "--batch", help="Several songs in one go, each named on its own (quoted), or else all those without a "
                         "reference: you pick each one's original on YouTube first, then each is downloaded and "
@@ -738,7 +741,7 @@ def reference(
     instrument's key, and the lines furthest from the melody are pointed out.
     """
     if batch:
-        if remove or tab or songsterr or no_tab or track or search:
+        if remove or tab or songsterr or no_tab or track or search or new:
             console.print("--batch finds each song's original and Songsterr's tab of it: give it only song names.")
             raise typer.Exit(1)
         return _batch_references(targets or [], library, language)
@@ -754,8 +757,13 @@ def reference(
         raise typer.Exit(1)
     name = " ".join(words) or None  # a song name left unquoted
     recording, link = (files[0] if files else None), (links[0] if links else None)
-    settings = _settings() if (recording or link or search) and not remove else config.load()
-    songs = _existing_library(library, settings)
+    settings = _settings() if (recording or link or search or new) and not remove else config.load()
+    songs = Library(library or Path(settings.library)) if new else _existing_library(library, settings)
+    if new:
+        if remove or no_tab or not name:
+            console.print("--new adds a song: name it, e.g. zong reference --new 'Harbor Lights'")
+            raise typer.Exit(1)
+        return _new_song(songs, name, recording, link, tab, songsterr, track, language, settings)
     song = _find_song(songs, name) if name else None
     if song is None and not (recording or link):
         console.print("Name the song, e.g. zong reference harbor --remove")
@@ -798,15 +806,24 @@ def reference(
         console.print("Getting a recording from YouTube needs yt-dlp: brew install yt-dlp")
         raise typer.Exit(1)
     if not songs.songs():
-        console.print("You have no songs yet: a reference is for a song you've filed takes of.")
+        console.print("You have no songs yet. To add one before recording a take of it: zong reference --new <song>")
         raise typer.Exit(1)
 
+    song = _set_reference(songs, song, recording, link, search, language, settings)
+    if song and (tab or songsterr):
+        _set_tab(songs, song, "songsterr" if songsterr else tab.expanduser(), track)
+
+
+def _set_reference(songs: Library, song: str | None, recording: Path | None, link: str | None, search: bool,
+                   language: str | None, settings: config.Config) -> str | None:
+    """Follows the recording, or the link's, or the one you pick on YouTube, and keeps it as the song's reference (of the
+    one it's recognized as, if none is named). The song, or None if you changed your mind."""
     with tempfile.TemporaryDirectory(prefix="zong-") as scratch:  # a download is deleted once it's analyzed
         title = None
         try:
             if search and (link := _pick_original(song, songs)) is None:
                 console.print("Nothing was changed.")
-                return
+                return None
             if link:
                 with console.status("Downloading the recording…"):
                     recording, title = youtube.download(link, Path(scratch))
@@ -817,11 +834,40 @@ def reference(
     song = _reference_for(sung.lines, song, songs)
     if song is None:
         console.print("Nothing was changed.")
-        return
+        return None
     refs.keep(songs, song, sung, contour, stems, link or lib.tilde(recording), title or recording.name, title,
               settings.genius_token, terminal)
-    console.print(f"See how your takes compare: zong progress {escape(shlex.quote(song))}")
-    if tab or songsterr:
+    if songs.takes_of(song):
+        console.print(f"See how your takes compare: zong progress {escape(shlex.quote(song))}")
+    else:
+        console.print("Sing along to it in the Sing tab of zong serve's page. A take you record is filed under it.")
+    return song
+
+
+def _new_song(songs: Library, name: str, recording: Path | None, link: str | None, tab: Path | None, songsterr: bool,
+              track: str | None, language: str | None, settings: config.Config) -> None:
+    """`zong reference --new`: adds the song, unless its reference isn't set in the end."""
+    if not recording and not youtube.available():
+        console.print("Getting a recording from YouTube needs yt-dlp: brew install yt-dlp")
+        raise typer.Exit(1)
+    if tab and not tab.expanduser().is_file():
+        console.print(f"There's no tab at {escape(str(tab))}.")
+        raise typer.Exit(1)
+    if there := songs.find_song(name):
+        console.print(f"You already have “{escape(there)}”. To set its reference: zong reference {escape(shlex.quote(there))} "
+                      "--search")
+        raise typer.Exit(1)
+    try:
+        song = songs.add_song(name)
+    except ValueError as e:
+        console.print(str(e))
+        raise typer.Exit(1)
+    try:
+        kept = _set_reference(songs, song, recording, link, not (recording or link), language, settings)
+    finally:
+        if not songs.has_reference(song):
+            songs.remove_song(song)
+    if kept and (tab or songsterr):
         _set_tab(songs, song, "songsterr" if songsterr else tab.expanduser(), track)
 
 

@@ -602,3 +602,22 @@ def test_a_library_renamed_in_finder_is_followed_without_a_question(app, zong, t
 def test_takes_waiting_in_a_library_are_still_asked_about(app, zong, tmp_path):
     (zong.library.incoming / "2026-06-01_20-00-00.wav").touch()
     assert saved(app, library=str(tmp_path / "elsewhere"))["moves"]
+
+
+def test_a_song_is_added_then_removed_before_any_take(harbor, zong):
+    def last(event, **asked):
+        before = len(harbor.window.said)
+        harbor.do(asked)
+        harbor.window.wait(lambda: any(s["event"] == event for s in harbor.window.said[before:]))
+        return next(s for s in harbor.window.said[before:] if s["event"] == event)
+
+    assert last("added-song", do="add-song", title="Night River", artist="Them") == {
+        "event": "added-song", "title": "Night River", "new": True}
+    assert last("added-song", do="add-song", title="harbor lights") == {
+        "event": "added-song", "title": "Harbor Lights", "new": False}
+    assert "can't be called" in last("added-song", do="add-song", title="Unsorted")["why"]
+    shown = last("song", do="song", title="Night River")
+    assert shown["takes"] == [] and shown["reference"] is None and zong.library.artist("Night River") == "Them"
+    assert [s["title"] for s in last("songs", do="remove-song", title="Night River")["songs"]] == ["Harbor Lights"]
+    assert "no takes" in last("error", do="remove-song", title="Harbor Lights")["text"]
+    assert len(zong.library.takes_of("Harbor Lights")) == 1

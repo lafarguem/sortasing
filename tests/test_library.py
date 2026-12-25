@@ -6,6 +6,7 @@ from conftest import SONGS, add_take, mishear
 
 from zong import audio
 from zong.library import Library, is_confident
+from zong.melody import Melody
 
 
 def test_playing_bounds_trim_silence_but_ignore_clicks(tone):
@@ -81,3 +82,31 @@ def test_a_recording_is_dated_by_what_it_says_of_itself(tmp_path):
     assert audio.recorded_at(memo) == datetime.fromisoformat("2026-03-01T10:20:30+00:00").astimezone().replace(tzinfo=None)
     undated = recording(tmp_path, "undated.wav", seconds=1)
     assert abs((audio.recorded_at(undated) - datetime.now()).total_seconds()) < 60
+
+
+def test_a_song_added_before_its_first_take(tmp_path, tone):
+    library = Library(tmp_path / "lib")
+    assert library.add_song("Harbor Lights", "The Originals") == "Harbor Lights"
+    assert library.add_song("harbor lights") == "Harbor Lights"  # the one there
+    assert library.songs() == {"Harbor Lights": []} and library.artist("Harbor Lights") == "The Originals"
+    for name in ("", "  ", "unsorted", "..."):
+        with pytest.raises(ValueError):
+            library.add_song(name)
+
+    lines = SONGS["Harbor Lights"].split(" / ")
+    assert library.match(lines) == []
+    library.set_reference("Harbor Lights", Melody(lines, [], [], None), "original.mp3")
+    assert is_confident(lines, library.match(lines))  # by its reference's lyrics
+    library.add_take(library.encode(tone, 2, 7), "Harbor Lights", datetime(2026, 6, 1, 20, 0), ["something else"])
+    assert library.match(lines)[0][1] < 0.1  # then by its takes' own
+    assert library.artist("Harbor Lights") == "The Originals"
+
+
+def test_only_a_song_with_nothing_of_yours_in_it_is_removed(tmp_path):
+    library = Library(tmp_path / "lib")
+    library.add_song("Harbor Lights", "The Originals")
+    (tmp_path / "lib" / "Harbor Lights" / "chords.txt").write_text("G D")
+    assert not library.remove_song("Harbor Lights") and library.artist("Harbor Lights") == "The Originals"
+    (tmp_path / "lib" / "Harbor Lights" / "chords.txt").unlink()
+    assert library.remove_song("Harbor Lights") and library.songs() == {}
+    assert not library.remove_song("Harbor Lights") and not library.remove_song("..")

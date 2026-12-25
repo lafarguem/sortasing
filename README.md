@@ -56,6 +56,9 @@ drag Zong into Applications.
   `zong`, if you use both.
 - **Recordings you already have** are added from the Library, or dropped onto the window: files, or a folder to pick
   the songs out of. The originals are left where they are.
+- **Add a song…**, above your songs, is for one you haven't recorded yet: type its name, pick the original among the
+  videos YouTube finds, and it's ready to sing along to. Your first take of it is then recognized by the original's
+  lyrics.
 - **A song's reference** is set at the bottom of its page in the Library: found on YouTube, or a recording of yours,
   with a tab from Songsterr or a Guitar Pro file, and which of its tracks to sing along to. **Set references…**, above
   your songs, does several in one go. The first time, it installs yt-dlp for that (about 110 MB), which it then keeps
@@ -123,6 +126,7 @@ zong reference ~/Music/harbor-lights.mp3  # rate a song's pitch against the orig
 zong reference harbor       # …or find the original on YouTube (needs yt-dlp, see below)
 zong reference harbor --songsterr  # sing along to the notes of Songsterr's tab of it (see Singing along)
 zong reference harbor --tab ~/Downloads/harbor.gp  # …or of a Guitar Pro file
+zong reference --new 'Harbor Lights'  # add a song before recording it: pick its original on YouTube
 zong reference --batch       # every song with no reference: its original from YouTube, its tab from Songsterr
 zong reference --batch harbor 'night river'  # …or the songs named, one argument each
 zong serve                  # …and sing along to the original on the page's Sing tab, your pitch drawn over its melody
@@ -332,6 +336,10 @@ has another melody. If the original isn't there, because the song has no artist 
 one of the videos found. You can also give it a link (`zong reference harbor
 https://www.youtube.com/watch?v=…`). The download is deleted as soon as its melody has been followed. What's kept is the melody, and the
 recording as two mp3s in the song's folder, to sing along to (see Singing along).
+
+**A song you haven't recorded yet.** `zong reference --new 'Harbor Lights'` adds it: pick its original among the
+videos found (or give a recording or a link), and it's ready to sing along to. Until the song has a take, what you
+record is recognized by the lyrics of its original. If you pick none, nothing is added.
 
 **Several songs at once.** `zong reference --batch` does this for every song that has no reference yet, or
 for the songs you name (`zong reference --batch harbor 'night river'`, one argument each). You pick each

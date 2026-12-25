@@ -532,3 +532,22 @@ def test_a_song_that_fails_in_a_batch_doesnt_stop_the_others(online, tone, monke
     assert result.exit_code == 0, result.output
     assert len(calls) == 2 and "Couldn't get it from YouTube: Video unavailable" in text(result)
     assert "1 of 2 songs now have a reference" in text(result) and "Not set:" in text(result)
+
+
+def test_a_song_is_added_from_youtube_before_any_take(online):
+    online.melody = verse_of("Gravel Road")
+    result = online("reference", "--new", "Gravel Road", input="1\n")
+
+    assert result.exit_code == 0, result.output
+    assert online.library.songs()["Gravel Road"] == [] and online.library.has_reference("Gravel Road")
+    assert online.searched == ["Gravel Road official audio"] and "Sing along to it" in text(result)
+    again = online("reference", "--new", "gravel road")
+    assert again.exit_code == 1 and "You already have “Gravel Road”" in text(again)
+
+
+def test_a_song_whose_original_isnt_set_isnt_added(online):
+    assert "Nothing was changed" in text(online("reference", "--new", "Gravel Road", input="\n"))
+    online.melody = sing(order=[0, 1])  # too few words
+    assert online("reference", "--new", "Gravel Road", str(online.original)).exit_code == 1
+    assert "Gravel Road" not in online.library.songs()
+    assert online("reference", "--new").exit_code == 1 and online("reference", "--new", "unsorted").exit_code == 1

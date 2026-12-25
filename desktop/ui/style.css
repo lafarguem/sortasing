@@ -139,3 +139,6 @@ fieldset label { display: block; margin-top: 10px; }
 /* The opening (opening.js) */
 #opening { position: fixed; inset: 0; z-index: 10; width: 100vw; height: 100vh; background: var(--bg); }
 #opening.drawn { background: none; }
+.adding { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.adding input { flex: 1 1 180px; min-width: 0; }
+.removing { margin-top: 28px; }

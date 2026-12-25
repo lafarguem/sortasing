@@ -29,6 +29,7 @@ globalThis.fetch = () => new Promise(() => {});
 @pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
 @pytest.mark.parametrize("shown, search", [("{}", "?key=k"), ("{}", ""), ('{ from: "app" }', "?key=k"),
                                            ('{ only: "replay" }', "?key=k"), ("{}", "?in=app&key=k&tab=sing"),
+                                           ("{}", "?in=app&key=k&tab=sing&song=a"),
                                            ("{}", "?in=app&key=k&tab=replay&song=a&take=1")])
 def test_the_pages_script_starts(shown, search, tmp_path):
     page = resources.files("zong").joinpath("phone.html").read_text()
