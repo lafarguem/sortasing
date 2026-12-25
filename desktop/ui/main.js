@@ -314,7 +314,10 @@ function shownTake(take) {
   if (take.status === "filed" && result.take) row.append(button("Open the song", () => { show("library"); openSong(result.song); }));
   if (take.status === "filed") {
     row.append(twice("Delete", "Really delete?", () => send("delete-take", { title: unsorted ? null : result.song, file: take.path.split("/").pop() })));
-  } else if (!take.name && ["failed", "kept"].includes(take.status)) row.append(twice("Delete", "Really delete?", () => send("discard", { take: take.id })));
+  } else if (!asks(take)) {
+    const discard = () => send("discard", { take: take.id });
+    row.append(take.name ? button("Don't add it", discard) : twice("Delete", "Really delete?", discard));
+  }
   return row.children.length ? [...parts, row] : parts;
 }
 

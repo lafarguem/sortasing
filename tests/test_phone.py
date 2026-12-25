@@ -1,5 +1,6 @@
 """Recording from a phone (`zong serve`): the page, and the takes it sends, over a real HTTPS connection."""
 
+import contextlib
 import http.client
 import json
 import re
@@ -20,6 +21,7 @@ from test_melody import LINES, sing
 
 from zong import along, audio, cli, config, filing, isolate, phone, rmvpe
 from zong.library import Library, Note
+from zong.listener import Listener
 
 
 @pytest.fixture
@@ -290,6 +292,28 @@ def test_the_phone_is_asked_when_the_song_isnt_clear(zong, phone_take, rng, answ
 
     assert phone_take.session.takes()[0]["status"] == "filed"
     assert (len(zong.library.takes_of(song)) if song else len(zong.library.unsorted())) == 1
+
+
+def test_a_take_can_be_deleted_before_its_filed(zong, phone_take, rng, trashed, monkeypatch):
+    phone.discard(phone_take.session, zong.library, phone_take.raw.name)  # it's waiting
+    assert [p.name for p in trashed.iterdir()] == [phone_take.raw.name] and phone_take.session.takes() == []
+    phone_take.file()  # its turn comes all the same
+    assert phone_take.session.takes() == [] and zong.library.songs() == {} and zong.library.waiting() == []
+
+
+@pytest.mark.parametrize("at", ["Separating", "Transcribing", "Rating", "saved"])
+def test_a_take_can_be_deleted_while_its_filed(zong, phone_take, rng, trashed, monkeypatch, tone, at):
+    add_take(zong.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), mishear(SONGS["Harbor Lights"], 0.3, rng))
+    zong.heard = mishear(SONGS["Harbor Lights"], 0.3, rng, keep=0.6)
+    drop = lambda: phone.discard(phone_take.session, zong.library, phone_take.raw.name)
+    listener = Listener()
+    if at == "saved":
+        listener.filed = lambda filed: drop()
+    else:
+        listener.step = lambda doing: contextlib.nullcontext(doing.startswith(at) and drop())
+    filing.file_sent(phone_take.raw, zong.library, config.load(), phone_take.session, None, listener)
+    assert phone_take.session.takes() == [] and len(list(trashed.iterdir())) == 1
+    assert len(zong.library.songs()["Harbor Lights"]) == 1 and list(zong.library.incoming.iterdir()) == []
 
 
 def test_stopping_before_the_phone_answers_leaves_the_take_waiting(zong, phone_take, rng):

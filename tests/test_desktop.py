@@ -4,6 +4,7 @@ import json
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -13,7 +14,7 @@ import pytest
 from conftest import SONGS, add_take, mishear, recording
 from test_melody import LINES, sing
 
-from zong import config, desktop, filing, library, models, recorder, references, rmvpe, shelf, songsterr, youtube
+from zong import config, desktop, filing, isolate, library, models, recorder, references, rmvpe, shelf, songsterr, youtube
 from zong.library import Note
 from zong.listener import Listener
 from zong.rating import Metrics
@@ -96,6 +97,20 @@ def test_a_short_take_is_kept_or_not_as_you_say(app, zong, tmp_path):
     record(app)
     app.do({"do": "keep", "take": app.window.last("takes")["takes"][0]["id"]})
     app.window.wait(lambda: app.window.status() == "question")
+
+
+def test_a_take_is_deleted_while_its_being_filed(app, zong, trashed, monkeypatch):
+    separating, go = threading.Event(), threading.Event()
+    separate = isolate.separate
+    monkeypatch.setattr(isolate, "separate", lambda *a, **k: (separating.set(), go.wait(20), separate(*a, **k))[-1])
+    record(app)
+    assert separating.wait(20)
+    app.do({"do": "discard", "take": app.window.last("takes")["takes"][0]["id"]})
+    app.window.wait(lambda: app.window.last("takes")["takes"] == [])  # at once, for you
+    assert app.window.last("done")["text"] == "Take deleted."
+    go.set()
+    app.window.wait(lambda: len(list(trashed.iterdir())) == 1)
+    assert zong.library.songs() == {} and not zong.library.waiting()
 
 
 def test_a_silent_take_says_to_allow_the_microphone(app, zong, tmp_path):

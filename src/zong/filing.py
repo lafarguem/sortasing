@@ -123,10 +123,11 @@ def playing_seconds(samples: np.ndarray, start: float, end: float) -> float:
 
 def listen(src: Path, recorded: datetime, songs: Library, language: str | None, isolate_voice: bool,
            listener: Listener, take_format: str | None = None,
-           keep: Callable[[np.ndarray, float, float], bool] | None = None) -> Heard | None:
+           keep: Callable[[np.ndarray, float, float], bool] | None = None,
+           go_on: Callable[[], None] = lambda: None) -> Heard | None:
     """Encode the take as it will be filed (as the library saves takes, or in `take_format`), then separate
     its voice, transcribe the lyrics and rate it. None if `keep`, given its samples and when the playing starts
-    and ends, says it isn't worth keeping."""
+    and ends, says it isn't worth keeping. `go_on` is called between steps: it raises to stop there."""
     from zong import isolate, transcribe
 
     with listener.step("Listening to the take…"):
@@ -142,6 +143,7 @@ def listen(src: Path, recorded: datetime, songs: Library, language: str | None, 
     take = songs.encode(src, start, end, take_format)
     try:
         metrics = sung = None
+        go_on()
         with models.using:
             if isolate_voice:
                 with listener.step("Separating your voice from the instrument…"):
@@ -149,8 +151,10 @@ def listen(src: Path, recorded: datetime, songs: Library, language: str | None, 
                 voice = stems.vocals_16k()
             else:
                 voice = audio.load(take)
+            go_on()
             with listener.step("Transcribing the lyrics…"):
                 lines = transcribe.transcribe(voice, language)
+            go_on()
             if isolate_voice:
                 with listener.step("Rating the take…"):
                     track = rating.pitch_track(stems)
@@ -255,6 +259,14 @@ class _Stopped(Exception):
     """Zong stopped before the page said which song a take is."""
 
 
+def _wanted(session: phone.Session, take: str) -> Callable[[], None]:
+    """What raises _Deleted once the take is dropped."""
+    def go_on() -> None:
+        if session.dropped(take):
+            raise _Deleted
+    return go_on
+
+
 def recover(songs: Library) -> IO | None:
     """Puts back among the takes waiting to be filed those that a Filer was stopped while filing. Only when no
     other Zong (`zong serve`, the app) has one running on this library, whose take in hand would be taken from
@@ -322,19 +334,21 @@ def file_sent(raw: Path, songs: Library, settings: config.Config, session: phone
     try:
         raw.rename(filing)
     except FileNotFoundError:
-        session.update(take, status="failed", error="it was filed on your Mac already, by zong add")
+        if session.status(take):  # not deleted
+            session.update(take, status="failed", error="it was filed on your Mac already, by zong add")
         return
     session.update(take, status="filing", path=str(filing))
-    heard = None
+    heard, go_on = None, _wanted(session, take)
     try:
         recorded = raw_time(raw)
         listener.filing_sent(recorded)
-        heard = listen(filing, recorded, songs, language, True, listener, format_chosen(raw))
+        heard = listen(filing, recorded, songs, language, True, listener, format_chosen(raw), go_on=go_on)
         note = songs.noted(filing)
         choice, ranked, candidates = ((Choice(note.song), [], []) if note.song else
                                       recognize(heard.lines, songs, settings.genius_token, listener))
         if choice is None:
             choice = _asked(take, ranked, candidates, songs, session, listener)
+        go_on()
         filed = save(heard, choice, songs, listener, lib.fingerprint(filing), note)
     except _Stopped:
         filing.rename(raw)
@@ -345,10 +359,11 @@ def file_sent(raw: Path, songs: Library, settings: config.Config, session: phone
         try:
             songs.discard(raw)
         except OSError as e:
-            session.update(take, status="failed", options=None, path=str(raw), error=f"{e}. {session.waits}")
+            session.update(take, status="failed", options=None, dropped=None, path=str(raw), error=f"{e}. {session.waits}")
             return
+        if not session.dropped(take):  # else that's been said
+            listener.deleted()
         session.remove(take)
-        listener.deleted()
         return
     except Exception as e:  # whatever it was, the take isn't lost
         filing.rename(raw)
@@ -359,6 +374,10 @@ def file_sent(raw: Path, songs: Library, settings: config.Config, session: phone
         if heard:
             heard.take.unlink(missing_ok=True)  # if it wasn't filed
     songs.forget(filing)
+    if session.dropped(take):  # as it was being saved
+        songs.delete_take(filed.song, filed.path.name)
+        session.remove(take)
+        return
     session.update(take, status="filed", path=str(filed.path), result=report(filed, config.load().references()))
 
 
@@ -380,11 +399,12 @@ def _asked(take: str, ranked: list[tuple[str, float]], candidates: list[genius.C
 def file_found(found: Found, songs: Library, settings: config.Config, session: phone.Session,
                language: str | None, listener: Listener) -> bool:
     """File a recording you already have. False if its song isn't clear: given again, that's asked."""
-    first = found.heard is None
+    first, go_on = found.heard is None, _wanted(session, found.id)
     session.update(found.id, status="filing")
     try:
+        go_on()
         if first:
-            found.heard = listen(found.path, found.recorded, songs, language, True, listener)
+            found.heard = listen(found.path, found.recorded, songs, language, True, listener, go_on=go_on)
         choice, ranked, candidates = recognize(found.heard.lines, songs, settings.genius_token, listener,
                                                found.candidates)
         if choice is None and first:
@@ -392,6 +412,7 @@ def file_found(found: Found, songs: Library, settings: config.Config, session: p
             session.update(found.id, status="unsure")
             return False
         choice = choice or _asked(found.id, ranked, candidates, songs, session, listener)
+        go_on()
         if choice is None:
             songs.remember_skipped(found.source, found.path, "you skipped it")
             session.update(found.id, status="skipped")

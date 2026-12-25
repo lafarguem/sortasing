@@ -43,6 +43,16 @@ impl Resampler {
         Self { up, down, half, filter }
     }
 
+    /// To one sample out of `down`, keeping all but the last 9% of what that can hold.
+    pub fn sharp(down: usize) -> Self {
+        let half = 100 * down;
+        let cutoff = 0.956 / down as f64;
+        let shape = |x: f64| bessel(11.0 * (1.0 - x * x).max(0.0).sqrt()) / bessel(11.0);
+        let sinc = |x: f64| if x == 0.0 { cutoff } else { (PI * cutoff * x).sin() / (PI * x) };
+        let filter = (0..=2 * half).map(|i| i as f64 - half as f64).map(|x| sinc(x) * shape(x / half as f64)).collect();
+        Self { up: 1, down, half, filter }
+    }
+
     pub fn apply(&self, samples: &[f32]) -> Vec<f32> {
         if self.up == self.down {
             return samples.to_vec();

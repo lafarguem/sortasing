@@ -49,16 +49,11 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private const val HALF = 0.6f  // how much of the room it takes when it's opened…
-private const val MOST = 0.75f  // …unless all of it fits in this much
-
-/** How far a drawer is open, in pixels: closed, at `rest`, or `full`, or anywhere between as it's dragged. */
+/** How far a drawer is open, in pixels: closed, or `full`, or anywhere between as it's dragged. */
 @Stable private class Opening(private val scope: CoroutineScope, private val onClosed: () -> Unit) : NestedScrollConnection {
     var shown by mutableFloatStateOf(0f); private set
-    var rest = 0f
     var full = 0f
     private var moving: Job? = null
 
@@ -83,7 +78,7 @@ private const val MOST = 0.75f  // …unless all of it fits in this much
     /** Goes where it was thrown. */
     fun leave(speed: Float) {
         val towards = shown - speed * 0.15f
-        to(listOf(0f, rest, full).minBy { abs(it - towards) }, -speed)
+        to(if (towards < full / 2) 0f else full, -speed)
     }
 
     // What's in it scrolls once it's all open, and it only closes once that's back at its start.
@@ -100,7 +95,7 @@ private const val MOST = 0.75f  // …unless all of it fits in this much
     }
 }
 
-/** Comes up from the bottom, over the page, which is dimmed: `below` is what's under it, the icons. `foot` stays at its bottom
+/** Comes up from the bottom, as far as what's in it takes, over the page, which is dimmed: `below` is what's under it, the icons. `foot` stays at its bottom
  * however far it's open. A swipe down, a tap on the page or going back closes it, and so does `open` turning false. */
 @Composable fun Drawer(below: Dp, open: Boolean, onClosed: () -> Unit, foot: @Composable () -> Unit, content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -111,24 +106,21 @@ private const val MOST = 0.75f  // …unless all of it fits in this much
     var fixed by remember { mutableIntStateOf(0) }  // …with its handle, and its foot
     BackHandler(onBack = opening::close)
     LaunchedEffect(open) { if (!open) opening.close() }
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.6f * (opening.shown / maxOf(1f, opening.rest)).coerceAtMost(1f)) }
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.6f * (opening.shown / maxOf(1f, opening.full)).coerceAtMost(1f)) }
         .clickable(null, null, onClickLabel = "Close", onClick = opening::close))
     BoxWithConstraints(Modifier.fillMaxSize().padding(top = CLEAR + 8.dp, bottom = maxOf(below, keyboard)).clipToBounds(), Alignment.BottomCenter) {
         val room = with(LocalDensity.current) { maxHeight.toPx() }
         val whole = if (long == 0 || fixed == 0) 0f else (long + fixed).toFloat()  // none until it's been laid out
-        val typing = keyboard > below
-        LaunchedEffect(whole, room, typing) {
+        LaunchedEffect(whole, room) {
             if (whole == 0f || !open) return@LaunchedEffect
-            val wasFull = opening.shown > 0 && opening.full > opening.rest && opening.shown == opening.full
             opening.full = minOf(room, whole)
-            opening.rest = if (whole < room * MOST) whole else room * HALF
-            opening.to(if (typing || wasFull) opening.full else opening.rest)
+            opening.to(opening.full)
         }
         Column(Modifier.layout { panel, room ->
             // As tall as it's open; closing, it goes down as it is.
-            val high = maxOf(opening.shown, opening.rest).roundToInt().coerceIn(1, room.maxHeight)
+            val high = maxOf(opening.shown, opening.full).roundToInt().coerceIn(1, room.maxHeight)
             val placed = panel.measure(room.copy(minHeight = high, maxHeight = high))
-            layout(placed.width, high) { placed.place(0, (opening.rest - opening.shown).coerceAtLeast(0f).roundToInt()) }
+            layout(placed.width, high) { placed.place(0, (opening.full - opening.shown).coerceAtLeast(0f).roundToInt()) }
         }.fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(colors.soft)
             .clickable(null, null) {}  // not what's under it
             .draggable(rememberDraggableState { opening.drag(it) }, Orientation.Vertical, onDragStopped = { opening.leave(it) })) {

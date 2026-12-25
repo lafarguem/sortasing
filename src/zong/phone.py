@@ -103,6 +103,19 @@ class Session:
         with self._changed:
             self._takes.pop(take, None)
 
+    def status(self, take: str) -> str | None:
+        with self._changed:
+            return self._takes[take]["status"] if take in self._takes else None
+
+    def drop(self, take: str) -> None:
+        """It isn't wanted any more, while it's being filed, or about to be: it's gone from takes(), and the Filer
+        gets rid of it as soon as it sees that (dropped())."""
+        self.update(take, dropped=True)
+
+    def dropped(self, take: str) -> bool:
+        with self._changed:
+            return "dropped" in self._takes.get(take, {})
+
     def forget(self, path: Path) -> None:
         """Removes the take whose recording that was."""
         for take in self.takes():
@@ -140,7 +153,27 @@ class Session:
     def takes(self) -> list[dict]:
         """With the "path" of each one's recording: that's for this Mac alone (_shared())."""
         with self._changed:
-            return [json.loads(json.dumps(entry)) for entry in self._takes.values()]  # copies
+            return [json.loads(json.dumps(entry)) for entry in self._takes.values() if "dropped" not in entry]  # copies
+
+
+def discard(session: Session, songs: Library, take: str) -> None:
+    """Deletes a take of the session that isn't filed yet, whatever's being done with it. The recording goes in the
+    Trash (OSError if it can't), but for one you already had, which is left where it is."""
+    status, raw = session.status(take), songs.incoming / take
+    if status == "question" and session.answer(take, {"delete": True}):
+        return
+    if raw.exists():
+        try:
+            songs.discard(raw)
+        except OSError:
+            if raw.exists():
+                raise  # else the Filer just took it
+            return session.drop(take)
+        session.remove(take)
+    elif status in ("waiting", "filing", "unsure", "question"):
+        session.drop(take)
+    else:
+        session.remove(take)
 
 
 def _shared(take: dict) -> dict:
@@ -312,16 +345,16 @@ class Server(ThreadingHTTPServer):
         return True
 
     def delete_sent(self, sent_as: str) -> bool:
-        """The same for a take the app sent, wherever it is by now. False if it's being filed at the moment, too."""
+        """The same for a take the app sent, wherever it is by now."""
         take = next((take for take in self.session.takes() if take.get("sent_as") == sent_as), None)
-        if take and take["status"] == "question":
-            return self.session.answer(take["id"], {"delete": True})
+        if take and take["status"] != "filed":
+            discard(self.session, self.songs, take["id"])
+            return True
         if found := self.songs.sent(sent_as):
             return self.delete(found[0], found[2].name)
         for raw in self.songs.waiting():
-            if self.songs.noted(raw).sent_as == sent_as and (not take or take["status"] in ("failed", "kept", "short")):
+            if self.songs.noted(raw).sent_as == sent_as:
                 self.songs.discard(raw)
-                self.session.remove(raw.name)
                 return True
         return False
 
@@ -641,6 +674,7 @@ class _Handler(BaseHTTPRequestHandler):
             value = asked.get(name, [""])[0]
             return int(value) if value.isascii() and value.isdigit() and len(value) < 7 else None
 
+        body = self._body(MAX_AUDIO_BYTES)  # first: refused before it's all come, the page may not get to read why
         tuning = next((t for t in tuner.TUNINGS if t.name == asked.get("tuning", [""])[0]), None)
         if tuning is None:
             return self._json(404, error="that isn't a known tuning")
@@ -649,7 +683,7 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(400, error="the page didn't say how fast its microphone samples")
         if "string" in asked and (string is None or string >= len(tuning.strings)):
             return self._json(400, error="that tuning has no such string")
-        if (body := self._body(MAX_AUDIO_BYTES)) is None or len(body) % 2:
+        if body is None or len(body) % 2:
             return self._json(400, error="that isn't the page's audio")
         sounding = tuner.heard(np.frombuffer(body, "<i2").astype(np.float32) / 32768, rate)
         self._json(200, reading=tuner.state(tuning, sounding, string))

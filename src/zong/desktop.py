@@ -148,10 +148,6 @@ class Session(phone.Session):
         super().remove(take)
         self.show()
 
-    def status(self, take) -> str | None:
-        with self._changed:
-            return self._takes[take]["status"] if take in self._takes else None
-
     def show(self) -> None:
         with self._changed:  # so that they're sent in the order they changed
             self._say("takes", takes=self.takes())
@@ -485,12 +481,10 @@ class App:
 
     def _discard(self, take: str) -> None:
         """A take of this session that isn't filed."""
-        if self.session.status(take) not in ("short", "failed", "kept", "skipped"):
+        if self.session.status(take) in (None, "filed"):
             return
-        if (raw := self.songs.incoming / take).exists():  # not one you added: that's yours
-            self.songs.discard(raw)
-            Window(self.say).deleted()
-        self.session.remove(take)
+        phone.discard(self.session, self.songs, take)
+        Window(self.say).deleted()
         self.count_waiting()
 
     def _refresh(self) -> None:

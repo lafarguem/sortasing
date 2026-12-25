@@ -33,7 +33,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.lafarguem.zong.Zong
 import io.github.lafarguem.zong.library.Filed
 import io.github.lafarguem.zong.library.Line
@@ -83,12 +85,12 @@ import java.io.IOException
     Box(Modifier.offset(x = 11.dp, y = (-8).dp)) { delete() }  // its icon is in line with the edge, and the name
 }
 
-/** How it rated, and what that's made of: those there are. */
+/** How it rated, on the line of the others' names, and what that's made of: those there are. */
 @Composable private fun Scores(rating: Double?, pitch: Double? = null, timing: Double? = null) {
     if (rating == null && pitch == null && timing == null) return
     Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-        if (rating != null) Text(outOfTen(rating), Type.page, modifier = Modifier.alignByBaseline())
-        for ((name, score) in listOf("Pitch" to pitch, "Timing" to timing)) if (score != null) Column(Modifier.alignByBaseline()) {
+        if (rating != null) Text(outOfTen(rating), Type.page.copy(fontSize = 59.sp, lineHeight = 59.sp), modifier = Modifier.alignBy(LastBaseline))  // from their top to under their names
+        for ((name, score) in listOf("Pitch" to pitch, "Timing" to timing)) if (score != null) Column(Modifier.alignBy(LastBaseline)) {
             Text(outOfTen(score), Type.title)
             Text(name, Type.small, colors.dim)
         }

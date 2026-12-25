@@ -1,13 +1,16 @@
 //! What the phone app works out by itself: your pitch as you sing, a guitar's strings, how a melody goes, and the files
 //! takes are recorded in. It does what zong's Python does on the Mac, and is checked against it (tests/).
 
+pub mod chords;
 mod compare;
+pub mod instrument;
 mod live;
 mod lyrics;
 mod mel;
 mod melody;
 mod rating;
 mod sound;
+mod spectrum;
 mod tuner;
 mod wav;
 
