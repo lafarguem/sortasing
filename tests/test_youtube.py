@@ -6,8 +6,8 @@ import sys
 
 import pytest
 
-from sortasing import youtube
-from sortasing.youtube import Video
+from zong import youtube
+from zong.youtube import Video
 
 FAKE_YT_DLP = """#!{python}
 import json, sys

@@ -5,7 +5,7 @@ import pytest
 import sounddevice as sd
 from typer.testing import CliRunner
 
-from sortasing import cli, config, genius, rating, widgets
+from zong import cli, config, genius, rating, widgets
 
 DEVICES = [
     {"name": "Galaxy Buds2 Pro", "max_input_channels": 1},
@@ -60,12 +60,12 @@ def test_init_saves_folder_microphone_and_a_working_token(setup, tmp_path):
 
 
 def test_first_run_works_by_pressing_enter_at_every_question(setup, tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))  # so the default ~/Music/Sortasing lands in the test folder
+    monkeypatch.setenv("HOME", str(tmp_path))  # so the default ~/Music/Zong lands in the test folder
     result = setup("", "", "", "", tokens=[""])
 
     assert result.exit_code == 0, result.output
     assert config.load() == config.Config(device="MacBook Pro Microphone")  # every other answer is the default
-    assert (tmp_path / "Music" / "Sortasing").is_dir()
+    assert (tmp_path / "Music" / "Zong").is_dir()
 
 
 def test_running_init_again_keeps_previous_answers(setup, tmp_path):
@@ -123,7 +123,7 @@ def text(result):
 
 @pytest.mark.parametrize("chosen", ["MacBook Pro Microphone", "2"])  # a name or a number, as with `rec --device`
 def test_devices_marks_the_microphone_rec_would_use(setup, monkeypatch, chosen):
-    monkeypatch.setenv("SORTASING_DEVICE", chosen)
+    monkeypatch.setenv("ZONG_DEVICE", chosen)
     result = CliRunner().invoke(cli.app, ["devices"])
 
     assert result.exit_code == 0, result.output
@@ -189,7 +189,7 @@ def test_settings_left_at_their_defaults_arent_saved():
     saved = config.PATH.read_text()
     assert "pitch_" not in saved and "timing_best_percent" not in saved and "timing_worst_percent = 8" in saved
     config.save(config.Config(pitch_weight_percent=75))
-    assert config.PATH.read_text() == "library = \"~/Music/Sortasing\"\ntake_format = \"mp3\"\npitch_weight_percent = 75\n"
+    assert config.PATH.read_text() == "library = \"~/Music/Zong\"\ntake_format = \"mp3\"\npitch_weight_percent = 75\n"
 
 
 @pytest.mark.parametrize("keys", [None, ["down", "enter", "enter", "enter"]])  # typed, or with the arrow keys
@@ -211,7 +211,7 @@ def test_a_take_format_typed_by_hand_is_refused(tmp_path, monkeypatch):
 @pytest.fixture
 def library(tmp_path):
     """A library with a song, its reference, a take waiting to be filed, and Finder's .DS_Store."""
-    old = tmp_path / "Sortasing"
+    old = tmp_path / "Zong"
     (old / "Harbor Lights").mkdir(parents=True)
     (old / "Harbor Lights" / "2026-06-01_20-00.mp3").write_bytes(b"take")
     (old / "Harbor Lights" / ".reference.json").write_text("{}")
@@ -224,12 +224,12 @@ def library(tmp_path):
 
 
 def test_changing_folder_moves_the_recordings_when_asked(setup, library, tmp_path):
-    new = tmp_path / "Elsewhere" / "Sortasing"
+    new = tmp_path / "Elsewhere" / "Zong"
     result = setup(str(new), "y", "", "", "", tokens=[""])
 
     assert result.exit_code == 0, result.output
     said = " ".join(result.output.split())
-    assert "Left there, Sortasing won't see them" in said and "Moved your recordings to" in said
+    assert "Left there, Zong won't see them" in said and "Moved your recordings to" in said
     assert (new / "Harbor Lights" / "2026-06-01_20-00.mp3").read_bytes() == b"take"
     assert (new / "Harbor Lights" / ".reference.json").exists() and (new / ".incoming" / "raw.wav").exists()
     assert not library.exists()  # emptied, Finder's .DS_Store included
@@ -272,14 +272,15 @@ def test_arrow_keys_pick_whether_to_move(setup, library, tmp_path):
     assert (new / "Harbor Lights").is_dir() and not library.exists()
 
 
-def test_settings_from_when_it_was_called_woodshed_are_kept(tmp_path, monkeypatch):
-    before = tmp_path / "woodshed"
+@pytest.mark.parametrize("name", ["woodshed", "sortasing"])
+def test_settings_from_when_it_was_called_otherwise_are_kept(name, tmp_path, monkeypatch):
+    before = tmp_path / name
     (before / "phone").mkdir(parents=True)
     (before / "phone" / "secret").write_text("the link's")
     (before / "config.toml").write_text('library = "~/Music/Woodshed"\n')
-    monkeypatch.setattr(config, "PATH", tmp_path / "sortasing" / "config.toml")
+    monkeypatch.setattr(config, "PATH", tmp_path / "zong" / "config.toml")
     assert config.exists() and config.load().library == "~/Music/Woodshed"
-    assert (tmp_path / "sortasing" / "phone" / "secret").read_text() == "the link's" and not before.exists()
+    assert (tmp_path / "zong" / "phone" / "secret").read_text() == "the link's" and not before.exists()
 
     before.mkdir()  # there's one of each: the new one's is kept
     (before / "config.toml").write_text('library = "~/Other"\n')
@@ -289,6 +290,8 @@ def test_settings_from_when_it_was_called_woodshed_are_kept(tmp_path, monkeypatc
 def test_without_settings_the_former_default_library_is_kept(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DEFAULT_LIBRARY", str(tmp_path / "new"))
     assert config.load().library == str(tmp_path / "new")
+    (tmp_path / "first").mkdir()
+    assert config.load().library == str(tmp_path / "first")
     (tmp_path / "former").mkdir()
     assert config.load().library == str(tmp_path / "former")
     (tmp_path / "new").mkdir()

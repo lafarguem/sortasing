@@ -1,4 +1,4 @@
-"""What Sortasing's work tells whoever asked for it: the terminal (cli.Terminal), or an app.
+"""What Zong's work tells whoever asked for it: the terminal (cli.Terminal), or an app.
 
 Filing, rating and references (filing.py, feedback.py, references.py) never print and never ask: they return what
 they made, raise what stopped them, and tell a Listener what happens meanwhile. This one says nothing: a front end
@@ -10,8 +10,8 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from sortasing.filing import Filed
-    from sortasing.library import Reference
+    from zong.filing import Filed
+    from zong.library import Reference
 
 
 class Listener:

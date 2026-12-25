@@ -1,6 +1,6 @@
-//! Sortasing's window. The work is done by its Python side (src/sortasing/desktop.py), which this installs
+//! Zong's window. The work is done by its Python side (src/zong/desktop.py), which this installs
 //! (install.rs) and starts, and which the page talks to in JSON lines: what the page sends goes to its stdin, and
-//! what it says on stdout comes back to the page as "sortasing" events. It stops by itself when its stdin closes, so
+//! what it says on stdout comes back to the page as "zong" events. It stops by itself when its stdin closes, so
 //! when the app does.
 //!
 //! This adds a few events of its own: "install" (first: nothing is installed yet; else an update needs other
@@ -23,7 +23,7 @@ use install::{Installation, Working};
 
 /// Run by `tauri dev`: this checkout's own Python, with the ffmpeg on your PATH.
 const CHECKOUT_PYTHON: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../.venv/bin/python");
-const RELEASE: &str = "https://github.com/lafarguem/sortasing/releases/latest";
+const RELEASE: &str = "https://github.com/lafarguem/zong/releases/latest";
 /// How much of what Python last said on stderr is shown if it stops.
 const LAST_WORDS: usize = 12;
 
@@ -34,12 +34,12 @@ struct Engine(Mutex<Option<ChildStdin>>);
 struct Installing(AtomicBool);
 
 fn say(app: &AppHandle, said: Value) {
-    let _ = app.emit("sortasing", said);
+    let _ = app.emit("zong", said);
 }
 
-/// Python, ready to run; None if it has to be installed first. SORTASING_PYTHON picks another than the app's.
+/// Python, ready to run; None if it has to be installed first. ZONG_PYTHON picks another than the app's.
 fn python(app: &AppHandle) -> Result<Option<Command>, String> {
-    if let Ok(chosen) = std::env::var("SORTASING_PYTHON") {
+    if let Ok(chosen) = std::env::var("ZONG_PYTHON") {
         return Ok(Some(Command::new(chosen)));
     }
     if tauri::is_dev() {
@@ -66,24 +66,24 @@ fn start(app: AppHandle, engine: State<Engine>) -> Result<(), String> {
     let Some(mut python) = python(&app)? else {
         return Ok(());
     };
-    // What it installs by itself (src/sortasing/ytdlp.py), and which version of the app this is.
+    // What it installs by itself (src/zong/ytdlp.py), and which version of the app this is.
     if let (Ok(data), Ok(program)) = (app.path().app_data_dir(), std::env::current_exe()) {
         let uv = program.with_file_name("uv");
         if uv.exists() {
-            python.env("SORTASING_DATA", data).env("SORTASING_UV", uv);
+            python.env("ZONG_DATA", data).env("ZONG_UV", uv);
         }
     }
     let mut child = python
         .env(
-            "SORTASING_APP_VERSION",
+            "ZONG_APP_VERSION",
             app.package_info().version.to_string(),
         )
-        .args(["-m", "sortasing.desktop"])
+        .args(["-m", "zong.desktop"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("Can't start Sortasing's Python: {e}"))?;
+        .map_err(|e| format!("Can't start Zong's Python: {e}"))?;
     *stdin = child.stdin.take();
     let (stdout, stderr) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
 
@@ -149,12 +149,12 @@ fn install(app: AppHandle, installing: State<Installing>) -> Result<(), String> 
     Ok(())
 }
 
-/// Tells Python to do something (see src/sortasing/desktop.py).
+/// Tells Python to do something (see src/zong/desktop.py).
 #[tauri::command]
 fn send(asked: Value, engine: State<Engine>) -> Result<(), String> {
     match engine.0.lock().unwrap().as_mut() {
         Some(stdin) => tell(stdin, &asked),
-        None => Err("Sortasing's Python isn't running".into()),
+        None => Err("Zong's Python isn't running".into()),
     }
 }
 
@@ -229,7 +229,7 @@ fn main() {
             open_release
         ])
         .build(tauri::generate_context!())
-        .expect("Sortasing couldn't open its window")
+        .expect("Zong couldn't open its window")
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 if let Some(mut uv) = app.state::<Working>().0.lock().unwrap().take() {

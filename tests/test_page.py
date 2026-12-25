@@ -31,7 +31,7 @@ globalThis.fetch = () => new Promise(() => {});
                                            ('{ only: "replay" }', "?key=k"), ("{}", "?in=app&key=k&tab=sing"),
                                            ("{}", "?in=app&key=k&tab=replay&song=a&take=1")])
 def test_the_pages_script_starts(shown, search, tmp_path):
-    page = resources.files("sortasing").joinpath("phone.html").read_text()
+    page = resources.files("zong").joinpath("phone.html").read_text()
     [script] = re.findall(r"<script>(.*?)</script>", page, re.S)
     (tmp_path / "page.js").write_text(BROWSER % (shown, search) + "(() => {" + script + "})();")
     ran = subprocess.run(["node", str(tmp_path / "page.js")], capture_output=True, text=True, timeout=20)

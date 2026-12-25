@@ -7,8 +7,8 @@ import time
 
 import pytest
 
-from sortasing import youtube, ytdlp
-from sortasing.listener import Listener
+from zong import youtube, ytdlp
+from zong.listener import Listener
 
 UV = """#!/bin/sh
 echo "$@" >> "{log}"

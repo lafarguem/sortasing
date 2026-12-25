@@ -1,4 +1,4 @@
-"""Singing along to a song's reference recording, your pitch drawn as you sing (`sorta serve`, the page's Sing
+"""Singing along to a song's reference recording, your pitch drawn as you sing (`zong serve`, the page's Sing
 tab): the recording plays in your headphones, its singer's melody scrolls by, and what you sing is drawn over it,
 a fifth of a second behind you. You can play your instrument along. Nothing is recorded.
 
@@ -85,7 +85,7 @@ class Live:
         A440 (None: no voice), how sure (0-1)]."""
         from scipy.signal import resample_poly
 
-        from sortasing import rmvpe
+        from zong import rmvpe
 
         self._heard += len(samples)
         self._audio = np.concatenate([self._audio, samples])[-int((WINDOW_SECONDS + 0.02) * self.rate):]
@@ -166,7 +166,7 @@ def written(text: list[str], melody, sung: list[list] | None = None,
     doesn't write, moved by how far apart the two usually are, and for a line where the tab is off (_APART).
     None if they aren't this recording's lyrics: fewer than MIN_HEARD of its heard words are in them, and of the
     tab's."""
-    from sortasing.lyrics import words as split
+    from zong.lyrics import words as split
 
     theirs = [(word, n) for n, line in enumerate(text) for word in split(line)]
     heard = melody.words

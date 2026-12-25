@@ -1,4 +1,4 @@
-"""Tuning a guitar (`sorta tune`, and the Tune tab of `sorta serve`'s page): pluck a string, and it says which string
+"""Tuning a guitar (`zong tune`, and the Tune tab of `zong serve`'s page): pluck a string, and it says which string
 of the tuning it takes it for, and how far from it you are. Nothing is recorded.
 
 - The pitch is found as tuners find it (YIN: the shortest time after which the sound repeats itself), not by the
@@ -256,7 +256,7 @@ def run(console, tuning: Tuning, device: int | str | None = None) -> None:
     from rich.console import Group
     from rich.live import Live
 
-    from sortasing import terminal
+    from zong import terminal
 
     microphone = sd.query_devices(device, "input")
     microphones = [d for d in sd.query_devices() if d["max_input_channels"] > 0]

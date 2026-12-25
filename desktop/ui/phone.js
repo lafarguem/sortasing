@@ -1,4 +1,4 @@
-// The Phone view: the page to record from your phone (src/sortasing/phone.py), which this app puts up on your Wi-Fi.
+// The Phone view: the page to record from your phone (src/zong/phone.py), which this app puts up on your Wi-Fi.
 "use strict";
 
 heard.phone = ({ on, links, code, why }) => {
@@ -18,7 +18,7 @@ heard.phone = ({ on, links, code, why }) => {
         + "anyway. If macOS asks whether to accept incoming connections, allow them. Whoever has the link can use the page, "
         + "so keep it to yourself.", "dim"),
       button("Turn it off", () => send("phone", { on: false })),
-      make("p", "It's up whenever Sortasing is open and the Mac awake.", "dim"));
+      make("p", "It's up whenever Zong is open and the Mac awake.", "dim"));
   } else parts.push(button(why ? "Try again" : "Turn it on", () => send("phone", { on: true })));
   $("phone-view").replaceChildren(...parts);
 };

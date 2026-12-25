@@ -7,7 +7,7 @@ from rich.console import Console, Group
 from rich.live import Live
 from rich.text import Text
 
-from sortasing import terminal
+from zong import terminal
 
 _SLIDER_WIDTH = 36
 

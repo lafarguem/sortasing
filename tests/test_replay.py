@@ -1,4 +1,4 @@
-"""Replaying a take over its song's melody (`sorta replay`): laying the melody along takes made up note by note,
+"""Replaying a take over its song's melody (`zong replay`): laying the melody along takes made up note by note,
 and the page that shows it."""
 
 import http.client
@@ -14,8 +14,8 @@ import pytest
 from conftest import add_take
 from test_melody import LINES, sing
 
-from sortasing import replay
-from sortasing.replay import Followed
+from zong import replay
+from zong.replay import Followed
 
 HOP = 0.02
 
@@ -176,13 +176,13 @@ def painted(melody, up: float = 0.0, seconds: float = 30.0) -> list[float | None
 
 
 @pytest.fixture
-def replayed(sorta, tone, monkeypatch):
-    """Harbor Lights with a reference and a take, played 2 semitones up; `sorta replay` shows `.shown` at `.opened`
+def replayed(zong, tone, monkeypatch):
+    """Harbor Lights with a reference and a take, played 2 semitones up; `zong replay` shows `.shown` at `.opened`
     until Ctrl+C (at once)."""
     hum = np.zeros(8000, np.float32)
-    path = add_take(sorta.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
-    sorta.library.save_melody(path, sing(shift=2))
-    sorta.library.set_reference("Harbor Lights", sing(), "original.mp3", contour=painted(sing()),
+    path = add_take(zong.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
+    zong.library.save_melody(path, sing(shift=2))
+    zong.library.set_reference("Harbor Lights", sing(), "original.mp3", contour=painted(sing()),
                                stems=SimpleNamespace(accompaniment=hum, vocals=hum, rate=8000))
     seen = SimpleNamespace(shown=None, opened=[], sung=painted(sing(shift=2), up=-12), path=path)
 
@@ -204,8 +204,8 @@ def replayed(sorta, tone, monkeypatch):
     return seen
 
 
-def test_shed_replay_lays_the_melody_along_the_latest_take_and_opens_its_page(sorta, replayed):
-    result = sorta("replay", "harbor")
+def test_shed_replay_lays_the_melody_along_the_latest_take_and_opens_its_page(zong, replayed):
+    result = zong("replay", "harbor")
 
     output = " ".join(result.output.split())
     assert result.exit_code == 0, result.output
@@ -221,39 +221,39 @@ def test_shed_replay_lays_the_melody_along_the_latest_take_and_opens_its_page(so
     assert replayed.shown.audio[:3] in (b"ID3", b"\xff\xfb\x90") or replayed.shown.audio[0] == 0xFF  # an mp3
 
 
-def test_shed_replay_says_where_the_voice_sits_and_when_it_sings_in_another_key(sorta, replayed):
+def test_shed_replay_says_where_the_voice_sits_and_when_it_sings_in_another_key(zong, replayed):
     def sings(take):
-        sorta.library.save_melody(replayed.path, take)
+        zong.library.save_melody(replayed.path, take)
         replayed.sung = painted(take)
 
     sings(sing(shift=2, off=-0.4))
     assert "Your voice sits about 40¢ under the melody all through: the page can move the melody there" in " ".join(
-        sorta("replay", "harbor").output.split())
+        zong("replay", "harbor").output.split())
     assert replayed.shown.shown()["sits"] and replayed.shown.lean == pytest.approx(-0.4, abs=0.02)
 
     sings(sing(shift=2, voice_shift=7))  # the chords say 2 semitones up, the voice sings 7 up
-    output = " ".join(sorta("replay", "harbor", "--take", "1", "--port", "9000").output.split())
+    output = " ".join(zong("replay", "harbor", "--take", "1", "--port", "9000").output.split())
     assert "Your instrument plays 2 semitones over the reference, so the melody was moved to match." in output
     assert ("All through, you sing the melody about 5 semitones over where your instrument plays it: it's drawn where "
             "you sing it.") in output
     assert replayed.port == 9000 and (replayed.shown.key, replayed.shown.apart) == (2, 5)
 
 
-def test_shed_replay_needs_a_take_and_a_reference_that_keeps_the_melody_all_through(sorta, replayed, tone):
-    assert "“Harbor Lights” has 1 take: --take goes from 1 to 1." in sorta("replay", "harbor", "-t", "3").output
-    sorta.library.set_reference("Harbor Lights", sing(), "original.mp3")  # as before v0.9
-    result = sorta("replay", "harbor")
-    assert result.exit_code == 1 and "Set it again: sorta reference 'Harbor Lights' --search" in " ".join(
+def test_shed_replay_needs_a_take_and_a_reference_that_keeps_the_melody_all_through(zong, replayed, tone):
+    assert "“Harbor Lights” has 1 take: --take goes from 1 to 1." in zong("replay", "harbor", "-t", "3").output
+    zong.library.set_reference("Harbor Lights", sing(), "original.mp3")  # as before v0.9
+    result = zong("replay", "harbor")
+    assert result.exit_code == 1 and "Set it again: zong reference 'Harbor Lights' --search" in " ".join(
         result.output.split())
-    add_take(sorta.library, tone, "Winter Town", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
-    result = sorta("replay", "winter")
+    add_take(zong.library, tone, "Winter Town", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
+    result = zong("replay", "winter")
     assert result.exit_code == 1 and "“Winter Town” has no reference melody to replay a take over." in result.output
     assert replayed.opened == []
 
 
 @pytest.fixture
 def page():
-    """`sorta replay`'s page, on a free port."""
+    """`zong replay`'s page, on a free port."""
     shown = replay.Replay("Harbor Lights", "take 2 of 3", [None, -3.0], [None, -3.5], [[0.0, 0.5, -3.0]],
                           [{"text": "Fall back", "start": 0.0, "end": 0.5, "words": [["fall", 0.0, 0.5]]}], 2, 0,
                           -0.5, b"the take")
@@ -273,15 +273,15 @@ def get(port: int, path: str, host: str | None = None) -> tuple[int, bytes]:
 
 def test_the_page_gets_the_take_and_what_to_draw_over_it(page):
     status, body = get(page, "/")
-    assert status == 200 and b'<body data-only="replay">' in body and b'id="tab-replay"' in body  # sorta serve's page
+    assert status == 200 and b'<body data-only="replay">' in body and b'id="tab-replay"' in body  # zong serve's page
     status, body = get(page, "/replay/take")
     assert status == 200 and json.loads(body) == {
         "title": "Harbor Lights", "take": "take 2 of 3", "lean": -0.5, "sits": True, "notes": [[0.0, 0.5, -3.0]],
         "lines": [{"text": "Fall back", "start": 0.0, "end": 0.5, "words": [["fall", 0.0, 0.5]]}],
         "contour": {"hop": HOP, "pitch": [None, -3.5]}, "sung": {"hop": HOP, "pitch": [None, -3.0]}}
     assert get(page, "/replay/audio") == (200, b"the take")
-    assert get(page, "/takes")[0] == 404  # nothing else of sorta serve's
-    assert get(page, "/replay/take", host="sortasing.example")[0] == 404  # a site whose name leads here
+    assert get(page, "/takes")[0] == 404  # nothing else of zong serve's
+    assert get(page, "/replay/take", host="zong.example")[0] == 404  # a site whose name leads here
 
 
 def test_takes_replayed_from_the_phone_are_laid_once_and_the_latest_few_kept():
@@ -296,31 +296,31 @@ def test_takes_replayed_from_the_phone_are_laid_once_and_the_latest_few_kept():
     assert laid == [1, 2, 3, 4, 1]  # the first one was let go, three takes on
 
 
-def test_shed_serve_replays_any_take_of_a_song_whose_reference_keeps_its_melody(sorta, replayed, monkeypatch, tone):
+def test_shed_serve_replays_any_take_of_a_song_whose_reference_keeps_its_melody(zong, replayed, monkeypatch, tone):
     from test_phone import FakeServer
 
-    from sortasing import phone
+    from zong import phone
 
     served, devices = [], []
     monkeypatch.setattr(phone, "Server", lambda *args, **kwargs: served.append(kwargs["replay"]) or FakeServer(*args))
     monkeypatch.setattr(replay, "sung", lambda path, device=None: devices.append(device) or replayed.sung)
-    add_take(sorta.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 2, 21, 0), LINES)  # filed without its words
-    add_take(sorta.library, tone, "Winter Town", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)  # no reference
+    add_take(zong.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 2, 21, 0), LINES)  # filed without its words
+    add_take(zong.library, tone, "Winter Town", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)  # no reference
 
-    result = sorta("serve")
+    result = zong("serve")
 
     assert "Replay, on the page, plays one of your takes of those songs" in " ".join(result.output.split())
     assert served[0].songs() == [{"title": "Harbor Lights", "takes": ["2026-06-01 20:00", "2026-06-02 21:00"]}]
     shown = served[0].take("Harbor Lights", 1)
     assert shown.take == "take 1 of 2, recorded 2026-06-01 20:00" and shown.key == 2 and devices == ["cpu"]
-    assert served[0].take("Harbor Lights", 2).key == 0 and sorta.transcribed == []  # laid by its melody alone
+    assert served[0].take("Harbor Lights", 2).key == 0 and zong.transcribed == []  # laid by its melody alone
     for title, number in (("Harbor Lights", 3), ("Harbor Lights", 0), ("Winter Town", 1), ("Gravel Road", 1)):
         with pytest.raises(ValueError):
             served[0].take(title, number)
 
 
 def test_a_take_kept_as_apple_lossless_is_played_as_an_mp3(tone, tmp_path):
-    from sortasing import audio
+    from zong import audio
 
     audio.export(tone, tmp_path / "take.m4a", 0, 3)
     audio.export(tone, tmp_path / "take.mp3", 0, 3)

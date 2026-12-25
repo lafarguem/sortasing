@@ -1,4 +1,4 @@
-"""Recording from a phone (`sorta serve`): the page, and the takes it sends, over a real HTTPS connection."""
+"""Recording from a phone (`zong serve`): the page, and the takes it sends, over a real HTTPS connection."""
 
 import http.client
 import json
@@ -17,13 +17,13 @@ import pytest
 from conftest import SONGS, add_take, mishear, recording
 from test_melody import LINES, sing
 
-from sortasing import along, audio, cli, config, filing, isolate, phone, rmvpe
-from sortasing.library import Library
+from zong import along, audio, cli, config, filing, isolate, phone, rmvpe
+from zong.library import Library
 
 
 @pytest.fixture
 def server(tmp_path):
-    """`sorta serve`'s server on a free port, for a library in tmp_path."""
+    """`zong serve`'s server on a free port, for a library in tmp_path."""
     songs = Library(tmp_path / "lib")
     cert, key, secret = phone.credentials(tmp_path / "phone")
     received = []
@@ -37,7 +37,7 @@ def server(tmp_path):
 
 def request(server, method, path, body=None, headers=None):
     connection = http.client.HTTPSConnection("127.0.0.1", server.port, context=ssl._create_unverified_context(),
-                                             timeout=30)  # the certificate is Sortasing's own, as the phone sees it
+                                             timeout=30)  # the certificate is Zong's own, as the phone sees it
     connection.request(method, path, body=body, headers=headers or {})
     response = connection.getresponse()
     return response.status, response.read()
@@ -52,7 +52,7 @@ def until(condition, seconds=10):
 
 
 def upload(server, body, key=None, started=None, content_type="audio/webm"):
-    headers = {"X-Sortasing-Key": server.secret if key is None else key, "Content-Type": content_type}
+    headers = {"X-Zong-Key": server.secret if key is None else key, "Content-Type": content_type}
     if started:
         headers["X-Recorded-At"] = str(int(started.timestamp() * 1000))
     status, answer = request(server, "POST", "/takes", body, headers)
@@ -103,7 +103,7 @@ def test_a_take_from_the_phone_waits_to_be_filed(server, tmp_path):
 ])
 def test_a_take_that_isnt_worth_keeping_is_refused(server, tmp_path, sent, status, error):
     if sent == "too much":  # refused as soon as its size is known: only the size is sent
-        answer = request(server, "POST", "/takes", headers={"X-Sortasing-Key": server.secret, "Content-Length": "6000000"})
+        answer = request(server, "POST", "/takes", headers={"X-Zong-Key": server.secret, "Content-Length": "6000000"})
         answer = answer[0], json.loads(answer[1])
     else:
         body = {"silence": lambda: recorded(tmp_path, "anullsrc=r=48000:cl=mono", 5), "not audio": lambda: b"hello",
@@ -140,36 +140,36 @@ class FakeServer:
         pass
 
 
-def test_shed_serve_shows_the_link_and_what_to_expect(sorta, monkeypatch):
+def test_shed_serve_shows_the_link_and_what_to_expect(zong, monkeypatch):
     monkeypatch.setattr(phone, "Server", FakeServer)
     monkeypatch.setattr(phone, "addresses", lambda: ["192.168.1.23", "10.0.0.5"])
 
-    result, later = sorta("serve"), sorta("serve", "--later")
+    result, later = zong("serve"), zong("serve", "--later")
 
     assert result.exit_code == 0, result.output
-    secret = (sorta.library.root.parent / "settings" / "phone" / "secret").read_text()
+    secret = (zong.library.root.parent / "settings" / "phone" / "secret").read_text()
     assert f"https://192.168.1.23:{phone.PORT}/?key={secret}" in result.output
     output = " ".join(result.output.split())
     assert f"another of this Mac's networks: https://10.0.0.5:{phone.PORT}/?key={secret}" in output
     assert "Go on anyway (Advanced, then Proceed)" in output and "▀" in result.output  # the QR code
     assert "filed here as they come, and the page shows how they rated" in output
-    assert "wait here to be filed: file them with sorta add" in " ".join(later.output.split())
+    assert "wait here to be filed: file them with zong add" in " ".join(later.output.split())
 
 
-def test_a_take_left_half_filed_waits_to_be_filed_again(sorta, monkeypatch):
+def test_a_take_left_half_filed_waits_to_be_filed_again(zong, monkeypatch):
     monkeypatch.setattr(phone, "Server", FakeServer)
-    stuck = sorta.library.incoming / "2026-09-22_18-30-00.wav.filing"  # `sorta serve` stopped for good while filing it
+    stuck = zong.library.incoming / "2026-09-22_18-30-00.wav.filing"  # `zong serve` stopped for good while filing it
     stuck.write_bytes(b"")
-    sorta("serve")
-    assert [p.name for p in sorta.library.waiting()] == ["2026-09-22_18-30-00.wav"]
+    zong("serve")
+    assert [p.name for p in zong.library.waiting()] == ["2026-09-22_18-30-00.wav"]
 
 
-def test_a_port_in_use_is_reported(sorta, monkeypatch):
+def test_a_port_in_use_is_reported(zong, monkeypatch):
     def taken(*args, **kwargs):
         raise OSError(48, "Address already in use")
 
     monkeypatch.setattr(phone, "Server", taken)
-    result = sorta("serve", "--port", "8765")
+    result = zong("serve", "--port", "8765")
     assert result.exit_code == 1 and "Can't use port 8765: Address already in use" in " ".join(result.output.split())
 
 
@@ -238,7 +238,7 @@ def test_the_page_follows_its_takes_and_answers_questions(server):
     server_session.add(take, datetime(2026, 9, 22, 18, 30), 30, "waiting")
     threading.Thread(target=lambda: server_session.ask(take.name, ["Harbor Lights (your songs)"]), daemon=True).start()
     until(lambda: server_session.takes()[0]["status"] == "question")
-    key = {"X-Sortasing-Key": server.secret}
+    key = {"X-Zong-Key": server.secret}
 
     status, answer = request(server, "GET", "/takes", headers=key)
     assert status == 200 and json.loads(answer)["takes"][0]["options"] == ["Harbor Lights (your songs)"]
@@ -250,19 +250,19 @@ def test_the_page_follows_its_takes_and_answers_questions(server):
 
 
 @pytest.fixture
-def phone_take(sorta, tmp_path):
+def phone_take(zong, tmp_path):
     """A take from the phone, waiting to be filed, and the session the page follows it by."""
-    raw = sorta.library.raw_path(datetime(2026, 9, 22, 18, 30))
+    raw = zong.library.raw_path(datetime(2026, 9, 22, 18, 30))
     shutil.copy(recording(tmp_path, "sent.wav"), raw)
     session = phone.Session()
     session.add(raw, datetime(2026, 9, 22, 18, 30), 25, "waiting")
     return SimpleNamespace(raw=raw, session=session, file=lambda: filing.file_sent(
-        raw, sorta.library, config.load(), session, None, cli.terminal))
+        raw, zong.library, config.load(), session, None, cli.terminal))
 
 
-def test_a_take_from_the_phone_is_filed_and_its_rating_shown_there(sorta, phone_take, tone, rng):
-    add_take(sorta.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), mishear(SONGS["Harbor Lights"], 0.3, rng))
-    sorta.heard = mishear(SONGS["Harbor Lights"], 0.3, rng, keep=0.6)
+def test_a_take_from_the_phone_is_filed_and_its_rating_shown_there(zong, phone_take, tone, rng):
+    add_take(zong.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), mishear(SONGS["Harbor Lights"], 0.3, rng))
+    zong.heard = mishear(SONGS["Harbor Lights"], 0.3, rng, keep=0.6)
 
     phone_take.file()
 
@@ -270,26 +270,26 @@ def test_a_take_from_the_phone_is_filed_and_its_rating_shown_there(sorta, phone_
     assert take["status"] == "filed", take
     assert take["result"]["song"] == "Harbor Lights" and (take["result"]["take"], take["result"]["of"]) == (2, 2)
     assert take["result"]["rating"].startswith("Rated 9.2/10 · pitch 10.0/10 (10¢ off) · timing 8.0/10")
-    assert sorta.library.waiting() == [] and list(sorta.library.incoming.iterdir()) == []
+    assert zong.library.waiting() == [] and list(zong.library.incoming.iterdir()) == []
 
 
 @pytest.mark.parametrize("answer, song", [({"name": "Gravel Road"}, "Gravel Road"), ({"unsorted": True}, None)])
-def test_the_phone_is_asked_when_the_song_isnt_clear(sorta, phone_take, rng, answer, song):
-    sorta.heard = mishear(SONGS["Gravel Road"], 0.3, rng)  # a song you haven't filed yet: nothing to go by
+def test_the_phone_is_asked_when_the_song_isnt_clear(zong, phone_take, rng, answer, song):
+    zong.heard = mishear(SONGS["Gravel Road"], 0.3, rng)  # a song you haven't filed yet: nothing to go by
     filing = threading.Thread(target=phone_take.file, daemon=True)
     filing.start()
     until(lambda: phone_take.session.takes()[0]["status"] == "question")
-    assert sorta.library.waiting() == []  # set aside while it's being filed: `sorta add` can't file it twice
+    assert zong.library.waiting() == []  # set aside while it's being filed: `zong add` can't file it twice
 
     assert phone_take.session.answer(phone_take.raw.name, answer)
     filing.join(30)
 
     assert phone_take.session.takes()[0]["status"] == "filed"
-    assert (len(sorta.library.takes_of(song)) if song else len(sorta.library.unsorted())) == 1
+    assert (len(zong.library.takes_of(song)) if song else len(zong.library.unsorted())) == 1
 
 
-def test_stopping_before_the_phone_answers_leaves_the_take_waiting(sorta, phone_take, rng):
-    sorta.heard = ["la la la"]
+def test_stopping_before_the_phone_answers_leaves_the_take_waiting(zong, phone_take, rng):
+    zong.heard = ["la la la"]
     filing = threading.Thread(target=phone_take.file, daemon=True)
     filing.start()
     until(lambda: phone_take.session.takes()[0]["status"] == "question")
@@ -298,11 +298,11 @@ def test_stopping_before_the_phone_answers_leaves_the_take_waiting(sorta, phone_
     filing.join(30)
 
     assert phone_take.session.takes()[0]["status"] == "kept"
-    assert sorta.library.waiting() == [phone_take.raw] and sorta.library.unsorted() == []
-    assert [p.name for p in sorta.library.incoming.iterdir()] == [phone_take.raw.name]  # nothing else left behind
+    assert zong.library.waiting() == [phone_take.raw] and zong.library.unsorted() == []
+    assert [p.name for p in zong.library.incoming.iterdir()] == [phone_take.raw.name]  # nothing else left behind
 
 
-def test_a_take_that_cant_be_filed_waits_for_shed_add(sorta, phone_take, monkeypatch):
+def test_a_take_that_cant_be_filed_waits_for_shed_add(zong, phone_take, monkeypatch):
     def crash(src, start=0.0, seconds=None):
         raise RuntimeError("Demucs ran out of memory")
 
@@ -311,16 +311,16 @@ def test_a_take_that_cant_be_filed_waits_for_shed_add(sorta, phone_take, monkeyp
 
     [take] = phone_take.session.takes()
     assert take["status"] == "failed" and take["error"].startswith("Demucs ran out of memory. It waits on your Mac")
-    assert sorta.library.waiting() == [phone_take.raw]
+    assert zong.library.waiting() == [phone_take.raw]
 
 
-def test_a_take_sent_from_the_phone_comes_back_filed(sorta, tmp_path, tone, rng):
-    add_take(sorta.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), mishear(SONGS["Harbor Lights"], 0.3, rng))
-    sorta.heard = mishear(SONGS["Harbor Lights"], 0.3, rng, keep=0.6)
+def test_a_take_sent_from_the_phone_comes_back_filed(zong, tmp_path, tone, rng):
+    add_take(zong.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), mishear(SONGS["Harbor Lights"], 0.3, rng))
+    zong.heard = mishear(SONGS["Harbor Lights"], 0.3, rng, keep=0.6)
     cert, key, secret = phone.credentials(tmp_path / "phone")
     session = phone.Session()
-    filer = filing.Filer(sorta.library, config.load(), session, None, cli.terminal)
-    running = phone.Server(sorta.library, secret, cert, key, 0, lambda raw, *_: filer.takes.put(raw), session, filing=True)
+    filer = filing.Filer(zong.library, config.load(), session, None, cli.terminal)
+    running = phone.Server(zong.library, secret, cert, key, 0, lambda raw, *_: filer.takes.put(raw), session, filing=True)
     filer.start()
     threading.Thread(target=running.serve_forever, daemon=True).start()
     server = SimpleNamespace(port=running.server_address[1], secret=secret)
@@ -328,7 +328,7 @@ def test_a_take_sent_from_the_phone_comes_back_filed(sorta, tmp_path, tone, rng)
         status, sent = upload(server, recorded(tmp_path, "sine=frequency=196", 25))
         assert status == 200 and sent["id"]
         for _ in range(300):
-            takes = json.loads(request(server, "GET", "/takes", headers={"X-Sortasing-Key": secret})[1])["takes"]
+            takes = json.loads(request(server, "GET", "/takes", headers={"X-Zong-Key": secret})[1])["takes"]
             if takes[0]["status"] not in ("waiting", "filing"):
                 break
             time.sleep(0.1)
@@ -339,12 +339,12 @@ def test_a_take_sent_from_the_phone_comes_back_filed(sorta, tmp_path, tone, rng)
         running.server_close()
 
 
-def test_the_phone_is_shown_the_lines_furthest_from_the_melody(sorta, phone_take, tone, rng):
+def test_the_phone_is_shown_the_lines_furthest_from_the_melody(zong, phone_take, tone, rng):
     from test_melody import LINES, sing
 
-    add_take(sorta.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
-    sorta.library.set_reference("Harbor Lights", sing(), "original.mp3")
-    sorta.heard, sorta.melody = mishear(SONGS["Harbor Lights"], 0.2, rng), sing(off=-1.0)  # a semitone under
+    add_take(zong.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
+    zong.library.set_reference("Harbor Lights", sing(), "original.mp3")
+    zong.heard, zong.melody = mishear(SONGS["Harbor Lights"], 0.2, rng), sing(off=-1.0)  # a semitone under
 
     phone_take.file()
 
@@ -355,12 +355,12 @@ def test_the_phone_is_shown_the_lines_furthest_from_the_melody(sorta, phone_take
     assert result["closest"] == []  # none is close
 
 
-def test_the_phone_is_shown_the_lines_closest_to_the_melody_too(sorta, phone_take, tone, rng):
+def test_the_phone_is_shown_the_lines_closest_to_the_melody_too(zong, phone_take, tone, rng):
     from test_melody import LINES, lines_off, sing
 
-    add_take(sorta.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
-    sorta.library.set_reference("Harbor Lights", sing(), "original.mp3")
-    sorta.heard, sorta.melody = mishear(SONGS["Harbor Lights"], 0.2, rng), lines_off({0: 8, 3: -100})
+    add_take(zong.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
+    zong.library.set_reference("Harbor Lights", sing(), "original.mp3")
+    zong.heard, zong.melody = mishear(SONGS["Harbor Lights"], 0.2, rng), lines_off({0: 8, 3: -100})
 
     phone_take.file()
 
@@ -372,7 +372,7 @@ def test_the_phone_is_shown_the_lines_closest_to_the_melody_too(sorta, phone_tak
 
 @pytest.fixture
 def singing(tmp_path, monkeypatch):
-    """`sorta serve`'s server, with Harbor Lights to sing along to; the pitch tracker hears an A4, surely."""
+    """`zong serve`'s server, with Harbor Lights to sing along to; the pitch tracker hears an A4, surely."""
     monkeypatch.setattr(rmvpe, "pitch", lambda samples, device=None: (np.full(len(samples) // 160 + 1, 440.0),
                                                                       np.full(len(samples) // 160 + 1, 0.9)))
     songs = Library(tmp_path / "lib")
@@ -389,7 +389,7 @@ def singing(tmp_path, monkeypatch):
 
 
 def sing_request(server, path, body=None, key=None, raw=False):
-    headers = {"X-Sortasing-Key": server.secret if key is None else key}
+    headers = {"X-Zong-Key": server.secret if key is None else key}
     if isinstance(body, dict):
         body = json.dumps(body).encode()
     status, answer = request(server, "GET" if body is None else "POST", path, body, headers)
@@ -425,16 +425,16 @@ def test_a_connection_is_kept_for_the_next_request(singing):
     connection = http.client.HTTPSConnection("127.0.0.1", singing.port, context=ssl._create_unverified_context(),
                                              timeout=30)
     for _ in range(3):  # http.client would raise on a connection the server closed
-        connection.request("GET", "/sing", headers={"X-Sortasing-Key": singing.secret})
+        connection.request("GET", "/sing", headers={"X-Zong-Key": singing.secret})
         response = connection.getresponse()
         assert response.status == 200 and json.loads(response.read())["available"]
         assert not response.will_close
-    connection.request("GET", "/sing", headers={"X-Sortasing-Key": "guess"})
+    connection.request("GET", "/sing", headers={"X-Zong-Key": "guess"})
     assert connection.getresponse().will_close  # refused: it starts afresh
 
 
 def test_the_page_replays_a_take(tmp_path):
-    from sortasing import replay
+    from zong import replay
 
     shown = replay.Replay("Harbor Lights", "take 1 of 1", [None, -3.0], [None, -3.5], None, [], 0, 0, 0.0, b"the take")
 
@@ -471,19 +471,19 @@ def test_a_server_with_nothing_to_sing_along_to_says_so(server):
     assert sing_request(server, "/sing/start", {"song": "Harbor Lights", "rate": 48_000})[0] == 404
 
 
-def test_shed_serve_offers_to_sing_along_to_the_songs_whose_recording_is_kept(sorta, monkeypatch, tone, tmp_path):
+def test_shed_serve_offers_to_sing_along_to_the_songs_whose_recording_is_kept(zong, monkeypatch, tone, tmp_path):
     served = []
     monkeypatch.setattr(phone, "Server", lambda *args, **kwargs: served.append(kwargs["sing"]) or FakeServer(*args))
-    add_take(sorta.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
-    sorta.library.set_reference("Harbor Lights", sing(), "original.mp3")  # as before recordings were kept
+    add_take(zong.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
+    zong.library.set_reference("Harbor Lights", sing(), "original.mp3")  # as before recordings were kept
 
-    result = sorta("serve")
+    result = zong("serve")
     assert served[0].titles == []
     assert "To sing along to a song on the page, set its reference again" in " ".join(result.output.split())
 
-    sorta.melody = sing()
-    assert sorta("reference", "harbor", str(recording(tmp_path, "original.mp3"))).exit_code == 0
-    result = sorta("serve")
+    zong.melody = sing()
+    assert zong("reference", "harbor", str(recording(tmp_path, "original.mp3"))).exit_code == 0
+    result = zong("serve")
     assert served[1].titles == ["Harbor Lights"]
     assert "Sing, on the page, plays a song's reference recording in your headphones" in " ".join(result.output.split())
     song = served[1].song("Harbor Lights")
@@ -492,16 +492,16 @@ def test_shed_serve_offers_to_sing_along_to_the_songs_whose_recording_is_kept(so
 
 def tune_request(server, query, body, key=None):
     status, answer = request(server, "POST", f"/tune/audio?{query}", body,
-                             {"X-Sortasing-Key": server.secret if key is None else key})
+                             {"X-Zong-Key": server.secret if key is None else key})
     return status, json.loads(answer or b"{}")
 
 
 def test_the_page_tunes_a_guitar(server):
-    status, answer = request(server, "GET", "/tune", headers={"X-Sortasing-Key": server.secret})
+    status, answer = request(server, "GET", "/tune", headers={"X-Zong-Key": server.secret})
     known = json.loads(answer)
     assert status == 200 and known["tunings"][0] == {"name": "Standard", "strings": ["E2", "A2", "D3", "G3", "B3", "E4"]}
     assert "Drop D" in [tuning["name"] for tuning in known["tunings"]] and known["seconds"] == 0.4
-    assert request(server, "GET", "/tune", headers={"X-Sortasing-Key": "guess"})[0] == 403
+    assert request(server, "GET", "/tune", headers={"X-Zong-Key": "guess"})[0] == 403
 
     rate = 48_000
     t = np.arange(int(known["seconds"] * rate)) / rate  # an A string 12¢ flat, as the page sends it
@@ -546,7 +546,7 @@ def test_a_take_sent_twice_is_kept_once(server, tmp_path):
 
 def test_the_page_shows_the_library(server, tone):
     add_take(server.songs, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
-    headers = {"X-Sortasing-Key": server.secret}
+    headers = {"X-Zong-Key": server.secret}
     assert json.loads(request(server, "GET", "/library", headers=headers)[1]) == {"available": False, "songs": []}
     server.running.references = config.Config().references
     assert [s["title"] for s in json.loads(request(server, "GET", "/library", headers=headers)[1])["songs"]] == [

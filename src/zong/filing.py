@@ -13,10 +13,10 @@ from typing import IO
 
 import numpy as np
 
-from sortasing import audio, config, feedback, genius, library as lib, melody, models, phone, rating
-from sortasing.feedback import Rated
-from sortasing.library import Library
-from sortasing.listener import Listener
+from zong import audio, config, feedback, genius, library as lib, melody, models, phone, rating
+from zong.feedback import Rated
+from zong.library import Library
+from zong.listener import Listener
 
 MIN_TAKE_SECONDS = 20
 AUDIO_SUFFIXES = frozenset({".aac", ".aif", ".aifc", ".aiff", ".caf", ".flac", ".m4a", ".mp3", ".ogg", ".opus", ".wav"})
@@ -89,7 +89,7 @@ def raw_time(path: Path) -> datetime:
 
 
 def format_chosen(raw: Path) -> str | None:
-    """The format a take waiting to be filed was recorded to be saved in (`sorta rec --m4a`), if any."""
+    """The format a take waiting to be filed was recorded to be saved in (`zong rec --m4a`), if any."""
     chosen = raw.suffixes[-2][1:] if len(raw.suffixes) > 1 else None
     return chosen if chosen in lib.FORMATS else None
 
@@ -127,7 +127,7 @@ def listen(src: Path, recorded: datetime, songs: Library, language: str | None, 
     """Encode the take as it will be filed (as the library saves takes, or in `take_format`), then separate
     its voice, transcribe the lyrics and rate it. None if `keep`, given its samples and when the playing starts
     and ends, says it isn't worth keeping."""
-    from sortasing import isolate, transcribe
+    from zong import isolate, transcribe
 
     with listener.step("Listening to the take…"):
         samples = audio.load(src)
@@ -246,12 +246,12 @@ def save(heard: Heard, choice: Choice, songs: Library, listener: Listener, sourc
 # Takes a page sends
 
 class _Stopped(Exception):
-    """Sortasing stopped before the page said which song a take is."""
+    """Zong stopped before the page said which song a take is."""
 
 
 def recover(songs: Library) -> IO | None:
     """Puts back among the takes waiting to be filed those that a Filer was stopped while filing. Only when no
-    other Sortasing (`sorta serve`, the app) has one running on this library, whose take in hand would be taken from
+    other Zong (`zong serve`, the app) has one running on this library, whose take in hand would be taken from
     it: that's told by a lock, held for as long as what's returned stays open."""
     lock = (songs.incoming / lib.LOCK).open("w")
     try:
@@ -311,12 +311,12 @@ class Filer(threading.Thread):
 def file_sent(raw: Path, songs: Library, settings: config.Config, session: phone.Session,
               language: str | None, listener: Listener) -> None:
     """File a take a page sent, asking the page which song it is when that isn't clear. If it can't be filed,
-    it's left waiting to be filed (by `sorta add`, or the next `sorta serve`)."""
-    take, filing = raw.name, raw.with_name(raw.name + ".filing")  # meanwhile not waiting: `sorta add` leaves it be
+    it's left waiting to be filed (by `zong add`, or the next `zong serve`)."""
+    take, filing = raw.name, raw.with_name(raw.name + ".filing")  # meanwhile not waiting: `zong add` leaves it be
     try:
         raw.rename(filing)
     except FileNotFoundError:
-        session.update(take, status="failed", error="it was filed on your Mac already, by sorta add")
+        session.update(take, status="failed", error="it was filed on your Mac already, by zong add")
         return
     session.update(take, status="filing")
     heard = None

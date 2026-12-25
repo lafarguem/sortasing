@@ -5,9 +5,9 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from sortasing import library as lib, melody, models, rating
-from sortasing.library import Library, Take
-from sortasing.listener import Listener
+from zong import library as lib, melody, models, rating
+from zong.library import Library, Take
+from zong.listener import Listener
 
 BEST_YET = "your best take yet!"
 UNRATED = "Not enough singing or strumming to rate this take."
@@ -45,8 +45,8 @@ def reference_of(songs: Library, song: str, listener: Listener) -> lib.Reference
 
 def rate(songs: Library, takes: list[Take], listener: Listener, with_melody: bool = False) -> list[Take]:
     """The takes, after rating any that haven't been rated yet, and with `with_melody`, following the melody of
-    those filed before Sortasing kept it (saved, so only once). Raises models.NotDownloaded."""
-    from sortasing import isolate, transcribe
+    those filed before Zong kept it (saved, so only once). Raises models.NotDownloaded."""
+    from zong import isolate, transcribe
 
     todo = [t for t in takes if t.metrics is None or (with_melody and t.melody is None)]
     if todo:
@@ -60,7 +60,7 @@ def rate(songs: Library, takes: list[Take], listener: Listener, with_melody: boo
                 take.metrics = rating.analyze(stems, track)
                 songs.save_metrics(take.path, take.metrics)
             if needs_melody:  # the whole take transcribed again, for when each word is sung
-                lines = transcribe.transcribe(stems.vocals_16k(), os.environ.get("SORTASING_LANGUAGE"))
+                lines = transcribe.transcribe(stems.vocals_16k(), os.environ.get("ZONG_LANGUAGE"))
                 take.melody = melody.extract(stems, lines, track)
                 songs.save_melody(take.path, take.melody)
     return takes

@@ -2,7 +2,7 @@ import io
 
 from rich.console import Console
 
-from sortasing import microphones, widgets
+from zong import microphones, widgets
 
 BUILTIN, USB = "coreaudio_device_type_builtin", "coreaudio_device_type_usb"
 BLUETOOTH, VIRTUAL = "coreaudio_device_type_bluetooth", "coreaudio_device_type_virtual"

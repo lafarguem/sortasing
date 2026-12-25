@@ -1,6 +1,6 @@
 import pytest
 
-from sortasing import genius
+from zong import genius
 
 
 def hit(title, artist, id):

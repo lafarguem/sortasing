@@ -12,7 +12,7 @@ from rich.console import Console
 from rich.live import Live
 from rich.text import Text
 
-from sortasing.terminal import keypress
+from zong.terminal import keypress
 
 _METER_WIDTH = 30
 _QUIET_DB = -45.0  # below this counts as silence for --auto-stop

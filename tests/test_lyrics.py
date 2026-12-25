@@ -1,7 +1,7 @@
 from conftest import SONGS, mishear
 
-from sortasing.library import MATCH_MARGIN, MATCH_SCORE
-from sortasing.lyrics import bigrams, containment, words
+from zong.library import MATCH_MARGIN, MATCH_SCORE
+from zong.lyrics import bigrams, containment, words
 
 
 def test_words_ignores_case_punctuation_and_apostrophes():

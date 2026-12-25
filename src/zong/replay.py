@@ -1,7 +1,7 @@
-"""Replaying a take over its song's melody (`sorta replay`): the take plays, the melody of the song's reference
+"""Replaying a take over its song's melody (`zong replay`): the take plays, the melody of the song's reference
 recording scrolls by with its words, as when singing along (along.py), and what you sang is drawn over it.
 
-The page is `sorta serve`'s (phone.html), whose Replay tab does the same for any take (Session); `sorta replay` shows
+The page is `zong serve`'s (phone.html), whose Replay tab does the same for any take (Session); `zong replay` shows
 it with nothing but the take asked for (Server).
 
 Singing along, the recording sets the time. A take has its own: another tempo, an intro of its own, a solo left
@@ -56,7 +56,7 @@ from urllib.parse import urlsplit
 
 import numpy as np
 
-from sortasing.along import CONTOUR_HOP
+from zong.along import CONTOUR_HOP
 
 _STEP = 0.04  # seconds: how finely the take is laid along the reference…
 _MOST_CELLS = 60e6  # …or coarser, for the two to fit in this many pairs of moments (a 5 minute take and reference do)
@@ -255,7 +255,7 @@ def sung(path: Path, device: str | None = None) -> list[float | None]:
     """A take's pitch all through, as along.contour() gives a reference's: read from the take as recorded, where
     RMVPE follows the voice over the instrument (rating.pitch_track()). On the GPU unless `device` says otherwise
     (rmvpe.pitch())."""
-    from sortasing import along, audio, rating, rmvpe
+    from zong import along, audio, rating, rmvpe
 
     f0, confidence = rmvpe.pitch(audio.load(path), device)
     return along.contour(rating.Track(f0, confidence, None, rmvpe.HOP_SECONDS))
@@ -328,7 +328,7 @@ def listenable(path: Path) -> bytes:
     """A take as an mp3, which every browser plays (an Apple Lossless one, only Safari)."""
     import tempfile
 
-    from sortasing import audio
+    from zong import audio
 
     if path.suffix.lower() == ".mp3":
         return path.read_bytes()
@@ -364,8 +364,8 @@ def of(title: str, label: str, path: Path, take, reference, contour: list[float 
     """A take (the recording at `path`, and what was kept of it: a melody.Melody, or None) over its song's
     reference: its melody.Melody, its singer's pitch all through (`contour`), and the tab's notes and the lines
     shown when singing along to it (along.Song's). `device`: see sung()."""
-    from sortasing import melody
-    from sortasing.lyrics import words as split
+    from zong import melody
+    from zong.lyrics import words as split
 
     mine = sung(path, device)
     theirs = [("".join(split(word[0])), word[1], word[2]) for line in lines for word in line["words"]]
@@ -378,7 +378,7 @@ def of(title: str, label: str, path: Path, take, reference, contour: list[float 
 
 
 class Session:
-    """Replaying takes from `sorta serve`'s page: the songs and takes it can pick (`songs()`: [{"title", "takes":
+    """Replaying takes from `zong serve`'s page: the songs and takes it can pick (`songs()`: [{"title", "takes":
     [when each was recorded, oldest first]}…]), and one of them laid along its melody (`prepare(title, number)`,
     which raises ValueError for a take that isn't there) when the page asks for it. One at a time; the latest few
     are kept, as the page asks for what to draw, then for the take itself, and may come back to it."""
@@ -400,15 +400,15 @@ class Session:
 
 
 def page(only: bool = False) -> bytes:
-    """The page that replays takes: `sorta serve`'s (phone.html), or with `only`, that page showing nothing but the
-    take `sorta replay` was asked for."""
-    shown = resources.files("sortasing").joinpath("phone.html").read_bytes()
+    """The page that replays takes: `zong serve`'s (phone.html), or with `only`, that page showing nothing but the
+    take `zong replay` was asked for."""
+    shown = resources.files("zong").joinpath("phone.html").read_bytes()
     return shown.replace(b"<body>", b'<body data-only="replay">', 1) if only else shown
 
 
 class Server(ThreadingHTTPServer):
     """The page that replays one take, on this Mac only: http://127.0.0.1:<its port>/. It answers what
-    `sorta serve` does of a take to replay (phone.Server), for this one, whatever is asked for."""
+    `zong serve` does of a take to replay (phone.Server), for this one, whatever is asked for."""
 
     daemon_threads = True
 

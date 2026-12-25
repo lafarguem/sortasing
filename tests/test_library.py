@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 from conftest import SONGS, add_take, mishear
 
-from sortasing import audio
-from sortasing.library import Library, is_confident
+from zong import audio
+from zong.library import Library, is_confident
 
 
 def test_playing_bounds_trim_silence_but_ignore_clicks(tone):

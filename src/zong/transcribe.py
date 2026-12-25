@@ -6,9 +6,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from sortasing.lyrics import words
+from zong.lyrics import words
 
-MODEL = os.environ.get("SORTASING_WHISPER_MODEL", "mlx-community/whisper-large-v3-turbo")
+MODEL = os.environ.get("ZONG_WHISPER_MODEL", "mlx-community/whisper-large-v3-turbo")
 
 # Whisper learned from subtitled videos, so over instrumental passages it tends to "hear" these.
 _PHANTOM_LINES = {

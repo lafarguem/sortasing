@@ -10,8 +10,8 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
-from sortasing import youtube
-from sortasing.listener import Listener
+from zong import youtube
+from zong.listener import Listener
 
 PACKAGE = "yt-dlp[default,pin-deno]"
 LATEST = "https://pypi.org/pypi/yt-dlp/json"
@@ -23,7 +23,7 @@ class YtDlp:
         self.folder, self._uv = folder, uv
         self._python = folder / "bin/python"
         youtube.program = youtube.Program([str(self._python), "-m", "yt_dlp", "--ignore-config"],
-                                          "yt-dlp is not installed", "Sortasing updates it every week",
+                                          "yt-dlp is not installed", "Zong updates it every week",
                                           folder / "bin")
 
     def installed(self) -> str | None:
@@ -47,7 +47,7 @@ class YtDlp:
     def update(self, listener: Listener) -> bool:
         """Whether there was a newer one. The one there stays as it is until the new one is ready."""
         try:
-            request = urllib.request.Request(LATEST, headers={"User-Agent": "sortasing"})
+            request = urllib.request.Request(LATEST, headers={"User-Agent": "zong"})
             with urllib.request.urlopen(request, timeout=10) as response:
                 latest = json.load(response)["info"]["version"]
         except (OSError, ValueError, KeyError) as e:

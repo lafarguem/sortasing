@@ -1,4 +1,4 @@
-// The window: shows what Sortasing's Python side says (src/sortasing/desktop.py lists it all), and tells it what to do.
+// The window: shows what Zong's Python side says (src/zong/desktop.py lists it all), and tells it what to do.
 "use strict";
 
 const { invoke } = window.__TAURI__.core;
@@ -145,7 +145,7 @@ function install() {
 
 function failed(why) {
   progress(null);
-  say(`Couldn't install what Sortasing needs.\n${why}`);
+  say(`Couldn't install what Zong needs.\n${why}`);
   offer("Try again", install);
 }
 
@@ -158,7 +158,7 @@ function download() {
 const heard = {
   install({ first }) {
     if (!first) return install();  // an update needs it
-    say("Sortasing works on this Mac, without sending your takes anywhere. First, it has to install what it needs: "
+    say("Zong works on this Mac, without sending your takes anywhere. First, it has to install what it needs: "
         + "about 3 GB, once.");
     offer("Install", () => { settingUp = true; install(); });
   },
@@ -169,7 +169,7 @@ const heard = {
     ready = false;
     showRecording(false);
     if (settingUp) { settingUp = false; return download(); }
-    say(`To recognize and rate your takes, Sortasing needs to download ${names.join(", ")}: `
+    say(`To recognize and rate your takes, Zong needs to download ${names.join(", ")}: `
         + `${(bytes / 1e9).toFixed(1)} GB, once.`);
     offer("Download", download);
   },
@@ -201,7 +201,7 @@ const heard = {
     filed = now;
   },
   update({ version }) {
-    $("update").firstElementChild.textContent = `Sortasing ${version} is out.`;
+    $("update").firstElementChild.textContent = `Zong ${version} is out.`;
     $("update").lastElementChild.onclick = () => invoke("open_release").catch((why) => toast(String(why)));
     $("update").hidden = false;
   },
@@ -223,7 +223,7 @@ const heard = {
     looked.clear();
     if (asked) { $("takes").replaceChildren(); cards.clear(); start(); return; }
     showRecording(false);
-    say(`Sortasing stopped unexpectedly.\n${why}`);
+    say(`Zong stopped unexpectedly.\n${why}`);
     offer("Start again", start);
   },
 };
@@ -234,7 +234,7 @@ function tell(text) {
   if (view !== "record") toast(text);
 }
 
-// The views. Sing, Replay and Tune are the phone's page (src/sortasing/phone.html), which Python serves to this window:
+// The views. Sing, Replay and Tune are the phone's page (src/zong/phone.html), which Python serves to this window:
 // it's taken away when another view is picked, which stops what it plays and listens to.
 let view = "record";
 
@@ -287,5 +287,5 @@ async function start() {
 $("record").onclick = () => send(recording ? "stop" : "record");
 $("waiting").onclick = () => { $("waiting").hidden = true; send("file-waiting"); };
 window.addEventListener("load", () => {  // the other views' scripts too
-  listen("sortasing", ({ payload }) => heard[payload.event]?.(payload)).then(start);
+  listen("zong", ({ payload }) => heard[payload.event]?.(payload)).then(start);
 });

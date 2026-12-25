@@ -1,4 +1,4 @@
-"""What the desktop app (desktop/) runs: Sortasing, driven by JSON lines on stdin, answering with JSON lines on stdout.
+"""What the desktop app (desktop/) runs: Zong, driven by JSON lines on stdin, answering with JSON lines on stdout.
 
 It's told {"do": …}:
   hello                    say everything again (the window was reloaded)
@@ -18,7 +18,7 @@ It's told {"do": …}:
   remove-reference  (title)
   tab  (title, file, track)   sing along to that tab, or to another track of the one it has, or without either, to
                            the one Songsterr has
-  wait-tab / stop-waiting  (title)   for the tab the To Sortasing bookmark sends from songsterr.com (songsterr.py)
+  wait-tab / stop-waiting  (title)   for the tab the To Zong bookmark sends from songsterr.com (songsterr.py)
   remove-tab  (title)
   phone  (on)              put up the page to record from your phone, or not any more; without `on`, as it was left
   settings / save (settings, move)   move: whether to take the recordings along to another library
@@ -67,10 +67,10 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
-from sortasing import audio, config, feedback, filing, genius, library as lib, microphones, models, phone, shelf, songsterr, youtube, ytdlp
-from sortasing import references as refs
-from sortasing.library import Library
-from sortasing.listener import Listener
+from zong import audio, config, feedback, filing, genius, library as lib, microphones, models, phone, shelf, songsterr, youtube, ytdlp
+from zong import references as refs
+from zong.library import Library
+from zong.listener import Listener
 
 LEVELS_PER_SECOND = 20
 PAGE_PORT = 8767  # where the page is served, if it's free: it remembers its settings by its address
@@ -84,7 +84,7 @@ def _microphones() -> list[str]:
 
 
 def _suggested_microphone() -> str | None:
-    """The one `sorta init` would suggest; None for the system's default if there's none."""
+    """The one `zong init` would suggest; None for the system's default if there's none."""
     import sounddevice as sd
 
     if not (names := _microphones()):
@@ -99,7 +99,7 @@ _JOBS = {"songs": "window", "song": "window", "page": "window", "settings": "win
          "phone": "window",
          "remove-reference": "window", "remove-tab": "window", "drop-reference": "window",
          "search": "online", "reference": "online", "add": "files", "keep-reference": "models", "tab": "models", "wait-tab": "window", "stop-waiting": "window"}
-RELEASE = "https://api.github.com/repos/lafarguem/sortasing/releases/latest"
+RELEASE = "https://api.github.com/repos/lafarguem/zong/releases/latest"
 
 
 class _Failed(Exception):
@@ -215,7 +215,7 @@ class App:
         self._adding = 0  # how many times recordings are being looked through
         self._added: dict[str, str] = {}  # the fingerprints of those given to the Filer -> their id in the session
         self._scratch: Path | None = None  # where downloads go: each is deleted once it's followed
-        data, uv = os.environ.get("SORTASING_DATA"), os.environ.get("SORTASING_UV")  # from the app (main.rs)
+        data, uv = os.environ.get("ZONG_DATA"), os.environ.get("ZONG_UV")  # from the app (main.rs)
         self._ytdlp = ytdlp.YtDlp(Path(data) / "yt-dlp", Path(uv)) if data and uv else None
         self._jobs = {name: queue.Queue() for name in sorted({*_JOBS.values()})}
         self._workers = {name: threading.Thread(target=self._work, args=(jobs,), daemon=True)
@@ -234,10 +234,10 @@ class App:
         settings.genius_token = os.environ.get("GENIUS_ACCESS_TOKEN") or settings.genius_token
         if settings.take_format not in lib.FORMATS:
             return self._unready("setup", why=f"take_format in {config.PATH} must be {' or '.join(lib.FORMATS)}.")
-        self.songs = Library(Path(os.environ.get("SORTASING_DIR") or settings.library), settings.take_format)
-        self.microphone = os.environ.get("SORTASING_DEVICE") or settings.device
+        self.songs = Library(Path(os.environ.get("ZONG_DIR") or settings.library), settings.take_format)
+        self.microphone = os.environ.get("ZONG_DEVICE") or settings.device
         self._lock = filing.recover(self.songs)
-        self.filer = filing.Filer(self.songs, settings, self.session, os.environ.get("SORTASING_LANGUAGE"),
+        self.filer = filing.Filer(self.songs, settings, self.session, os.environ.get("ZONG_LANGUAGE"),
                                   Window(self.say))
         self.hello()
         self._jobs["online"].put(("news", {}))
@@ -261,7 +261,7 @@ class App:
         if self._download or not self._why or self._why["event"] != "models":
             return
         online = {key: value for key, value in os.environ.items() if key != "HF_HUB_OFFLINE"}
-        self._download = subprocess.Popen([sys.executable, "-m", "sortasing.models"], env=online,
+        self._download = subprocess.Popen([sys.executable, "-m", "zong.models"], env=online,
                                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                                           text=True, errors="replace")
         threading.Thread(target=self._follow_download, args=(self._download, self._why["bytes"]), daemon=True).start()
@@ -358,7 +358,7 @@ class App:
     def _record(self) -> None:
         import sounddevice as sd
 
-        from sortasing import recorder
+        from zong import recorder
 
         started = datetime.now()
         raw = self.songs.raw_path(started)
@@ -392,7 +392,7 @@ class App:
         samples = audio.load(raw)
         if filing.silent(samples):
             raw.unlink()
-            self.say("error", text="The recording is completely silent, so it wasn't kept. Allow Sortasing to use the "
+            self.say("error", text="The recording is completely silent, so it wasn't kept. Allow Zong to use the "
                                    "microphone in System Settings → Privacy & Security → Microphone.")
             return
         playing = filing.playing_seconds(samples, *audio.playing_bounds(samples))
@@ -515,7 +515,7 @@ class App:
             if link:
                 if not link.startswith(("https://", "http://")):
                     raise _Failed("That isn't a link.")
-                self._scratch = self._scratch or Path(tempfile.mkdtemp(prefix="sortasing-"))
+                self._scratch = self._scratch or Path(tempfile.mkdtemp(prefix="zong-"))
                 folder = Path(tempfile.mkdtemp(dir=self._scratch))
 
                 def download() -> tuple[Path, str]:
@@ -534,7 +534,7 @@ class App:
     def _follow(self, title: str, recording: Path, video: str | None, source: str, tab: bool,
                 anyway: bool) -> None:
         try:
-            sung, contour, stems = refs.follow(recording, os.environ.get("SORTASING_LANGUAGE"),
+            sung, contour, stems = refs.follow(recording, os.environ.get("ZONG_LANGUAGE"),
                                                Referring(self.say, title))
             followed = (sung, contour, stems, source, video or recording.name, video)
             unlike, likeliest = (False, None) if anyway else refs.sings_something_else(self.songs, title, sung)
@@ -575,8 +575,8 @@ class App:
         self._set(title, " ".join(listener.notes))
 
     def _tab(self, title: str, file: str | None = None, track: str | None = None) -> None:
-        from sortasing import along
-        from sortasing import tab as tabs
+        from zong import along
+        from zong import tab as tabs
 
         listener = Referring(self.say, title)
         try:
@@ -606,7 +606,7 @@ class App:
         """Waits for a tab from the bookmark, and opens the page that tells how it's used. One song's at a time."""
         import webbrowser
 
-        from sortasing import tab as tabs
+        from zong import tab as tabs
 
         if self._waiting:
             self._stop_waiting(self._waiting[0])
@@ -627,12 +627,12 @@ class App:
             return True, f"✓ {_in_app(said)}"
 
         artist = self.songs.artist(title)
-        page = songsterr.page(title, f"{artist} {title}" if artist else title, stop="click Stop waiting in Sortasing",
+        page = songsterr.page(title, f"{artist} {title}" if artist else title, stop="click Stop waiting in Zong",
                               again="click Pick a tab on Songsterr in the app again")
         try:
             server = songsterr.Waiting(songsterr.PORT, page, received)
         except OSError as e:
-            return self._unset(title, f"Can't wait for a tab: {e.strerror or e}. Is sorta waiting for one "
+            return self._unset(title, f"Can't wait for a tab: {e.strerror or e}. Is zong waiting for one "
                                       "in a terminal?")
         server.see = ""
 
@@ -682,11 +682,11 @@ class App:
 
     def _news(self) -> None:
         """Whether a newer version of the app can be downloaded."""
-        version = os.environ.get("SORTASING_APP_VERSION", "")
+        version = os.environ.get("ZONG_APP_VERSION", "")
         if not version or version == "0.0.0":  # built here, not released
             return
         try:
-            request = urllib.request.Request(RELEASE, headers={"User-Agent": "sortasing"})
+            request = urllib.request.Request(RELEASE, headers={"User-Agent": "zong"})
             with urllib.request.urlopen(request, timeout=10) as response:
                 release = json.load(response)
             latest = release["tag_name"].removeprefix("v")
@@ -704,7 +704,7 @@ class App:
                              + urlencode({key: value for key, value in asked.items() if value is not None}))
 
     def _serve_pages(self) -> phone.Server:
-        from sortasing import along
+        from zong import along
 
         def serve(port: int) -> phone.Server:
             return phone.Server(self.songs, secrets.token_urlsafe(16), None, None, port, lambda *take: None,
@@ -730,7 +730,7 @@ class App:
                 self._phones = self._serve_phone()
                 threading.Thread(target=self._phones.serve_forever, daemon=True).start()
             except OSError as e:
-                why = f"Can't use port {phone.PORT}: {e.strerror or e}. Is sorta serve running in a terminal?"
+                why = f"Can't use port {phone.PORT}: {e.strerror or e}. Is zong serve running in a terminal?"
         if self._phones is None:
             return self.say("phone", on=False, why=why)
         import segno
@@ -741,7 +741,7 @@ class App:
                                                       segno.make(links[0], error="l").matrix_iter(border=2)])
 
     def _serve_phone(self) -> phone.Server:
-        from sortasing import along
+        from zong import along
 
         cert, key, secret = phone.credentials(config.PATH.parent / "phone")
         return phone.Server(self.songs, secret, cert, key, phone.PORT,
@@ -825,7 +825,7 @@ class App:
         if not lib.contents(old):
             return None
         if move is None:
-            return {"moves": True, "why": f"Your recordings are in {old}. Left there, Sortasing won't see them."}
+            return {"moves": True, "why": f"Your recordings are in {old}. Left there, Zong won't see them."}
         if move and new.resolve().is_relative_to(old.resolve()):
             return {"why": "That folder is inside your library: pick one outside of it."}
         if move and (clashes := lib.clashes(old, new)):

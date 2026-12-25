@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Sortasing records your takes with it.</string>
+  <string>Zong records your takes with it.</string>
 </dict>
 </plist>

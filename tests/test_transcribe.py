@@ -1,7 +1,7 @@
 import sys
 from types import SimpleNamespace
 
-from sortasing import transcribe
+from zong import transcribe
 
 
 def test_lines_come_with_when_each_word_is_sung(monkeypatch):

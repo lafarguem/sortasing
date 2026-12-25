@@ -1,4 +1,4 @@
-"""sorta: record a cover, and Sortasing files it under the song's name."""
+"""zong: record a cover, and Zong files it under the song's name."""
 
 import os
 import re
@@ -19,20 +19,20 @@ from rich.prompt import Confirm, FloatPrompt, IntPrompt, Prompt
 from rich.table import Table
 from rich.text import Text
 
-from sortasing import audio, config, feedback, filing, genius, library as lib, melody, microphones, models, phone, rating
-from sortasing import references as refs, tuner, widgets, youtube
-from sortasing.feedback import Rated
-from sortasing.filing import Choice, Filed, Heard
-from sortasing.library import Library, Take
-from sortasing.listener import Listener
+from zong import audio, config, feedback, filing, genius, library as lib, melody, microphones, models, phone, rating
+from zong import references as refs, tuner, widgets, youtube
+from zong.feedback import Rated
+from zong.filing import Choice, Filed, Heard
+from zong.library import Library, Take
+from zong.listener import Listener
 
 if TYPE_CHECKING:
-    from sortasing import isolate
+    from zong import isolate
 
-# Recognition runs offline; `sorta init` downloads the models it needs.
+# Recognition runs offline; `zong init` downloads the models it needs.
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 
-app = typer.Typer(help="Record your covers; Sortasing recognizes the song and files each take by date.",
+app = typer.Typer(help="Record your covers; Zong recognizes the song and files each take by date.",
                   no_args_is_help=True, add_completion=False)
 console = Console()
 
@@ -55,7 +55,7 @@ class Terminal(Listener):
                       + (f"by {escape(artist)} on Genius." if artist is not None else "from your earlier takes."))
 
     def no_genius_token(self) -> None:
-        console.print("[dim]Add a Genius token with `sorta init` to recognize songs you haven't recorded before.[/dim]")
+        console.print("[dim]Add a Genius token with `zong init` to recognize songs you haven't recorded before.[/dim]")
 
     def genius_failed(self, why: str) -> None:
         console.print(f"[yellow]{escape(why)}[/yellow]")
@@ -65,14 +65,14 @@ class Terminal(Listener):
                       + (f" (take {filed.number} of {filed.count})" if filed.number else ""))
         if filed.count == 1 and not filed.has_reference:
             how = "it can find the original on YouTube" if youtube.available() else "give it a recording of the original"
-            console.print(f"[dim]To rate your pitch against the original's melody: sorta reference "
+            console.print(f"[dim]To rate your pitch against the original's melody: zong reference "
                           f"{escape(shlex.quote(filed.song))} ({how}).[/dim]")
         if filed.rated:
             _take_report(filed.rated, filed.earlier, config.load().references(), filed.reference)
 
     def outdated_reference(self, song: str, reference: lib.Reference) -> None:
         console.print(f"[yellow]The reference melody of “{escape(song)}” was analyzed by an older version of "
-                      f"Sortasing, so it's rated against its scale. Set it again: sorta reference "
+                      f"Zong, so it's rated against its scale. Set it again: zong reference "
                       f"{escape(shlex.quote(song))} {escape(shlex.quote(reference.file))}[/yellow]")  # a file or a link
 
     def filing_sent(self, recorded: datetime) -> None:
@@ -88,8 +88,8 @@ class Terminal(Listener):
         console.print(f"[green]✓[/green] “{escape(song)}” is now rated against the melody of "
                       f"{escape(shown)} ({lines} lines heard).")
         if older:
-            console.print(f"{older} of its takes {'was' if older == 1 else 'were'} filed before Sortasing kept their "
-                          "melody: `sorta progress` analyzes them the first time (it takes a while).")
+            console.print(f"{older} of its takes {'was' if older == 1 else 'were'} filed before Zong kept their "
+                          "melody: `zong progress` analyzes them the first time (it takes a while).")
 
     def lyrics_failed(self, song: str, why: str) -> None:
         console.print(f"[dim]{escape(why)}: singing along to “{escape(song)}” shows the words heard in the "
@@ -120,12 +120,12 @@ terminal = Terminal()
 MELODY_LIMIT = 200  # the most a reference melody's 0/10 point can be set to, in cents
 GENIUS_CLIENTS_URL = "https://genius.com/api-clients"
 
-LibraryOpt = Annotated[Path | None, typer.Option("--library", "-l", envvar="SORTASING_DIR", show_default=False,
-                                                 help="Folder holding your songs. [default: set by `sorta init`]")]
-LanguageOpt = Annotated[str | None, typer.Option(envvar="SORTASING_LANGUAGE",
+LibraryOpt = Annotated[Path | None, typer.Option("--library", "-l", envvar="ZONG_DIR", show_default=False,
+                                                 help="Folder holding your songs. [default: set by `zong init`]")]
+LanguageOpt = Annotated[str | None, typer.Option(envvar="ZONG_LANGUAGE",
                                                  help="Language you sing in (en, fr…). Detected if omitted.")]
 TakeOpt = Annotated[int | None, typer.Option("--take", "-t", min=1, show_default=False,
-                                             help="Just this take, numbered as `sorta progress` numbers them.")]
+                                             help="Just this take, numbered as `zong progress` numbers them.")]
 IsolateOpt = Annotated[bool, typer.Option(help="Separate your voice from the instrument: needed to rate the take, "
                                                "and far better lyrics when the instrument is loud.")]
 
@@ -139,7 +139,7 @@ def init():
     except config.Unreadable:  # start over, rather than leave no way to fix it but a text editor
         console.print(f"[yellow]Can't read {escape(lib.tilde(config.PATH))}, so starting from the defaults.[/yellow]\n")
         settings = config.Config()
-    console.print("[bold]Let's set up Sortasing.[/bold] Press Enter to keep the value in brackets.\n")
+    console.print("[bold]Let's set up Zong.[/bold] Press Enter to keep the value in brackets.\n")
 
     console.print("[bold]1. Where should your recordings go?[/bold]")
     before = Path(settings.library).expanduser()
@@ -153,14 +153,14 @@ def init():
     settings.device = _pick_device(settings.device)
 
     console.print("\n[bold]3. Genius access token[/bold] (optional)")
-    console.print(f"It lets Sortasing recognize songs you haven't recorded yet. Create a free API client at "
+    console.print(f"It lets Zong recognize songs you haven't recorded yet. Create a free API client at "
                   f"{GENIUS_CLIENTS_URL}, then click “Generate Access Token”.")
     settings.genius_token = _ask_token(settings.genius_token)
 
     console.print("\n[bold]4. How should takes be rated?[/bold]")
     console.print(f"  Pitch:  10/10 at {settings.pitch_best_cents:g}¢ off or closer, 0/10 at {settings.pitch_worst_cents:g}¢ "
                   "(100¢ = a semitone; notes picked at random land around 38¢)")
-    console.print(f"          against a song's reference melody (sorta reference): 10/10 at {settings.melody_best_cents:g}¢ "
+    console.print(f"          against a song's reference melody (zong reference): 10/10 at {settings.melody_best_cents:g}¢ "
                   f"off or closer, 0/10 at {settings.melody_worst_cents:g}¢")
     console.print(f"  Timing: 10/10 at ±{settings.timing_best_percent:g}% tempo wobble or steadier, "
                   f"0/10 at ±{settings.timing_worst_percent:g}%")
@@ -185,7 +185,7 @@ def init():
     if missing := models.missing():
         console.print(f"Downloading {', '.join(missing)} (about 1.9 GB, only once)…")
         models.download()
-    console.print("[green]✓[/green] Ready. Run [bold]sorta rec[/bold] and play.")
+    console.print("[green]✓[/green] Ready. Run [bold]zong rec[/bold] and play.")
 
 
 @app.command()
@@ -193,20 +193,20 @@ def rec(
     library: LibraryOpt = None,
     language: LanguageOpt = None,
     auto_stop: Annotated[float | None, typer.Option(help="Stop after this many seconds of silence.")] = None,
-    device: Annotated[str | None, typer.Option(envvar="SORTASING_DEVICE", show_default=False,
-                                               help="Input device number or name (see `sorta devices`).")] = None,
+    device: Annotated[str | None, typer.Option(envvar="ZONG_DEVICE", show_default=False,
+                                               help="Input device number or name (see `zong devices`).")] = None,
     channels: Annotated[int, typer.Option(help="Input channels to record (2 for a stereo interface).")] = 1,
     isolate: IsolateOpt = True,
-    later: Annotated[bool, typer.Option("--later", help="Only record: the take waits to be filed by `sorta add`, "
+    later: Annotated[bool, typer.Option("--later", help="Only record: the take waits to be filed by `zong add`, "
                                                         "so you can record the next one right away.")] = False,
     lossless: Annotated[bool | None, typer.Option("--m4a/--mp3", show_default=False,
                                                   help="Save this take as Apple Lossless (.m4a) or as MP3, instead "
-                                                       "of as `sorta init` chose.")] = None,
+                                                       "of as `zong init` chose.")] = None,
 ):
     """Record a take, recognize the song, and file it."""
     import sounddevice as sd
 
-    from sortasing.recorder import record
+    from zong.recorder import record
 
     settings = _settings()
     take_format = settings.take_format if lossless is None else "m4a" if lossless else "mp3"
@@ -219,7 +219,7 @@ def rec(
         record(recording, console, int(device) if device and device.isdigit() else device, channels, auto_stop)
     except (ValueError, sd.PortAudioError) as e:  # no such device, or it can't record that way (e.g. --channels)
         console.print(f"[red]Can't record from “{escape(device or 'your default microphone')}”: {escape(str(e))}."
-                      "[/red] Plug it in, or pick another microphone with `sorta init` or --device.")
+                      "[/red] Plug it in, or pick another microphone with `zong init` or --device.")
         raise typer.Exit(1)
     finally:
         if recording.exists():
@@ -231,12 +231,12 @@ def rec(
             return
         waiting = len(songs.waiting())
         console.print(f"[green]✓[/green] Kept for later ({waiting} take{'' if waiting == 1 else 's'} waiting). "
-                      f"File {'it' if waiting == 1 else 'them'} with [bold]sorta add[/bold].")
+                      f"File {'it' if waiting == 1 else 'them'} with [bold]zong add[/bold].")
         return
     try:
         _file_take(raw, started, songs, language, isolate, settings.genius_token, from_mic=True)
     except BaseException:
-        console.print(f"[yellow]Your recording is safe in {escape(str(raw))}; run `sorta add` to file it.[/yellow]")
+        console.print(f"[yellow]Your recording is safe in {escape(str(raw))}; run `zong add` to file it.[/yellow]")
         raise
     raw.unlink()
 
@@ -246,7 +246,7 @@ def add(
     paths: Annotated[list[Path] | None, typer.Argument(
         exists=True, show_default=False,
         help="Audio files (any format), or folders to pick the songs out of. None: the takes waiting to be filed "
-             "(from `sorta rec --later`).")] = None,
+             "(from `zong rec --later`).")] = None,
     library: LibraryOpt = None,
     language: LanguageOpt = None,
     isolate: IsolateOpt = True,
@@ -261,10 +261,10 @@ def add(
     songs = Library(library or Path(settings.library), settings.take_format)
     recordings = filing.recordings(paths, songs) if paths else filing.waiting(songs)
     if not recordings and not paths:
-        console.print("No takes are waiting to be filed. To file recordings you have: sorta add ~/Downloads/memo.m4a")
+        console.print("No takes are waiting to be filed. To file recordings you have: zong add ~/Downloads/memo.m4a")
         return
     filed, passed_over = songs.sources(), songs.skipped()
-    waiting = {p.resolve() for p in songs.waiting()}  # Sortasing's own raw copies: `sorta rec --later`, or one that failed
+    waiting = {p.resolve() for p in songs.waiting()}  # Zong's own raw copies: `zong rec --later`, or one that failed
     tally: Counter[str] = Counter()
     unsure: list[tuple[Heard, str, list[genius.Candidate], str]] = []  # from folders or waiting: asked at the end
     listened: list[Heard] = []  # encoded for filing: see _listen()
@@ -367,7 +367,7 @@ def list_songs(
                       "move them into a song folder to file them.")
     if waiting := songs.waiting():
         console.print(f"[yellow]{len(waiting)} take{'' if len(waiting) == 1 else 's'} waiting to be filed.[/yellow] "
-                      f"File {'it' if len(waiting) == 1 else 'them'} with: sorta add")
+                      f"File {'it' if len(waiting) == 1 else 'them'} with: zong add")
 
 
 @app.command()
@@ -380,7 +380,7 @@ def play(
     library: LibraryOpt = None,
 ):
     """Play a song's first take, then its latest, to hear how far you've come."""
-    from sortasing import player
+    from zong import player
 
     chosen = [key for key, on in (("overall", by_rating), ("pitch", by_pitch), ("timing", by_timing)) if on]
     if len(chosen) > 1 or (chosen and take):
@@ -426,7 +426,7 @@ def play(
 def replay_take(
     name: Annotated[list[str], typer.Argument(help="The song; part of its name is enough.", show_default=False)],
     take: Annotated[int | None, typer.Option("--take", "-t", min=1, show_default=False,
-                                             help="This take, numbered as `sorta progress` numbers them. "
+                                             help="This take, numbered as `zong progress` numbers them. "
                                                   "[default: your latest]")] = None,
     port: Annotated[int, typer.Option(help="The port the page is on. [default: any that's free]",
                                       show_default=False)] = 0,
@@ -436,18 +436,18 @@ def replay_take(
     scrolls by as you sang it, with its words, and what you sang is drawn over it, as when singing along."""
     import webbrowser
 
-    from sortasing import replay
+    from zong import replay
 
     songs = _existing_library(library, config.load())
     song = _find_song(songs, " ".join(name))  # quoted or not
-    again = f"sorta reference {shlex.quote(song)}"
+    again = f"zong reference {shlex.quote(song)}"
     reference = feedback.reference_of(songs, song, terminal)
     if reference is None:
         if not songs.has_reference(song):
             console.print(f"“{escape(song)}” has no reference melody to replay a take over. Set one: {escape(again)}")
         raise typer.Exit(1)
     if not reference.contour:
-        console.print(f"The reference of “{escape(song)}” was set before Sortasing kept its melody all through "
+        console.print(f"The reference of “{escape(song)}” was set before Zong kept its melody all through "
                       f"(v0.9). Set it again: {escape(again)} --search, or with the recording.")
         raise typer.Exit(1)
     takes = songs.takes_of(song, melody=True)
@@ -489,11 +489,11 @@ def tune(
     name: Annotated[list[str] | None, typer.Argument(help="The tuning; part of its name is enough: "
                                                           + ", ".join(t.name for t in tuner.TUNINGS) + ".",
                                                      show_default=False)] = None,
-    device: Annotated[str | None, typer.Option(envvar="SORTASING_DEVICE", show_default=False,
-                                               help="Input device number or name (see `sorta devices`).")] = None,
+    device: Annotated[str | None, typer.Option(envvar="ZONG_DEVICE", show_default=False,
+                                               help="Input device number or name (see `zong devices`).")] = None,
 ):
     """Tune your guitar: pluck a string, and see which way to turn it. Standard tuning unless you name another
-    (sorta tune drop d); ←/→ go from one to the next, and m to the next microphone. Nothing is recorded."""
+    (zong tune drop d); ←/→ go from one to the next, and m to the next microphone. Nothing is recorded."""
     import sounddevice as sd
 
     try:
@@ -505,14 +505,14 @@ def tune(
                 console.print(f"  {known.name}  [dim]{' '.join(known.strings)}[/dim]")
         raise typer.Exit(1)
     if not _interactive():
-        console.print("sorta tune shows the tuner in a terminal: run it in one.")
+        console.print("zong tune shows the tuner in a terminal: run it in one.")
         raise typer.Exit(1)
     device = device or config.load().device
     try:
         tuner.run(console, tuning, int(device) if device and device.isdigit() else device)
     except (ValueError, sd.PortAudioError) as e:
         console.print(f"[red]Can't listen to “{escape(device or 'your default microphone')}”: {escape(str(e))}."
-                      "[/red] Plug it in, or pick another microphone with `sorta init` or --device.")
+                      "[/red] Plug it in, or pick another microphone with `zong init` or --device.")
         raise typer.Exit(1)
 
 
@@ -584,7 +584,7 @@ def progress(
         console.print("[dim]Pitch: “off” is how far your held notes typically are from the song's scale, either way "
                       "(that's what's rated), and “under” or “over” where they typically sit, against your "
                       "instrument's tuning. Timing: how steady your tempo is. Scores are out of 10.[/dim]")
-    console.print(f"[dim]One take in detail: sorta progress {escape(shlex.quote(song))} --take N[/dim]")
+    console.print(f"[dim]One take in detail: zong progress {escape(shlex.quote(song))} --take N[/dim]")
 
 
 def _check_take(song: str, number: int, count: int) -> None:
@@ -647,7 +647,7 @@ def _lines_summary(song: str, comparisons: list[melody.Comparison], reference: l
         for h in close:
             console.print(f"  “{escape(_shorten(h.text))}”  {_close_note(h)}")
     quoted = escape(shlex.quote(song))
-    console.print(f"[dim]{LINES_AGAINST} Every line: sorta progress {quoted} --lines[/dim]")
+    console.print(f"[dim]{LINES_AGAINST} Every line: zong progress {quoted} --lines[/dim]")
 
 
 def _line_trend(history: melody.History, references: rating.References) -> str:
@@ -664,7 +664,7 @@ def _song_compared(songs: Library, song: str) -> tuple[list[tuple[int, Take, mel
     and stops when there are none."""
     if not songs.has_reference(song):
         console.print(f"“{escape(song)}” has no reference recording, so there's no melody to follow its lines "
-                      f"against. Give it one: sorta reference {escape(shlex.quote(song))}")
+                      f"against. Give it one: zong reference {escape(shlex.quote(song))}")
         raise typer.Exit(1)
     takes, ratings, reference = _rate_all(songs, song)
     if reference is None:  # analyzed by an older version: _reference() said to set it again
@@ -715,10 +715,10 @@ def reference(
     tab: Annotated[Path | None, typer.Option(
         "--tab", metavar="FILE", show_default=False,
         help="A tab of the song with its melody (a Guitar Pro .gp file, as Songsterr saves them): singing along, on "
-             "sorta serve's page, then goes by the notes it writes instead of those heard in the recording.")] = None,
+             "zong serve's page, then goes by the notes it writes instead of those heard in the recording.")] = None,
     songsterr: Annotated[bool, typer.Option(
         "--songsterr", help="Get the tab from Songsterr instead: open the song's tab on songsterr.com, and click the To "
-                            "Sortasing bookmark (the page this opens shows how to add it).")] = False,
+                            "Zong bookmark (the page this opens shows how to add it).")] = False,
     track: Annotated[str | None, typer.Option(
         "--track", metavar="NAME", show_default=False,
         help="With --tab or --songsterr: the tab's track to sing along to, by part of its name (e.g. lead, or the "
@@ -758,7 +758,7 @@ def reference(
     songs = _existing_library(library, settings)
     song = _find_song(songs, name) if name else None
     if song is None and not (recording or link):
-        console.print("Name the song, e.g. sorta reference harbor --remove")
+        console.print("Name the song, e.g. zong reference harbor --remove")
         raise typer.Exit(1)
     if remove:
         had = songs.remove_reference(song)
@@ -788,7 +788,7 @@ def reference(
             return
         console.print(f"“{escape(song)}” has no reference recording, so it's rated against its scale.")
         if not youtube.available():
-            console.print(f"To rate it against the melody of the original: sorta reference {escape(shlex.quote(song))} "
+            console.print(f"To rate it against the melody of the original: zong reference {escape(shlex.quote(song))} "
                           "<recording>. Or install yt-dlp (brew install yt-dlp), to find the original on YouTube.")
             return
         if not Confirm.ask("Look for the original on YouTube?", default=True):
@@ -801,7 +801,7 @@ def reference(
         console.print("You have no songs yet: a reference is for a song you've filed takes of.")
         raise typer.Exit(1)
 
-    with tempfile.TemporaryDirectory(prefix="sortasing-") as scratch:  # a download is deleted once it's analyzed
+    with tempfile.TemporaryDirectory(prefix="zong-") as scratch:  # a download is deleted once it's analyzed
         title = None
         try:
             if search and (link := _pick_original(song, songs)) is None:
@@ -820,13 +820,13 @@ def reference(
         return
     refs.keep(songs, song, sung, contour, stems, link or lib.tilde(recording), title or recording.name, title,
               settings.genius_token, terminal)
-    console.print(f"See how your takes compare: sorta progress {escape(shlex.quote(song))}")
+    console.print(f"See how your takes compare: zong progress {escape(shlex.quote(song))}")
     if tab or songsterr:
         _set_tab(songs, song, "songsterr" if songsterr else tab.expanduser(), track)
 
 
 def _batch_references(names: list[str], library: Path | None, language: str | None) -> None:
-    """`sorta reference --batch`: the songs named (each one argument), or all without a reference. Every question is
+    """`zong reference --batch`: the songs named (each one argument), or all without a reference. Every question is
     asked first (which video is each one's original), then each is downloaded, followed and kept, with its lyrics
     from Genius and its tab from Songsterr, unattended. A song that fails is said so, and the others go on."""
     settings = _settings()
@@ -838,7 +838,7 @@ def _batch_references(names: list[str], library: Path | None, language: str | No
         else [song for song in songs.songs() if not songs.has_reference(song)]
     if not wanted:
         console.print("All your songs have a reference. Name the ones to set again: "
-                      "sorta reference --batch 'Song one' 'Song two'")
+                      "zong reference --batch 'Song one' 'Song two'")
         return
     console.print(f"Pick the original of each of {len(wanted)} song{'s' if len(wanted) > 1 else ''}; then they're "
                   "got and followed one after another, without asking again.")
@@ -857,7 +857,7 @@ def _batch_references(names: list[str], library: Path | None, language: str | No
     done, failed, untabbed = [], [], []
     for n, (song, link) in enumerate(picked, 1):
         console.rule(f"{n}/{len(picked)}  {escape(song)}", align="left")
-        with tempfile.TemporaryDirectory(prefix="sortasing-") as scratch:
+        with tempfile.TemporaryDirectory(prefix="zong-") as scratch:
             try:
                 with console.status("Downloading the recording…"):
                     recording, title = youtube.download(link, Path(scratch))
@@ -871,7 +871,7 @@ def _batch_references(names: list[str], library: Path | None, language: str | No
                 continue
         if refs.sings_something_else(songs, song, sung)[0]:
             console.print(f"[yellow]Its lyrics hardly match your takes of “{escape(song)}”: it isn't kept.[/yellow] "
-                          f"To keep it anyway: sorta reference {escape(shlex.quote(song))} {escape(link)}")
+                          f"To keep it anyway: zong reference {escape(shlex.quote(song))} {escape(link)}")
             failed.append(song)
             continue
         refs.keep(songs, song, sung, contour, stems, link, title or link, title, settings.genius_token, terminal)
@@ -886,15 +886,15 @@ def _batch_references(names: list[str], library: Path | None, language: str | No
     if untabbed:
         console.print("Songsterr had no tab that fits for "
                       + ", ".join(f"“{escape(song)}”" for song in untabbed)
-                      + ": pick one yourself with sorta reference <song> --songsterr")
+                      + ": pick one yourself with zong reference <song> --songsterr")
 
 
 def _set_tab(songs: Library, song: str, file: Path | Literal["songsterr"] | None, track: str | None = None) -> None:
     """Lays a tab's melody over the song's reference recording, to sing along to its notes: a Guitar Pro file's, or
     one from Songsterr; None goes back to the melody heard in the recording. `track`: only its tracks with that in
     their name."""
-    from sortasing import along
-    from sortasing import tab as tabs
+    from zong import along
+    from zong import tab as tabs
 
     current = songs.reference(song)
     if file is None:
@@ -907,7 +907,7 @@ def _set_tab(songs: Library, song: str, file: Path | Literal["songsterr"] | None
         return
     if not (current and current.contour):
         console.print(f"A tab is laid over the song's reference recording, and “{escape(song)}” has none kept: set it "
-                      f"first, with sorta reference {escape(shlex.quote(song))} --search, or with the recording.")
+                      f"first, with zong reference {escape(shlex.quote(song))} --search, or with the recording.")
         raise typer.Exit(1)
     if file == "songsterr":
         _tab_from_songsterr(songs, song, current.contour, track)
@@ -925,13 +925,13 @@ def _set_tab(songs: Library, song: str, file: Path | Literal["songsterr"] | None
 
 
 def _tab_from_songsterr(songs: Library, song: str, contour: list, track: str | None = None, wait: bool = True) -> bool:
-    """Lays Songsterr's tab of the song over its recording, as found by its API, or else waits for the To Sortasing
+    """Lays Songsterr's tab of the song over its recording, as found by its API, or else waits for the To Zong
     bookmark to send one from songsterr.com (`wait`); a tab that doesn't fit is said so, and it waits for another.
     Whether one was kept."""
     import webbrowser
 
-    from sortasing import songsterr
-    from sortasing import tab as tabs
+    from zong import songsterr
+    from zong import tab as tabs
 
     def lay(tab) -> tuple[str | None, str]:
         return refs.lay_songsterr(songs, song, tab, contour, track, terminal)
@@ -962,10 +962,10 @@ def _tab_from_songsterr(songs: Library, song: str, contour: list, track: str | N
         server = songsterr.Waiting(songsterr.PORT, songsterr.page(song, query), received)
     except OSError as e:
         console.print(f"[red]Can't wait for a tab on port {songsterr.PORT}: {escape(e.strerror or str(e))}.[/red] "
-                      "Is another sorta reference --songsterr waiting?")
+                      "Is another zong reference --songsterr waiting?")
         raise typer.Exit(1)
     local = f"http://127.0.0.1:{songsterr.PORT}/"
-    console.print(f"Open the tab of “{escape(song)}” on songsterr.com, and click the [bold]To Sortasing[/bold] bookmark "
+    console.print(f"Open the tab of “{escape(song)}” on songsterr.com, and click the [bold]To Zong[/bold] bookmark "
                   f"(the page that just opened shows how to add it: {local}). Ctrl+C stops.")
     webbrowser.open(local)
     try:
@@ -1077,15 +1077,15 @@ def _reference_for(lines: list[str], named: str | None, songs: Library) -> str |
 @app.command()
 def serve(
     port: Annotated[int, typer.Option(help="The port the page is on.")] = phone.PORT,
-    later: Annotated[bool, typer.Option("--later", help="Only receive the takes: they wait to be filed by `sorta add`, "
-                                                        "as with `sorta rec --later`.")] = False,
+    later: Annotated[bool, typer.Option("--later", help="Only receive the takes: they wait to be filed by `zong add`, "
+                                                        "as with `zong rec --later`.")] = False,
     library: LibraryOpt = None,
     language: LanguageOpt = None,
 ):
     """Record from your phone: open the page this puts up on your Wi-Fi. Each take you record there is sent here and
     filed, and the page shows how it rated (and asks which song it is, when that isn't clear). It can also play a
     song's reference recording to sing along to, your pitch drawn over its melody, replay a take over that melody
-    as `sorta replay` does, and tune your guitar, as `sorta tune` does."""
+    as `zong replay` does, and tune your guitar, as `zong tune` does."""
     settings = _settings()
     songs = Library(library or Path(settings.library), settings.take_format)
     lock = filing.recover(songs)  # noqa: F841 (held until this stops)
@@ -1093,7 +1093,7 @@ def serve(
     links = [f"https://{address}:{port}/?key={secret}" for address in phone.addresses()]
     session = phone.Session()
     filer = None if later else filing.Filer(songs, settings, session, language, terminal)
-    from sortasing import along
+    from zong import along
 
     for song in refs.sung_along(songs):  # references set before their lyrics were looked for
         if "text" not in (songs.reference(song).lyrics or {}):  # none yet, or kept before their text was
@@ -1120,7 +1120,7 @@ def serve(
                               replay=refs.replayed(songs, replaying), references=settings.references)
     except OSError as e:
         console.print(f"[red]Can't use port {port}: {escape(e.strerror or str(e))}.[/red] "
-                      f"Try another: sorta serve --port {port + 1}")
+                      f"Try another: zong serve --port {port + 1}")
         raise typer.Exit(1)
     console.print("[bold]On your phone, open this page[/bold] (on the same Wi-Fi as this Mac):")
     console.print(_qr(links[0]))
@@ -1129,16 +1129,16 @@ def serve(
         console.print("[dim]If your phone is on another of this Mac's networks: " + ", ".join(links[1:]) + "[/dim]",
                       soft_wrap=True)
     console.print("[dim]Your phone will warn that the connection isn't private: the page uses a certificate of "
-                  "Sortasing's own, which it doesn't know. Go on anyway (Advanced, then Proceed). If macOS asks whether "
+                  "Zong's own, which it doesn't know. Go on anyway (Advanced, then Proceed). If macOS asks whether "
                   "to accept incoming connections, allow them.[/dim]")
     if filer:
         console.print("The takes you record there are filed here as they come, and the page shows how they rated. "
                       "Ctrl+C stops.")
         filer.start()
     else:
-        console.print("The takes you record there wait here to be filed: file them with [bold]sorta add[/bold]. "
+        console.print("The takes you record there wait here to be filed: file them with [bold]zong add[/bold]. "
                       "Ctrl+C stops.")
-    console.print("[dim]Tune, on the page, tunes your guitar, as sorta tune does: in standard, drop D and other "
+    console.print("[dim]Tune, on the page, tunes your guitar, as zong tune does: in standard, drop D and other "
                   "tunings.[/dim]")
     if sing.titles:
         console.print("[dim]Sing, on the page, plays a song's reference recording in your headphones, and draws your "
@@ -1146,7 +1146,7 @@ def serve(
         console.print("[dim]Replay, on the page, plays one of your takes of those songs, with what you sang drawn "
                       "over the melody.[/dim]")
     elif any(songs.has_reference(s) for s in songs.songs()):
-        console.print("[dim]To sing along to a song on the page, set its reference again (sorta reference <song> "
+        console.print("[dim]To sing along to a song on the page, set its reference again (zong reference <song> "
                       "--search, or with the recording): references set before v0.9 kept the melody's notes, not "
                       "the recording.[/dim]")
     try:
@@ -1167,7 +1167,7 @@ def serve(
                 pass
     if waiting := len(songs.waiting()):
         console.print(f"{waiting} take{'' if waiting == 1 else 's'} waiting to be filed. "
-                      f"File {'it' if waiting == 1 else 'them'} with: sorta add")
+                      f"File {'it' if waiting == 1 else 'them'} with: zong add")
 
 
 def _qr(text: str) -> Text:
@@ -1189,7 +1189,7 @@ def devices():
     """List the microphones and audio interfaces you can record from."""
     import sounddevice as sd
 
-    chosen = os.environ.get("SORTASING_DEVICE") or config.load().device  # what `sorta rec` records from
+    chosen = os.environ.get("ZONG_DEVICE") or config.load().device  # what `zong rec` records from
     default = sd.default.device[0]
     connections = microphones.connections()
     for i, dev in enumerate(sd.query_devices()):
@@ -1204,8 +1204,8 @@ def _existing_library(library: Path | None, settings: config.Config) -> Library:
     """The library, for commands that only read it: a mistyped --library mustn't create a folder."""
     songs = Library(library or Path(settings.library))
     if not songs.root.is_dir():
-        console.print(f"There's no library at {escape(str(songs.root))}. Check --library or SORTASING_DIR, "
-                      "or run `sorta init`.")
+        console.print(f"There's no library at {escape(str(songs.root))}. Check --library or ZONG_DIR, "
+                      "or run `zong init`.")
         raise typer.Exit(1)
     return songs
 
@@ -1230,7 +1230,7 @@ def _find_song(songs: Library, name: str) -> str:
 def _take_report(rated: Rated, earlier: list[Rated], references: rating.References,
                  reference: lib.Reference | None) -> None:
     """A take's rating, then its pitch in detail and what stands out against the song's reference melody: what
-    `sorta rec` and `sorta add` say once a take is filed, and what `sorta progress --take` shows."""
+    `zong rec` and `zong add` say once a take is filed, and what `zong progress --take` shows."""
     overall, details, compared = feedback.rating_parts(rated, earlier, references, pitch_figures=False)
     if overall is None:
         console.print(f"[dim]{feedback.UNRATED}[/dim]")
@@ -1291,7 +1291,7 @@ def _check_models() -> None:
 
 
 def _stop_without_models(missing: models.NotDownloaded) -> NoReturn:
-    console.print(f"[yellow]{missing} Run `sorta init` to download.[/yellow]")
+    console.print(f"[yellow]{missing} Run `zong init` to download.[/yellow]")
     raise typer.Exit(1)
 
 
@@ -1312,14 +1312,14 @@ def _rate_all(songs: Library, song: str) -> tuple[list[Take], list[Rated | None]
 def _settings() -> config.Config:
     """Saved settings, after checking setup is done (so a take is never recorded for nothing)."""
     if not config.exists():
-        console.print("[yellow]Run `sorta init` first to choose your folder and microphone.[/yellow]")
+        console.print("[yellow]Run `zong init` first to choose your folder and microphone.[/yellow]")
         raise typer.Exit(1)
     _check_models()
     settings = config.load()
     settings.genius_token = os.environ.get("GENIUS_ACCESS_TOKEN") or settings.genius_token
     if settings.take_format not in lib.FORMATS:
         console.print(f"[yellow]take_format in {escape(lib.tilde(config.PATH))} must be {' or '.join(lib.FORMATS)}. "
-                      "Run `sorta init` to choose again.[/yellow]")
+                      "Run `zong init` to choose again.[/yellow]")
         raise typer.Exit(1)
     return settings
 
@@ -1329,7 +1329,7 @@ def _pick_device(current: str | None) -> str | None:
 
     names = [d["name"] for d in sd.query_devices() if d["max_input_channels"] > 0]
     if not names:
-        console.print("[yellow]No microphone found; plug one in and run `sorta init` again.[/yellow]")
+        console.print("[yellow]No microphone found; plug one in and run `zong init` again.[/yellow]")
         return current
     connections = microphones.connections()
     system_default = sd.default.device[0]
@@ -1346,7 +1346,7 @@ def _pick_device(current: str | None) -> str | None:
 
 
 def _offer_move(old: Path, new: Path) -> None:
-    """When the library changes folder, offer to move what's in the old one: left there, Sortasing no longer sees
+    """When the library changes folder, offer to move what's in the old one: left there, Zong no longer sees
     it. Everything goes, hidden files too (each song's reference, takes waiting to be filed)."""
     if not old.is_dir() or old.resolve() == new.resolve():
         return
@@ -1360,7 +1360,7 @@ def _offer_move(old: Path, new: Path) -> None:
         console.print(f"[yellow]{escape(lib.tilde(new))} already has {escape(', '.join(clashes))}, so your recordings "
                       f"stay in {escape(lib.tilde(old))}. Merge the two folders in Finder.[/yellow]")
         return
-    console.print(f"Your recordings are in {escape(lib.tilde(old))}. Left there, Sortasing won't see them.")
+    console.print(f"Your recordings are in {escape(lib.tilde(old))}. Left there, Zong won't see them.")
     if _interactive():
         move = widgets.pick(console, [f"Move them to {lib.tilde(new)}", f"Leave them in {lib.tilde(old)}"]) == 0
     else:
@@ -1373,7 +1373,7 @@ def _offer_move(old: Path, new: Path) -> None:
     except OSError as e:
         console.print(f"[red]Couldn't move everything: {escape(str(e))}[/red] What moved is in {escape(lib.tilde(new))}, "
                       f"the rest still in {escape(lib.tilde(old))}. Nothing was saved: finish in Finder, then run "
-                      "sorta init again.")
+                      "zong init again.")
         raise typer.Exit(1)
     console.print(f"[green]✓[/green] Moved your recordings to {escape(lib.tilde(new))}")
 

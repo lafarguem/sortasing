@@ -4,9 +4,9 @@ import numpy as np
 import pytest
 from conftest import SR, held_chords, ring_out, spoken, strums, sung_notes
 
-from sortasing import models, rating
-from sortasing.isolate import Stems
-from sortasing.rating import Metrics
+from zong import models, rating
+from zong.isolate import Stems
+from zong.rating import Metrics
 
 
 def test_scores_map_measurements_onto_ten_and_weight_them():

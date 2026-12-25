@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
-from sortasing import feedback, filing, library as lib, melody, rating
-from sortasing.library import Library, Take
-from sortasing.listener import Listener
+from zong import feedback, filing, library as lib, melody, rating
+from zong.library import Library, Take
+from zong.listener import Listener
 
 
 def songs(library: Library) -> list[dict]:

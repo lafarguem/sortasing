@@ -8,7 +8,7 @@ import pytest
 from test_melody import sing
 from test_reference import harbor, set_reference, text  # noqa: F401 (a fixture)
 
-from sortasing import along, tab
+from zong import along, tab
 
 TUNE = [57, 60, 62, 64, 60, 57, 55, 57]  # a melody, a quarter note each
 
@@ -183,7 +183,7 @@ def test_a_tab_of_another_song_isnt_laid(tmp_path, rng):
 
 
 def test_shed_reference_takes_a_tab_and_singing_along_goes_by_its_notes(harbor, tmp_path):
-    from sortasing import references
+    from zong import references
 
     set_reference(harbor)
     file = gp(tmp_path / "harbor.gp", song())
@@ -223,7 +223,7 @@ def test_a_tab_needs_a_reference_kept_and_a_file_that_fits(harbor, tmp_path):
 
 
 def test_shed_reference_takes_the_track_you_name(harbor, tmp_path, rng):
-    from sortasing import cli  # noqa: F401
+    from zong import cli  # noqa: F401
 
     set_reference(harbor)
     voice, sung = stacked(rng)

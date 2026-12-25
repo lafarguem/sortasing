@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from sortasing import audio
+from zong import audio
 
 MODEL = "htdemucs"
 HF_REPO = "adefossez/HTDemucs"  # where Demucs fetches MODEL from
