@@ -11,3 +11,9 @@ __pycache__/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
 desktop/src-tauri/binaries/
+
+# The Android app: what Gradle builds and generates
+android/**/build/
+android/**/.gradle/
+android/**/.cxx/
+android/**/local.properties
