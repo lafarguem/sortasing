@@ -38,9 +38,10 @@ It says {"event": …}:
   songs  (songs) / song  (title, takes, lines, reference, unrated): see shelf.py; again as takes get rated
   server  (url, key)               where Sing, Replay and Tune ask for what they show, and play and send (phone.py)
   videos  (title, artist, videos)  what YouTube has for it
-  reference  (title, and one of…)  doing: what's going on; said: it's done; why: it failed; unlike: its words aren't
+  reference  (title, and one of…)  doing: what's going on (share: how much is done, if that's known); said: it's done; why: it failed; unlike: its words aren't
                                    those of your takes, but maybe those of the song `unlike` names (or ""): use it?
                                    waiting: for the bookmark ("", or why the last tab it sent won't do)
+  following  (title, share)        how much of listening to its reference is done, from 0 to 1
   phone  (on, links, code, why)   whether it's up, where (the likeliest first), that as a QR code (rows of 0s and 1s)
   update  (version)                a newer version can be downloaded
   microphones  (microphones, chosen, usual)   those connected; the one to record with, None for the Mac's usual one
@@ -186,11 +187,16 @@ class Referring(Window):
     def __init__(self, say, title: str):
         super().__init__(say)
         self._title, self.notes = title, []
+        self._share: float | None = None  # of listening to it, while it is
 
     @contextmanager
     def step(self, doing: str):
-        self._say("reference", title=self._title, doing=doing)
+        self._say("reference", title=self._title, doing=doing, share=self._share)
         yield
+
+    def progress(self, share: float) -> None:
+        self._share = share
+        self._say("following", title=self._title, share=share)
 
     def reference_kept(self, song: str, shown: str, lines: int, older: int) -> None:
         self.notes.append(f"Rated against the melody of {shown} from now on ({lines} lines heard).")

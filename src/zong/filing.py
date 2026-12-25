@@ -20,7 +20,6 @@ from zong.library import Library
 from zong.listener import Listener
 
 MIN_TAKE_SECONDS = 20
-SEPARATED, TRANSCRIBED = 0.3, 0.8  # how much of listening to a take is done by then
 AUDIO_SUFFIXES = frozenset({".aac", ".aif", ".aifc", ".aiff", ".caf", ".flac", ".m4a", ".mp3", ".ogg", ".opus", ".wav"})
 
 
@@ -130,8 +129,9 @@ def listen(src: Path, recorded: datetime, songs: Library, language: str | None, 
     """Encode the take as it will be filed (as the library saves takes, or in `take_format`), then separate
     its voice, transcribe the lyrics and rate it. None if `keep`, given its samples and when the playing starts
     and ends, says it isn't worth keeping. `go_on` is called between steps: it raises to stop there.
-    `progress` is told how much is done, from 0 to 1."""
+    `progress` is told how much is done, from 0 to 1, from another thread."""
     from zong import isolate, transcribe
+    from zong.hearing import Hearing
 
     with listener.step("Listening to the take…"):
         samples = audio.load(src)
@@ -148,20 +148,22 @@ def listen(src: Path, recorded: datetime, songs: Library, language: str | None, 
         metrics = sung = None
         go_on()
         with models.using:
+            hearing = Hearing(end - start, progress, separated=isolate_voice)
             if isolate_voice:
                 with listener.step("Separating your voice from the instrument…"):
-                    stems = isolate.separate(take, progress=lambda share: progress(SEPARATED * share))
+                    hearing.open()
+                    with hearing.step(hearing.separating) as part:
+                        stems = isolate.separate(take, progress=part)
                 voice = stems.vocals_16k()
             else:
+                hearing.open()
                 voice = audio.load(take)
             go_on()
-            with listener.step("Transcribing the lyrics…"):
-                lines = transcribe.transcribe(
-                    voice, language, lambda share: progress(SEPARATED + (TRANSCRIBED - SEPARATED) * share))
-            progress(TRANSCRIBED)
+            with listener.step("Transcribing the lyrics…"), hearing.step(hearing.hearing) as part:
+                lines = transcribe.transcribe(voice, language, part)
             go_on()
             if isolate_voice:
-                with listener.step("Rating the take…"):
+                with listener.step("Rating the take…"), hearing.step(hearing.measuring):
                     track = rating.pitch_track(stems)
                     metrics = rating.analyze(stems, track)
                     sung = melody.extract(stems, lines, track)  # kept, for when the song has a reference melody

@@ -329,6 +329,19 @@ const about = new Map();  // title -> what it last said
 const looked = new Map();  // title -> the videos found for it
 
 heard.reference = (said) => { about.set(said.title, said); refer(said.title); };
+heard.following = ({ title, share }) => {
+  const said = about.get(title);
+  if (said) said.share = share;
+  for (const bar of document.querySelectorAll("progress[data-song]")) if (bar.dataset.song === title) bar.value = share;
+};
+
+/** How far along setting a song's reference is, if that's known. */
+function progressing(title) {
+  const bar = make("progress"), share = about.get(title)?.share;
+  bar.dataset.song = title;
+  if (share != null) bar.value = share;
+  return bar;
+}
 heard.videos = (said) => { about.delete(said.title); looked.set(said.title, said); refer(said.title); };
 
 function refer(title) {
@@ -365,7 +378,7 @@ function referring(title, reference) {
     refer(title);
   };
   if (said?.doing) {
-    box.append(make("p", said.doing, "dim"), make("progress"));
+    box.append(make("p", said.doing, "dim"), progressing(title));
     return box;
   }
   if (said?.waiting !== undefined) {

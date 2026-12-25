@@ -1,5 +1,6 @@
 """Local lyrics transcription with Whisper on Apple Silicon (MLX)."""
 
+import functools
 import os
 import sys
 from collections.abc import Callable
@@ -25,6 +26,15 @@ class Word:
 class Line:
     text: str  # as heard
     words: list[Word]
+
+
+@functools.cache
+def model():
+    """Whisper, opened once: mlx_whisper keeps the last one it's asked for."""
+    import mlx.core as mx
+    import mlx_whisper  # noqa: F401 (slow to import, so only when a take needs it)
+
+    return sys.modules["mlx_whisper.transcribe"].ModelHolder.get_model(MODEL, mx.float16)
 
 
 class _Bar:

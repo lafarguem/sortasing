@@ -172,27 +172,28 @@ class E2E(nn.Module):
         return self.fc(x)
 
 
-def _device() -> str:
+def usual_device() -> str:
     return "mps" if torch.backends.mps.is_available() else "cpu"
 
 
 @functools.cache
-def _model(device: str) -> E2E:
+def model(device: str) -> E2E:
+    """It, opened once for each device."""
     from huggingface_hub import hf_hub_download
 
-    model = E2E(4, 1, (2, 2))
-    model.load_state_dict(torch.load(hf_hub_download(HF_REPO, WEIGHTS), map_location="cpu", weights_only=True))
-    return model.eval().to(device)
+    network = E2E(4, 1, (2, 2))
+    network.load_state_dict(torch.load(hf_hub_download(HF_REPO, WEIGHTS), map_location="cpu", weights_only=True))
+    return network.eval().to(device)
 
 
 def salience(window: zong_core.Window, device: str | None = None) -> bytes:
     """How likely each pitch is, moment by moment, as zong_core reads it (peaks()). On the GPU unless `device` says
     otherwise: two threads of a process using it at once crash it, so a second thread passes "cpu" (about 45 ms a second
     of audio)."""
-    device = device or _device()
+    device = device or usual_device()
     mel = np.frombuffer(window.picture, "<f4").reshape(1, -1, window.moments)
     with torch.no_grad():
-        return _model(device)(torch.from_numpy(mel.copy()).to(device))[0].cpu().numpy().astype("<f4").tobytes()
+        return model(device)(torch.from_numpy(mel.copy()).to(device))[0].cpu().numpy().astype("<f4").tobytes()
 
 
 def pitch(audio: np.ndarray, device: str | None = None) -> tuple[np.ndarray, np.ndarray]:

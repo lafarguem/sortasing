@@ -45,7 +45,8 @@ class Stems:
 
 
 @functools.cache
-def _separator():
+def separator():
+    """The model, opened once."""
     import torch
     from demucs.api import Separator
 
@@ -58,8 +59,8 @@ def separate(src: Path, start: float = 0.0, seconds: float | None = None,
              progress: Callable[[float], None] = lambda share: None) -> Stems:
     """Split a section of the take (all of it by default) into voice and instrument. `progress` is told how much of it
     is done, from 0 to 1."""
-    return separate_samples(audio.load(src, rate=_separator().samplerate, channels=2, start=start, seconds=seconds),
-                            _separator().samplerate, progress)
+    return separate_samples(audio.load(src, rate=separator().samplerate, channels=2, start=start, seconds=seconds),
+                            separator().samplerate, progress)
 
 
 def separate_samples(mix: np.ndarray, rate: int, progress: Callable[[float], None] = lambda share: None) -> Stems:
@@ -67,14 +68,14 @@ def separate_samples(mix: np.ndarray, rate: int, progress: Callable[[float], Non
     import julius
     import torch
 
-    separator = _separator()
+    demucs = separator()
     mix = np.atleast_2d(mix).astype(np.float32)
     if mix.shape[0] == 1:
         mix = np.repeat(mix, 2, axis=0)
-    if rate != separator.samplerate:
-        mix = julius.resample_frac(torch.from_numpy(mix), rate, separator.samplerate).numpy()
-    separator.update_parameter(callback=lambda now: progress(now["segment_offset"] / now["audio_length"]))
-    _, stems = separator.separate_tensor(torch.from_numpy(mix), separator.samplerate)
+    if rate != demucs.samplerate:
+        mix = julius.resample_frac(torch.from_numpy(mix), rate, demucs.samplerate).numpy()
+    demucs.update_parameter(callback=lambda now: progress(now["segment_offset"] / now["audio_length"]))
+    _, stems = demucs.separate_tensor(torch.from_numpy(mix), demucs.samplerate)
     vocals = stems.pop("vocals").mean(0)
     accompaniment = sum(stems.values()).mean(0)
-    return Stems(mix.mean(0), vocals.numpy(), accompaniment.numpy(), separator.samplerate)
+    return Stems(mix.mean(0), vocals.numpy(), accompaniment.numpy(), demucs.samplerate)

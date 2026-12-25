@@ -19,6 +19,9 @@ class Listener:
         """Something that takes a while (`doing` says what) goes on until the context ends."""
         return nullcontext()
 
+    def progress(self, share: float) -> None:
+        """How much of listening to a reference is done, from 0 to 1. It's called from another thread."""
+
     # Filing a take
 
     def heard(self, lines: list[str]) -> None:

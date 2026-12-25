@@ -19,6 +19,22 @@ class NotDownloaded(Exception):
         self.names = names
 
 
+def ready(model: str) -> None:
+    """Has it ready to work, which takes a few seconds the first time."""
+    from zong import rmvpe  # see missing()
+
+    if model == RMVPE:
+        rmvpe.model(rmvpe.usual_device())
+    else:
+        {WHISPER: transcribe.model, DEMUCS: isolate.separator}[model]()
+
+
+def is_ready(model: str) -> bool:
+    from zong import rmvpe
+
+    return {WHISPER: transcribe.model, DEMUCS: isolate.separator, RMVPE: rmvpe.model}[model].cache_info().currsize > 0
+
+
 def check() -> None:
     """Raises NotDownloaded if any model is missing()."""
     if names := missing():

@@ -190,6 +190,8 @@ def zong(tmp_path, monkeypatch):
     zong = Zong(Library(tmp_path / "lib"))
     config.save(config.Config(library=str(zong.library.root)))
     monkeypatch.setattr(cli.models, "missing", lambda: [])
+    monkeypatch.setattr(cli.models, "ready", lambda model: None)
+    monkeypatch.setattr(cli.models, "is_ready", lambda model: True)
     hum = (0.1 * np.sin(2 * np.pi * 220 * np.arange(8000) / 8000)).astype(np.float32)  # a second of each stem
     monkeypatch.setattr(isolate, "separate", lambda src, start=0.0, seconds=None, progress=lambda share: None: progress(0.5) or SimpleNamespace(
         vocals_16k=lambda seconds=None: np.zeros(1, np.float32), vocals=hum, accompaniment=hum / 2, rate=8000))

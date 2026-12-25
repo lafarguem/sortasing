@@ -4,6 +4,7 @@
 
 pub mod chords;
 mod compare;
+mod course;
 mod follow;
 mod genius;
 pub mod instrument;

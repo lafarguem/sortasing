@@ -31,6 +31,7 @@ def follow(recording: Path, language: str | None, listener: Listener) -> tuple[m
     """A reference recording's melody (see melody.extract()), its singer's pitch all through (along.contour()) and
     its stems, all timed alike. Raises audio.AudioError, or TooFewWords."""
     from zong import along, isolate, transcribe
+    from zong.hearing import Hearing
 
     with listener.step("Listening to the recording…"):
         samples = audio.load(recording)
@@ -38,11 +39,14 @@ def follow(recording: Path, language: str | None, listener: Listener) -> tuple[m
     if end <= start:
         start, end = 0.0, len(samples) / audio.SAMPLE_RATE
     with models.using:
+        hearing = Hearing(end - start, listener.progress)
         with listener.step("Separating the voice from the instruments…"):
-            stems = isolate.separate(recording, start, end - start)
-        with listener.step("Transcribing the lyrics…"):
-            lines = transcribe.transcribe(stems.vocals_16k(), language)
-        with listener.step("Following the melody…"):
+            hearing.open()
+            with hearing.step(hearing.separating) as part:
+                stems = isolate.separate(recording, start, end - start, part)
+        with listener.step("Transcribing the lyrics…"), hearing.step(hearing.hearing) as part:
+            lines = transcribe.transcribe(stems.vocals_16k(), language, part)
+        with listener.step("Following the melody…"), hearing.step(hearing.measuring):
             track = rating.pitch_track(stems)
             sung = melody.extract(stems, lines, track)
     if len(sung.words) < MIN_WORDS:
