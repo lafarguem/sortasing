@@ -15,11 +15,17 @@ draw of the one picked, and the take itself.
 
 It shows your library (shelf.py): each song's takes, how they rated and how they've gone, to play or replay.
 
+The app for Android does all that without the page: it sends its takes, whenever this Mac is there, and gets the songs
+with their reference recordings. It calls each take by an id of its own (X-Sent-As), kept with the take, so that it's
+never filed twice, and that the app can tell what became of it (/takes/sent). It reads the link's QR code too, which
+also says which certificate is this Mac's (code()).
+
 And it can tune a guitar, as `zong tune` does (tuner.py): it gets the tunings, and sends the latest 0.4 s its
 microphone heard, over and over, each answered with the string it's taken for and how far from it. Nothing is kept
 here between two of them: the page can come and go.
 """
 
+import hashlib
 import hmac
 import ipaddress
 import json
@@ -37,12 +43,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from pathlib import Path
 from typing import TYPE_CHECKING
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 import numpy as np
 
 from zong import audio, tuner
-from zong.library import Library
+from zong.library import UNSORTED, Library, Note
 from zong.page import page
 
 if TYPE_CHECKING:
@@ -76,10 +82,11 @@ class Session:
         self._changed = threading.Condition()
         self._stopped = False
 
-    def add(self, raw: Path, started: datetime, seconds: float, status: str) -> str:
+    def add(self, raw: Path, started: datetime, seconds: float, status: str, song: str | None = None) -> str:
+        """`song`: the one it's of, when that's known already."""
         with self._changed:
             self._takes[raw.name] = {"id": raw.name, "started": started.isoformat(timespec="seconds"),
-                                     "seconds": round(seconds, 2), "status": status}
+                                     "seconds": round(seconds, 2), "status": status, "path": str(raw), **({"song": song} if song else {})}
         return raw.name
 
     def update(self, take: str, **fields) -> None:
@@ -92,15 +99,26 @@ class Session:
                 else:
                     entry[name] = value
 
+    def remove(self, take: str) -> None:
+        with self._changed:
+            self._takes.pop(take, None)
+
+    def forget(self, path: Path) -> None:
+        """Removes the take whose recording that was."""
+        for take in self.takes():
+            if take.get("path") == str(path):
+                self.remove(take["id"])
+
     def ask(self, take: str, options: list[str]) -> dict | None:
         """Which song the take is, as answered on the phone: {"option": index}, {"name": typed} or {"unsorted":
-        True}, or for a take that's "optional" {"skip": True}. Waits for the answer; None if `zong serve` stops first."""
+        True}, {"delete": True}, or for a take that's "optional" {"skip": True}. Waits for the answer; None if `zong serve` stops first."""
         self.update(take, status="question", options=options)
         with self._changed:
             while take not in self._answers and not self._stopped:
                 self._changed.wait()
             answer = self._answers.pop(take, None)
-        self.update(take, status="filing", options=None)
+        if answer != {"delete": True}:
+            self.update(take, status="filing", options=None)
         return answer
 
     def answer(self, take: str, answer: dict) -> bool:
@@ -108,7 +126,7 @@ class Session:
         with self._changed:
             entry = self._takes.get(take)
             if not entry or entry["status"] != "question" or not (
-                    _valid(answer, len(entry["options"])) or entry.get("optional") and answer == {"skip": True}):
+                    _valid(answer, len(entry["options"])) or answer == {"delete": True} or entry.get("optional") and answer == {"skip": True}):
                 return False
             self._answers[take] = answer
             self._changed.notify_all()
@@ -120,8 +138,14 @@ class Session:
             self._changed.notify_all()
 
     def takes(self) -> list[dict]:
+        """With the "path" of each one's recording: that's for this Mac alone (_shared())."""
         with self._changed:
             return [json.loads(json.dumps(entry)) for entry in self._takes.values()]  # copies
+
+
+def _shared(take: dict) -> dict:
+    """A take as the phone is told of it: without where it is on this Mac."""
+    return {name: value for name, value in take.items() if name != "path"}
 
 
 def _valid(answer, options: int) -> bool:
@@ -187,6 +211,13 @@ def credentials(folder: Path) -> tuple[Path, Path, str]:
     return cert, key, secret.read_text().strip()
 
 
+def code(link: str, certificate: Path) -> str:
+    """The link as its QR code has it: after the "#", which a browser keeps to itself, what the app for Android needs to
+    know this Mac by, wherever it is on the network: its name, and its certificate's fingerprint."""
+    digest = hashlib.sha256(ssl.PEM_cert_to_DER_cert(certificate.read_text())).hexdigest()
+    return f"{link}#{urlencode({'mac': name() or '', 'certificate': digest})}"
+
+
 class Server(ThreadingHTTPServer):
     """The page, and the takes it sends: `received(raw, seconds, waiting)` is told of each one kept. With `sing`,
     the page can sing along to a song too; with `replay`, replay a take over its song's melody. Without a certificate,
@@ -198,7 +229,7 @@ class Server(ThreadingHTTPServer):
                  received: Callable[[Path, float, int], None], session: Session | None = None, filing: bool = False,
                  max_bytes: int = MAX_UPLOAD_BYTES, sing: "Singing | None" = None,
                  replay: "Replaying | None" = None, references: "Callable[[], References] | None" = None,
-                 from_app: bool = False):
+                 from_app: bool = False, deleted: Callable[[], None] = lambda: None):
         super().__init__(("0.0.0.0" if cert else "127.0.0.1", port), _Handler)
         if cert:
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -212,6 +243,7 @@ class Server(ThreadingHTTPServer):
         self.references = references  # what takes are rated by: with it, the page shows the library
         self.window = cert is None
         self.from_app = from_app  # the desktop app puts this up, not `zong serve`: the page says so
+        self.deleted = deleted  # told once a take of the library was, from the phone
         self._sent: dict[str, tuple[str, float]] = {}  # when each take was recorded, as sent -> its id, its length
         self._naming = threading.Lock()
         self.open_seconds = 25.0  # how long a page's question whether this still runs is left unanswered (/open)
@@ -249,15 +281,51 @@ class Server(ThreadingHTTPServer):
         """The take this is, if the phone sent it already, and only missed the answer: it isn't filed twice."""
         if not recorded_at or (before := self._sent.get(recorded_at)) is None:
             return None
-        while length and (chunk := body.read(min(length, 1 << 20))):
-            length -= len(chunk)
+        _pass_over(body, length)
         return before
 
     def sent(self, recorded_at: str | None, take: str, seconds: float) -> None:
         if recorded_at:
             self._sent[recorded_at] = take, seconds
 
-    def receive(self, body, length: int, suffix: str, started: datetime) -> tuple[str, float, int]:
+    def became(self, sent_as: str) -> dict | None:
+        """What became of a take the app sent: as the session has it, or once it's filed, its "song" and which "take" of
+        it. None if it isn't here (never came, or was deleted)."""
+        for take in self.session.takes():
+            if take.get("sent_as") == sent_as:
+                return _shared(take)
+        for raw in self.songs.waiting():
+            if self.songs.noted(raw).sent_as == sent_as:
+                return {"id": raw.name, "status": "kept"}
+        if (found := self.songs.sent(sent_as)) is None:
+            return None
+        song, number, _ = found
+        return {"status": "filed", "result": {"song": song or UNSORTED, "take": number}}
+
+    def delete(self, title: str | None, file: str) -> bool:
+        """Puts a take of a song (or an unsorted one) in the Trash. Whether it was there."""
+        path = self.songs.delete_take(title, file)
+        if path is None:
+            return False
+        self.session.forget(path)
+        self.deleted()
+        return True
+
+    def delete_sent(self, sent_as: str) -> bool:
+        """The same for a take the app sent, wherever it is by now. False if it's being filed at the moment, too."""
+        take = next((take for take in self.session.takes() if take.get("sent_as") == sent_as), None)
+        if take and take["status"] == "question":
+            return self.session.answer(take["id"], {"delete": True})
+        if found := self.songs.sent(sent_as):
+            return self.delete(found[0], found[2].name)
+        for raw in self.songs.waiting():
+            if self.songs.noted(raw).sent_as == sent_as and (not take or take["status"] in ("failed", "kept", "short")):
+                self.songs.discard(raw)
+                self.session.remove(raw.name)
+                return True
+        return False
+
+    def receive(self, body, length: int, suffix: str, started: datetime, note: Note = Note()) -> tuple[str, float, int]:
         """Keep an upload among the takes waiting to be filed, as a wav: its id in the session, its length (s), and
         how many are waiting. Raises Rejected if it isn't worth keeping."""
         upload = self.songs.incoming / f".upload-{secrets.token_hex(4)}{suffix}"
@@ -284,13 +352,22 @@ class Server(ThreadingHTTPServer):
             except BaseException:
                 recording.unlink(missing_ok=True)
                 raise
+            if note != Note():
+                self.songs.note(raw, note)
             recording.rename(raw)
         finally:
             upload.unlink(missing_ok=True)
         seconds, waiting = len(samples) / audio.SAMPLE_RATE, len(self.songs.waiting())
-        take = self.session.add(raw, started, seconds, "waiting" if self.filing else "kept")
+        take = self.session.add(raw, started, seconds, "waiting" if self.filing else "kept", note.song)
+        if note.sent_as:
+            self.session.update(take, sent_as=note.sent_as)
         self.received(raw, seconds, waiting)
         return take, seconds, waiting
+
+
+def _pass_over(body, length: int) -> None:
+    while length and (chunk := body.read(min(length, 1 << 20))):
+        length -= len(chunk)
 
 
 def _started(header: str | None) -> datetime:
@@ -301,6 +378,14 @@ def _started(header: str | None) -> datetime:
     except (TypeError, ValueError, OverflowError, OSError):
         return now
     return when if abs((now - when).total_seconds()) < 24 * 3600 else now
+
+
+def _recorded(header: str | None) -> datetime:
+    """As _started(), for the app: it may have kept the take for days before this Mac was there."""
+    try:
+        return min(datetime.fromtimestamp(int(header) / 1000), datetime.now())
+    except (TypeError, ValueError, OverflowError, OSError):
+        return datetime.now()
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -337,7 +422,11 @@ class _Handler(BaseHTTPRequestHandler):
         if url.path == "/takes":
             if not self._allowed(self.headers.get(_KEY_HEADER)):
                 return self._json(403, error="this isn't the link `zong serve` shows")
-            return self._json(200, takes=self.server.session.takes(), filing=self.server.filing)
+            return self._json(200, takes=[_shared(take) for take in self.server.session.takes()], filing=self.server.filing)
+        if url.path == "/takes/sent":
+            if not self._allowed(self.headers.get(_KEY_HEADER)):
+                return self._json(403, error="this isn't the link `zong serve` shows")
+            return self._json(200, take=self.server.became(parse_qs(url.query).get("as", [""])[0]))
         if url.path.startswith("/sing"):
             if not self._allowed(self.headers.get(_KEY_HEADER)):
                 return self._json(403, error="this isn't the link `zong serve` shows")
@@ -383,6 +472,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._sing(path)
         if path == "/tune/audio":
             return self._tune(parse_qs(url.query))
+        if path in ("/takes/delete", "/library/delete"):
+            return self._delete(path)
         if path != "/takes":
             return self._json(404, error="not found")
         try:
@@ -392,12 +483,18 @@ class _Handler(BaseHTTPRequestHandler):
         if not 0 < length <= self.server.max_bytes:
             return self._json(413 if length else 411, error="the recording is too long" if length else "nothing was sent")
         recorded_at = self.headers.get("X-Recorded-At")
+        sent_as, song = self.headers.get("X-Sent-As"), unquote(self.headers.get("X-Song", ""))
+        if sent_as and (take := self.server.became(sent_as)):  # it only missed the answer
+            _pass_over(self.rfile, length)
+            return self._json(200, take=take)
+        note = Note(song or None, self.headers.get("X-Sung-Along") == "yes", sent_as)
         if before := self.server.received_before(recorded_at, self.rfile, length):
             return self._json(200, id=before[0], seconds=before[1], waiting=len(self.server.songs.waiting()))
         try:
             take, seconds, waiting = self.server.receive(self.rfile, length,
                                                          _SUFFIXES.get(self.headers.get_content_type(), ""),
-                                                         _started(recorded_at))
+                                                         _started(recorded_at) if not sent_as else _recorded(recorded_at),
+                                                         note)
         except Rejected as e:
             return self._json(422, error=str(e))
         self.server.sent(recorded_at, take, seconds)
@@ -421,6 +518,21 @@ class _Handler(BaseHTTPRequestHandler):
         """Which song a take is, from the phone."""
         if not self.server.session.answer(take, self._sent_json()):
             return self._json(409, error="that take isn't waiting for an answer")
+        self._json(200, ok=True)
+
+    def _delete(self, path: str) -> None:
+        """Puts a take in the Trash: one the app sent ("as"), or the `file` of the song `title` in the library."""
+        asked = self._sent_json()
+        names = ("as",) if path == "/takes/delete" else ("title", "file")
+        given = [asked.get(name) for name in names] if isinstance(asked, dict) else [None]
+        if not all(isinstance(name, str) and name for name in given):
+            return self._json(400, error="which take wasn't said")
+        try:
+            deleted = (self.server.delete_sent if path == "/takes/delete" else self.server.delete)(*given)
+        except OSError as error:  # the Trash wouldn't have it
+            return self._json(500, error=str(error))
+        if not deleted:
+            return self._json(404, error="that take isn't there")
         self._json(200, ok=True)
 
     def _sing_get(self, path: str, asked: dict) -> None:
@@ -462,13 +574,15 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _library(self, path: str, asked: dict) -> None:
         """Your songs (/library), the takes of the one titled `title` (/library/song), and the recording of its
-        `take`th (/library/audio), as they're filed."""
+        `take`th, or the one in `file` (/library/audio), as they're filed."""
         from zong import shelf
         from zong.listener import Listener
 
         songs, references = self.server.songs, self.server.references
         if path == "/library":
-            return self._json(200, available=references is not None, songs=shelf.songs(songs, references()) if references else [])
+            return self._json(200, available=references is not None, songs=[
+                {**song, **shelf.changed(songs, song["title"])} for song in shelf.songs(songs, references())]
+                if references else [])
         title, number = asked.get("title", [""])[0], asked.get("take", [""])[0]
         takes = songs.songs().get(title)
         if references is None or takes is None:
@@ -477,20 +591,28 @@ class _Handler(BaseHTTPRequestHandler):
             shown = shelf.song(songs, title, references(), Listener())
             return self._json(200, title=title, lines=shown["lines"], reference=shown["reference"] and {
                 name: shown["reference"][name] for name in ("shown", "outdated", "replayed")},
-                takes=[{name: value for name, value in take.items() if name != "path"} for take in shown["takes"]])
-        if path != "/library/audio" or not (number.isascii() and number.isdigit() and 1 <= int(number[:7]) <= len(takes)):
+                takes=[_shared(take) for take in shown["takes"]])
+        if "file" in asked:  # its number changes once an older one is deleted
+            take = next((take for take in takes if take.name == asked["file"][0]), None)
+        else:
+            take = takes[int(number) - 1] if number.isascii() and number.isdigit() and 1 <= int(number[:7]) <= len(takes) else None
+        if path != "/library/audio" or take is None:
             return self._json(404, error="that take isn't there")
-        take = takes[int(number) - 1]
         self._reply(200, "audio/mpeg" if take.suffix.lower() == ".mp3" else "audio/mp4", take.read_bytes())
 
     def _sing(self, path: str) -> None:
         """Your pitch as you sing along: /sing/start says how fast the microphone samples and for which song,
-        /sing/audio brings its sound and answers with the moments read (along.Live.feed()), /sing/stop ends it."""
+        /sing/audio brings its sound and answers with the moments read (along.Live.feed()), /sing/stop ends it.
+        /sing/record keeps that sound as a take, until /sing/recorded (or /sing/stop)."""
         sing = self.server.sing
         if sing is None:
             return self._json(404, error="this zong serve has no song to sing along to")
         if path == "/sing/stop":
             sing.stop()
+            return self._json(200, ok=True)
+        if path in ("/sing/record", "/sing/recorded"):
+            if not (sing.record() if path == "/sing/record" else sing.finish()):
+                return self._json(409, error="nothing is being " + ("sung along to" if path == "/sing/record" else "recorded"))
             return self._json(200, ok=True)
         if path == "/sing/start":
             asked = self._sent_json()

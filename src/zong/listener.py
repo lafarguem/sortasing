@@ -50,6 +50,9 @@ class Listener:
     def filing_failed(self, why: str) -> None:
         """A take sent couldn't be filed: it waits to be."""
 
+    def deleted(self) -> None:
+        """A take was deleted, as the page said to."""
+
     # References
 
     def reference_kept(self, song: str, shown: str, lines: int, older: int) -> None:

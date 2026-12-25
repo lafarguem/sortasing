@@ -22,6 +22,7 @@ It's told {"do": …}:
   phone  (on)              put up the page to record from your phone, or not any more; without `on`, as it was left
   add-song (title, artist)         a song to learn before any take of it: "added-song" comes back, with its title
   remove-song (title)              one with no takes
+  delete-take (title, file)        to the Trash; without `title`, one of the unsorted
   microphones / microphone (name)  to pick the one to record with: "microphones" says which there are
   settings / save (settings, move)   move: whether to take the recordings along to another library
 
@@ -45,7 +46,8 @@ It says {"event": …}:
   microphones  (microphones, chosen, usual)   those connected; the one to record with, None for the Mac's usual one
   settings  (settings, defaults) / saved / unsaved (why, moves)
   restart                          to be started again: the library is another
-  note  (text) / error  (text)
+  note  (text) / done  (text)      what went on, and that what was asked is done
+  error  (text)                    what couldn't be
 
 It stops when stdin closes, so it never outlives the app for long: the take being filed is finished first, and the
 others wait to be filed.
@@ -99,7 +101,7 @@ def _suggested_microphone() -> str | None:
 _JOBS = {"songs": "window", "song": "window", "serve": "serve", "prepare": "window", "compare": "ahead", "settings": "window", "save": "window",
          "microphones": "sound", "microphone": "sound",
          "phone": "window",
-         "add-song": "window", "remove-song": "window", "remove-reference": "window", "remove-tab": "window", "drop-reference": "window",
+         "add-song": "window", "remove-song": "window", "delete-take": "window", "discard": "window", "remove-reference": "window", "remove-tab": "window", "drop-reference": "window",
          "search": "online", "reference": "online", "add": "files", "keep-reference": "models", "tab": "models", "wait-tab": "window", "stop-waiting": "window"}
 RELEASE = "https://api.github.com/repos/lafarguem/zong/releases/latest"
 
@@ -126,8 +128,8 @@ class Session(phone.Session):
         super().__init__()
         self._say = say
 
-    def add(self, raw: Path, started: datetime, seconds: float, status: str) -> str:
-        take = super().add(raw, started, seconds, status)
+    def add(self, raw: Path, started: datetime, seconds: float, status: str, song: str | None = None) -> str:
+        take = super().add(raw, started, seconds, status, song)
         self.show()
         return take
 
@@ -135,7 +137,7 @@ class Session(phone.Session):
         """A recording you already have. It's `optional` if it was only found in a folder: it can be skipped."""
         with self._changed:
             self._takes[take] = {"id": take, "started": recorded.isoformat(timespec="seconds"), "name": path.name,
-                                 "seconds": round(seconds, 2), "status": "waiting", "optional": optional}
+                                 "path": str(path), "seconds": round(seconds, 2), "status": "waiting", "optional": optional}
         self.show()
 
     def update(self, take: str, **fields) -> None:
@@ -143,8 +145,7 @@ class Session(phone.Session):
         self.show()
 
     def remove(self, take: str) -> None:
-        with self._changed:
-            self._takes.pop(take, None)
+        super().remove(take)
         self.show()
 
     def status(self, take) -> str | None:
@@ -170,6 +171,9 @@ class Window(Listener):
 
     def genius_failed(self, why: str) -> None:
         self._say("note", text=why)
+
+    def deleted(self) -> None:
+        self._say("done", text="Take deleted.")
 
     def outdated_reference(self, song: str, reference: lib.Reference) -> None:
         self._say("note", text=f"The reference of “{song}” is from an older version of Zong. Set it again to "
@@ -337,12 +341,8 @@ class App:
             self.record()
         elif what == "answer":
             self.session.answer(take, asked.get("answer"))
-        elif what in ("keep", "discard") and self.session.status(take) == "short":
-            if what == "keep":
-                self._file(self.songs.incoming / take)
-            else:
-                (self.songs.incoming / take).unlink(missing_ok=True)
-                self.session.remove(take)
+        elif what == "keep" and self.session.status(take) == "short":
+            self._file(self.songs.incoming / take)
         elif what == "file-waiting":
             for path, recorded, _ in self._left():
                 try:
@@ -350,7 +350,7 @@ class App:
                 except audio.AudioError as e:
                     self.say("error", text=f"Can't read {path.name}: {e}")
                     continue
-                self.session.add(path, recorded, seconds, "waiting")
+                self.session.add(path, recorded, seconds, "waiting", self.songs.noted(path).song)
                 self.filer.takes.put(path)
             self.count_waiting()
 
@@ -405,13 +405,13 @@ class App:
         """Files a take just recorded, unless it's silent; if it's short, that's asked first."""
         samples = audio.load(raw)
         if filing.silent(samples):
-            raw.unlink()
+            self.songs.forget(raw)
             self.say("error", text="The recording was silent, so it wasn't kept. Check that Zong can use the "
                                    "microphone in System Settings → Privacy & Security → Microphone.")
             return
         playing = filing.playing_seconds(samples, *audio.playing_bounds(samples))
         short = playing < filing.MIN_TAKE_SECONDS
-        self.session.add(raw, started, playing, "short" if short else "waiting")
+        self.session.add(raw, started, playing, "short" if short else "waiting", self.songs.noted(raw).song)
         if not short:
             self.filer.takes.put(raw)
 
@@ -475,6 +475,29 @@ class App:
             self.say("error", text="Only songs with no takes can be removed here. Use Finder for the others.")
         self._songs()
 
+    def _delete_take(self, file: str, title: str | None = None) -> None:
+        if (path := self.songs.delete_take(title, file)) is None:
+            self.say("error", text="That take isn't there anymore.")
+        else:
+            self.session.forget(path)
+            Window(self.say).deleted()
+        self._refresh()
+
+    def _discard(self, take: str) -> None:
+        """A take of this session that isn't filed."""
+        if self.session.status(take) not in ("short", "failed", "kept", "skipped"):
+            return
+        if (raw := self.songs.incoming / take).exists():  # not one you added: that's yours
+            self.songs.discard(raw)
+            Window(self.say).deleted()
+        self.session.remove(take)
+        self.count_waiting()
+
+    def _refresh(self) -> None:
+        """Shows the library again, as it is now."""
+        self._songs()
+        self._song(self._open)
+
     def _show_song(self, title: str, unrated: int, listener: Listener) -> None:
         self.say("song", unrated=unrated, **shelf.song(self.songs, title, self.settings.references(), listener))
 
@@ -485,6 +508,8 @@ class App:
         for i, take in enumerate(todo, 1):
             if self._closing.is_set() or self._open != title:  # another is looked at: the rest, the next time
                 return
+            if not take.path.exists():  # deleted meanwhile
+                continue
             with window.step(f"Rating take {i} of {len(todo)}…"):
                 feedback.rate(self.songs, [take], silent, with_melody=needs_melody)
             self._show_song(title, len(todo) - i, silent)
@@ -514,7 +539,7 @@ class App:
         try:
             source = lib.fingerprint(path)
             before = self._added.get(source)
-            if source in filed or before and self.session.status(before) not in ("failed", "skipped"):
+            if source in filed or before and self.session.status(before) not in ("failed", "skipped", None):
                 return "already filed"
             if in_folder:
                 if source in passed_over:
@@ -746,7 +771,8 @@ class App:
 
         self._server = phone.Server(self.songs, secrets.token_urlsafe(16), None, None, 0, lambda *take: None,
                                     sing=along.Session(lambda title: refs.to_sing_along(self.songs, title),
-                                                       lambda: refs.sung_along(self.songs)),
+                                                       lambda: refs.sung_along(self.songs),
+                                                       songs=self.songs, recorded=self._sort),
                                     replay=refs.replayed(self.songs, lambda title, number: None))
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
         self._say_server()
@@ -776,19 +802,22 @@ class App:
 
         links = [f"https://{host}:{phone.PORT}/?key={self._phones.secret}"
                  for host in (*phone.addresses(), phone.name()) if host]
+        code = phone.code(links[0], self._certificate)
         self.say("phone", on=True, links=links, code=["".join(str(int(bool(dark))) for dark in row) for row in
-                                                      segno.make(links[0], error="l").matrix_iter(border=2)])
+                                                      segno.make(code, error="l").matrix_iter(border=2)])
 
     def _serve_phone(self) -> phone.Server:
         from zong import along
 
         cert, key, secret = phone.credentials(config.PATH.parent / "phone")
+        self._certificate = cert
         return phone.Server(self.songs, secret, cert, key, phone.PORT,
                             lambda raw, seconds, waiting: self.filer.takes.put(raw), self.session, filing=True,
                             sing=along.Session(lambda title: refs.to_sing_along(self.songs, title),
                                                lambda: refs.sung_along(self.songs)),
                             replay=refs.replayed(self.songs, lambda title, number: None),
-                            references=self.settings.references, from_app=True)
+                            references=self.settings.references, from_app=True,
+                            deleted=lambda: self._jobs["window"].put(("refresh", {})))
 
     def _stop_phone(self) -> None:
         if self._phones:
@@ -888,7 +917,7 @@ class App:
         """Why the library can't go to another folder (yet)."""
         if self._recording and self._recording.is_alive() or any(
                 take["status"] in ("short", "waiting", "filing", "question", "unsure") for take in self.session.takes()
-                ) or self._adding or self._referring:
+                ) or self._adding or self._referring or self._server and self._server.sing.recording:
             return {"why": "Zong is still working on a take or a reference. Change the folder once it's done."}
         if not lib.contents(old):
             return None
@@ -911,6 +940,7 @@ class App:
             jobs.put(None)
         self._workers["serve"].join()  # it may be being put up
         if self._server:
+            self._server.sing.stop()  # a take being sung is kept
             self._server.shutdown()
             self._server.server_close()
         if self._download:

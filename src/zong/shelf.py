@@ -1,5 +1,6 @@
 """What the desktop app shows of your library, ready to be sent to its window (desktop.py)."""
 
+import hashlib
 from pathlib import Path
 
 from zong import feedback, filing, library as lib, melody, rating, references as refs
@@ -7,16 +8,23 @@ from zong.library import Library, Take
 from zong.listener import Listener
 
 
-_rated: dict[Path, tuple[tuple, feedback.Rated | None]] = {}  # a take -> as of when, and how it rated
+_rated: dict[Path, tuple[tuple, feedback.Rated | None, bool]] = {}  # a take -> as of when, how it rated, sung along?
 _sung_along: dict[tuple[Path, str], tuple[int | None, bool]] = {}  # a song -> as of when, and whether it can be
 
 
 def songs(library: Library, references: rating.References, at_once: bool = False) -> list[dict]:
-    """Every song, with how many takes it has, when the latest was recorded and how it rated (None if it hasn't been
-    yet), whether it has a reference, and whether it can be sung along to. `at_once`: only with the ratings already known, reading no take."""
+    """Every song, with how many takes it has, when the latest was recorded, how the latest sung alone rated (or else
+    the latest; None if it hasn't been yet), whether it has a reference, and whether it can be sung along to. `at_once`: only with the ratings already known, reading no take."""
     return [{"title": title, "takes": len(paths), "latest": feedback.when(paths[-1]) if paths else None,
-             "rating": _rating(library, title, paths[-1], references, at_once) if paths else None,
+             "rating": _latest(library, title, paths, references, at_once),
              "reference": library.has_reference(title), "sung": _sung(library, title)} for title, paths in library.songs().items()]
+
+
+def changed(library: Library, title: str) -> dict:
+    """What tells a song's takes, and its reference, from what they were before a change: the phone app only gets those again."""
+    takes = [(path.name, path.stat().st_mtime_ns) for path in library.songs().get(title, [])]
+    return {"takes_changed": hashlib.sha256(repr(takes).encode()).hexdigest()[:16],
+            "reference_changed": library.reference_changed(title)}
 
 
 def _sung(library: Library, title: str) -> bool:
@@ -27,19 +35,28 @@ def _sung(library: Library, title: str) -> bool:
     return _sung_along[key][1]
 
 
-def _rating(library: Library, title: str, path: Path, references: rating.References, at_once: bool = False) -> float | None:
-    """How a take rated overall. It's only read again once it, or its song's reference, has changed."""
+def _latest(library: Library, title: str, paths: list[Path], references: rating.References, at_once: bool) -> float | None:
+    ratings = (_rating(library, title, path, at_once) for path in reversed(paths))
+    first = found = next(ratings, None)
+    while found and found[1]:  # sung along
+        found = next(ratings, None)
+    rated = (found or first or (None, False))[0]
+    return rated.scores(references)["overall"] if rated else None
+
+
+def _rating(library: Library, title: str, path: Path, at_once: bool = False) -> tuple[feedback.Rated | None, bool]:
+    """How a take rated, and whether it was sung along. It's only read again once it, or its song's reference, has
+    changed."""
     try:
         as_of = _as_of(library, title, path)
     except OSError:
-        return None
+        return None, False
     if path not in _rated or _rated[path][0] != as_of:
         if at_once:
-            return None
+            return None, False
         take, reference = library.take(path, title), library.reference(title)
-        _rated[path] = as_of, feedback.rated(take.metrics, take.melody, reference if reference and reference.melody else None)
-    rated = _rated[path][1]
-    return rated.scores(references)["overall"] if rated else None
+        _rated[path] = as_of, feedback.rated(take.metrics, take.melody, reference if reference and reference.melody else None), take.sung_along
+    return _rated[path][1:]
 
 
 def _as_of(library: Library, title: str, path: Path) -> tuple:
@@ -55,7 +72,7 @@ def _ratings(library: Library, title: str, paths: list[Path], listener: Listener
     for path, as_of in zip(paths, before):
         take = library.take(path, title)
         if path not in _rated or _rated[path][0] != as_of:
-            _rated[path] = as_of, feedback.rated(take.metrics, take.melody, reference)
+            _rated[path] = as_of, feedback.rated(take.metrics, take.melody, reference), take.sung_along
         takes.append(take)
         ratings.append(_rated[path][1])
     return takes, ratings, reference
@@ -84,7 +101,8 @@ def _take(library: Library, title: str, number: int, count: int, take: Take, rat
     scores = rated.scores(references) if rated else {}
     said = filing.report(filing.Filed(take.path, library.root, title, number, count, rated, [], reference,
                                       reference is not None), references)
-    return {"number": number, "recorded": feedback.when(take.path), "path": str(take.path), "rated": rated is not None,
+    return {"number": number, "recorded": feedback.when(take.path), "path": str(take.path), "file": take.path.name, "rated": rated is not None,
+            "sung_along": take.sung_along,
             **{key: scores.get(key) for key in ("overall", *rating.METRICS)},
             **{key: said.get(key) for key in ("rating", "notes", "furthest", "closest")}}
 

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from typer.testing import CliRunner
 
-from zong import cli, config, genius, isolate, melody, rating, songsterr, transcribe, widgets, youtube
+from zong import cli, config, genius, isolate, library, melody, rating, songsterr, transcribe, widgets, youtube
 from zong.library import Library
 from zong.lyrics import words
 from zong.rating import Metrics
@@ -21,6 +21,14 @@ def own_settings(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "FORMER_LIBRARIES", (str(tmp_path / "former"), str(tmp_path / "first")))  # not this Mac's own
     for name in ("ZONG_DIR", "ZONG_DEVICE", "ZONG_LANGUAGE", "GENIUS_ACCESS_TOKEN"):
         monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def trashed(tmp_path_factory, monkeypatch):
+    """Where what's deleted goes, rather than to this Mac's own Trash."""
+    folder = tmp_path_factory.mktemp("trash")
+    monkeypatch.setattr(library, "trash", lambda path: path.rename(folder / path.name))
+    return folder
 
 
 @pytest.fixture(autouse=True)

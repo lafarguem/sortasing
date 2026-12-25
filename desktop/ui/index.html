@@ -52,7 +52,11 @@
   <header class="titled"><div id="tunings"></div><div id="tune-mic"></div></header>
   <div id="tuner"></div>
 </main>
-<p id="toast" role="status" hidden></p>
+<div id="strip" hidden>
+  <button type="button" id="strip-open" aria-label="Show the recording"><span id="strip-clock"></span><canvas id="strip-wave" aria-hidden="true"></canvas></button>
+  <button type="button" id="strip-stop">Stop</button>
+</div>
+<p id="toast" role="status"></p>
 <script src="opening.js"></script>
 <script src="shared/common.js"></script>
 <script src="shared/microphone.js"></script>

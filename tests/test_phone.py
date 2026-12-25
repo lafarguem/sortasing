@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import re
 import shutil
 import ssl
 import stat
@@ -18,7 +19,7 @@ from conftest import SONGS, add_take, mishear, recording
 from test_melody import LINES, sing
 
 from zong import along, audio, cli, config, filing, isolate, phone, rmvpe
-from zong.library import Library
+from zong.library import Library, Note
 
 
 @pytest.fixture
@@ -420,6 +421,7 @@ def test_the_page_sings_along_to_a_song(singing):
     status, answer = sing_request(singing, "/sing/audio", piece)
     assert status == 200 and answer["read"][0] == [0.0, 0.0, 0.9] and answer["read"][-1][0] == pytest.approx(0.18)
     assert sing_request(singing, "/sing/audio", b"\0\0\0")[0] == 400  # not 16-bit samples
+    assert sing_request(singing, "/sing/record", b"")[0] == 409  # only the app's window records you
     assert sing_request(singing, "/sing/stop", b"")[0] == 200
     assert sing_request(singing, "/sing/audio", piece)[0] == 409
 
@@ -559,9 +561,76 @@ def test_the_page_shows_the_library(server, tone):
     assert status == 200 and take["number"] == 1 and "path" not in take and str(server.songs.root) not in song.decode()
     status, sound = request(server, "GET", "/library/audio?title=Harbor%20Lights&take=1", headers=headers)
     assert status == 200 and sound == server.songs.songs()["Harbor Lights"][0].read_bytes()
+    file = server.songs.songs()["Harbor Lights"][0].name
+    assert request(server, "GET", f"/library/audio?title=Harbor%20Lights&file={file}&take=9", headers=headers)[1] == sound
+    assert request(server, "GET", "/library/audio?title=Harbor%20Lights&file=gone.mp3&take=1", headers=headers)[0] == 404
     for asked in ("song?title=..", "song?title=Nothing", "audio?title=Harbor%20Lights&take=2",
                   "audio?title=Harbor%20Lights&take=0", "audio?title=..%2F..&take=1"):
         assert request(server, "GET", f"/library/{asked}", headers=headers)[0] == 404
     for path in ("/library", "/library/song?title=Harbor%20Lights", "/library/audio?title=Harbor%20Lights&take=1"):
         assert request(server, "GET", path)[0] == 403
     assert request(server, "GET", "/icon.png")[1].startswith(b"\x89PNG")
+
+
+def app_sends(server, body, sent_as="a1b2", **more):
+    started = str(int(datetime(2026, 9, 3, 21, 5).timestamp() * 1000))  # long ago: the phone kept it since
+    return request(server, "POST", "/takes", body, {"X-Zong-Key": server.secret, "Content-Type": "audio/wav",
+                                                    "X-Recorded-At": started, "X-Sent-As": sent_as, **more})
+
+
+def became(server, sent_as):
+    return json.loads(request(server, "GET", f"/takes/sent?as={sent_as}", headers={"X-Zong-Key": server.secret})[1])["take"]
+
+
+def test_a_take_from_the_app_keeps_its_id_its_song_and_when_it_was_recorded(server, tmp_path):
+    add_take(server.songs, recording(tmp_path, "x.wav"), "Été Indien", 0, 20, datetime(2026, 9, 1), ["la la"])
+    assert became(server, "a1b2") is None
+    song = recording(tmp_path, "take.wav").read_bytes()
+    assert app_sends(server, song, **{"X-Song": "%C3%89t%C3%A9%20Indien", "X-Sung-Along": "yes"})[0] == 200
+    raw, = server.songs.waiting()
+    assert raw.name.startswith("2026-09-03_21-05-00")
+    assert server.songs.noted(raw) == Note("Été Indien", True, "a1b2")
+    assert app_sends(server, song)[0] == 200 and server.songs.waiting() == [raw]  # sent again: it isn't kept twice
+    assert became(server, "a1b2")["song"] == "Été Indien"
+
+
+def test_the_app_finds_out_what_became_of_a_take_after_a_restart(server, tmp_path):
+    source = recording(tmp_path, "take.wav")
+    raw = server.songs.raw_path(datetime(2026, 9, 3))
+    shutil.copy(source, raw)
+    server.songs.note(raw, Note(sent_as="c3"))
+    assert became(server, "c3") == {"id": raw.name, "status": "kept"}
+    add_take(server.songs, source, "Harbor Lights", 0, 20, datetime(2026, 9, 1), ["la la"])
+    add_take(server.songs, source, "Harbor Lights", 0, 20, datetime(2026, 9, 3), ["la la"], note=server.songs.noted(raw))
+    server.songs.forget(raw)
+    assert became(server, "c3") == {"status": "filed", "result": {"song": "Harbor Lights", "take": 2}}
+
+
+def test_the_qr_code_says_which_mac_it_is(tmp_path, monkeypatch):
+    cert, _, _ = phone.credentials(tmp_path / "phone")
+    monkeypatch.setattr(phone, "name", lambda: "mac.local")
+    link, more = phone.code("https://192.168.1.2:8765/?key=k", cert).split("#")
+    assert link == "https://192.168.1.2:8765/?key=k" and re.fullmatch(r"mac=mac\.local&certificate=[0-9a-f]{64}", more)
+
+
+def test_the_app_deletes_takes_of_the_library_and_those_it_sent(server, tmp_path, trashed):
+    key = {"X-Zong-Key": server.secret}
+    raw = server.songs.raw_path(datetime(2026, 1, 1, 12, 0))
+    raw.write_bytes(b"sound")
+    server.songs.note(raw, Note(sent_as="abc"))
+    delete = lambda path, **asked: request(server, "POST", path, json.dumps(asked).encode(), key)[0]
+    assert delete("/takes/delete") == 400 and delete("/takes/delete", **{"as": "other"}) == 404
+    assert delete("/takes/delete", **{"as": "abc"}) == 200 and not server.songs.waiting()
+    folder = server.songs.root / "Harbor Lights"
+    folder.mkdir()
+    take = folder / "2026-01-01_12-00-00.mp3"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=1", str(take)], check=True)
+    assert delete("/library/delete", title="Harbor Lights", file="../x.mp3") == 404 and take.exists()
+    assert delete("/library/delete", title="Harbor Lights", file=take.name) == 200 and not take.exists()
+    assert {p.name for p in trashed.iterdir()} == {raw.name, take.name}
+
+
+def test_where_takes_are_on_this_mac_is_kept_from_the_phone(server):
+    server.session.add(server.songs.raw_path(datetime(2026, 1, 1, 12, 0)), datetime(2026, 1, 1, 12, 0), 9, "question")
+    status, answer = request(server, "GET", "/takes", headers={"X-Zong-Key": server.secret})
+    assert status == 200 and str(server.songs.root) not in answer.decode()

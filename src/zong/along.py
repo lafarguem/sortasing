@@ -1,6 +1,7 @@
 """Singing along to a song's reference recording, your pitch drawn as you sing (`zong serve`, the page's Sing
 tab): the recording plays in your headphones, its singer's melody scrolls by, and what you sing is drawn over it,
-a fifth of a second behind you. You can play your instrument along. Nothing is recorded.
+a fifth of a second behind you. You can play your instrument along. Nothing is kept of it, unless you record yourself
+while you sing: then what the microphone sends is a take of that song, marked as sung along.
 
 - The recording sets the time: the melody was read from it, so what's drawn and what plays go together, and still
   do once you turn the recording down to sing on your own.
@@ -32,11 +33,15 @@ a fifth of a second behind you. You can play your instrument along. Nothing is r
 
 import re
 import threading
+import wave
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
+
+from zong.library import Library, Note
 
 CONTOUR_HOP = 0.02  # the reference's melody is kept every 20 ms
 WINDOW_SECONDS = 0.5  # of the latest sound given to the pitch tracker each time
@@ -349,16 +354,44 @@ def octaves(contour: list[float | None], register: float | None) -> int:
     return 0 if register is None or not sung else round((register - float(np.median(sung))) / 12)
 
 
+class Recording:
+    """A take of `song` as it's sung along to, kept among those waiting to be filed."""
+
+    def __init__(self, songs: Library, song: str, rate: int):
+        self.started, self._songs, self._song = datetime.now(), songs, song
+        self._raw = songs.raw_path(self.started)
+        self._recording = self._raw.with_suffix(".recording")  # not waiting to be filed until it's finished
+        self._wav = wave.open(str(self._recording), "wb")
+        self._wav.setnchannels(1)
+        self._wav.setsampwidth(2)
+        self._wav.setframerate(rate)
+
+    def write(self, samples: np.ndarray) -> None:
+        self._wav.writeframes((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())
+
+    def finish(self) -> Path:
+        self._wav.close()
+        self._songs.note(self._raw, Note(self._song, sung_along=True))
+        return self._recording.rename(self._raw)
+
+
 class Session:
     """Singing along from the phone: the songs it can pick, what its page needs of one (song(), audio()), and your
     pitch read from its microphone as it comes (start(), hear()). One at a time, the phone's latest. The pitch
-    tracker runs on the CPU here, as filing a take uses the GPU (rmvpe.pitch()): 45 ms a reading on an M4."""
+    tracker runs on the CPU here, as filing a take uses the GPU (rmvpe.pitch()): 45 ms a reading on an M4.
+
+    With `songs` and `recorded`, what's sung can be recorded too (record()): `recorded(raw, started)` is told of each
+    take, once it's among those waiting to be filed."""
 
     def __init__(self, prepare: Callable[[str], Song], titles: list[str] | Callable[[], list[str]], device: str | None = "cpu",
-                 started: Callable[[str], None] | None = None):
+                 started: Callable[[str], None] | None = None, songs: Library | None = None,
+                 recorded: Callable[[Path, datetime], None] | None = None):
         self._titles = titles
         self._prepare, self._device, self._started = prepare, device, started
         self._live: Live | None = None
+        self._title = ""
+        self._songs, self._recorded = songs, recorded
+        self._recording: Recording | None = None
         self._lock = threading.Lock()
 
     @property
@@ -386,17 +419,46 @@ class Session:
             raise ValueError(title)
         live = Live(rate, self._device)
         live.feed(np.full(rate, 1e-3, np.float32))  # loads the tracker
+        self.stop()
         with self._lock:
-            self._live = Live(rate, self._device)
+            self._live, self._title = Live(rate, self._device), title
         if self._started:
             self._started(title)
 
     def hear(self, samples: np.ndarray) -> list[list] | None:
         """As Live.feed(); None if start() wasn't called."""
         with self._lock:
-            return None if self._live is None else self._live.feed(samples)
+            if self._live is None:
+                return None
+            if self._recording:
+                self._recording.write(samples)
+            return self._live.feed(samples)
+
+    def record(self) -> bool:
+        """Keeps what's heard from now on, as a take. False if it can't: nothing is being sung along to."""
+        with self._lock:
+            if self._live is None or self._songs is None:
+                return False
+            if self._recording is None:
+                self._recording = Recording(self._songs, self._title, self._live.rate)
+            return True
+
+    @property
+    def recording(self) -> bool:
+        return self._recording is not None
+
+    def finish(self) -> bool:
+        """Ends the take being recorded. False if there's none."""
+        with self._lock:
+            recording, self._recording = self._recording, None
+        if recording is None:
+            return False
+        raw = recording.finish()
+        self._recorded(raw, recording.started)
+        return True
 
     def stop(self) -> None:
+        self.finish()
         with self._lock:
             self._live = None
 

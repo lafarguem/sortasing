@@ -90,15 +90,19 @@
   .songs.small button { font-size: 20px !important; letter-spacing: -.02em; }
   .songs button > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .songs button .dim { font: 15px/1.4 -apple-system, sans-serif; letter-spacing: 0; }
-  .songs button::before { content: ""; position: absolute; z-index: -1; inset: 0 -12px; border-radius: 9px; background: var(--fg); opacity: 0;
-                          transition: box-shadow .16s ease-out; }
+  .songs button::before { content: ""; position: absolute; z-index: -1; inset: 0 -12px; border-radius: 9px; background: var(--fg); visibility: hidden; }
+  .songs button:not(.back)::after { content: ""; position: absolute; z-index: -2; inset: 0 -12px; border-radius: 9px; background: var(--hot);
+                         box-shadow: -6px 0 var(--echo2), -12px 0 var(--echo3); translate: -6px; opacity: 0; transform: scaleX(.95);
+                         transform-origin: right; transition: opacity .32s ease-out, transform 0s .32s; }
   .songs button:is(:active, :focus-visible) { color: var(--bg); outline: 0; }
   .songs button:is(:active, :focus-visible) .dim { color: inherit; opacity: .72; }
-  .songs button:is(:active, :focus-visible)::before { opacity: 1; box-shadow: -6px 0 var(--hot), -12px 0 var(--echo2), -18px 0 var(--echo3); }
+  .songs button:is(:active, :focus-visible)::before { visibility: visible; }
+  .songs button:not(.back):is(:active, :focus-visible)::after { opacity: 1; transform: none; transition: transform .16s ease-out; }
   @media (hover: hover) {
     .songs button:hover { color: var(--bg); }
     .songs button:hover .dim { color: inherit; opacity: .72; }
-    .songs button:hover::before { opacity: 1; box-shadow: -8px 0 var(--hot), -16px 0 var(--echo2), -24px 0 var(--echo3); }
+    .songs button:hover::before { visibility: visible; }
+    .songs button:not(.back):hover::after { opacity: 1; transform: none; transition: transform .16s ease-out; }
   }
   .songs button.back { width: auto; align-self: flex-start; font: inherit; font-weight: 600; letter-spacing: 0; border-bottom: 2px solid var(--line);
                        margin-top: 16px; padding: 3px 0 !important; color: var(--fg) !important; }
@@ -168,7 +172,6 @@
   .phone .songs input[type=search], .phone #library #l-back { position: sticky; top: 0; z-index: 2; background: var(--bg); }
   .phone .songs input[type=search] { flex: none; min-height: 52px; margin-bottom: 8px; }
   .phone .songs button { min-height: 56px; font-size: 28px; }
-  .phone .songs button::after { inset: 0; }
   .phone .songs.small button:not(.back) { font-size: 20px; }
   .phone .songs button.back { min-height: 0; margin: 20px 0 8px; }
   .phone .songs button.back::after { inset: -10px; }
@@ -269,7 +272,7 @@
     .phone #t-note { font-size: 110px; }
     .phone #t-state { font-size: 21px; }
   }
-  @media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
 </style>
 </head>
 <body>

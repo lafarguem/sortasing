@@ -309,7 +309,7 @@ const Picture = (() => {
   }
 
   // What's around the picture, the same for both; `page` is "s" or "r".
-  const markup = (page, { under, strip = "", buttons, after }) => `
+  const markup = (page, { under, strip = "", beside = "", buttons, after }) => `
     <div class="sung-top"><div><div id="${page}-song" class="song-name"></div>${under}</div>
       <div class="tuner"><span id="${page}-note" class="note"></span><div class="meter"><div id="${page}-needle" class="needle"
         hidden></div></div><span id="${page}-cents" class="cents dim"></span></div></div>
@@ -318,7 +318,7 @@ const Picture = (() => {
       <div id="${page}-next" class="next dim"></div>
       <div id="${page}-score" class="judged dim"></div></div>
     <div class="row playing">
-      <button type="button" id="${page}-play" class="main">Play</button>
+      <button type="button" id="${page}-play" class="main">Play</button>${beside}
       <button type="button" id="${page}-back" class="skip on-left">−10 s</button>
       <button type="button" id="${page}-forward" class="skip on-right">+10 s</button>
       <button type="button" id="${page}-start" class="under again">Start over</button>

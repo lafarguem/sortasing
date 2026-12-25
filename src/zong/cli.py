@@ -270,10 +270,10 @@ def add(
     listened: list[Heard] = []  # encoded for filing: see _listen()
 
     def filed_as(heard: Heard, choice: Choice, source: str) -> None:
-        filed[source] = filing.save(heard, choice, songs, terminal, source).path
+        filed[source] = filing.save(heard, choice, songs, terminal, source, songs.noted(heard.src)).path
         tally["filed"] += 1
         if heard.src in waiting:  # filed at last: the raw copy has done its job
-            heard.src.unlink()
+            songs.forget(heard.src)
 
     try:
         for path, recorded, kind in recordings:
@@ -283,7 +283,7 @@ def add(
                     console.print(f"{escape(path.name)} is already filed, as "
                                   f"{escape(str(filed[source].relative_to(songs.root)))}.")
                 if path in waiting and not dry_run:
-                    path.unlink()
+                    songs.forget(path)
                 tally["already filed"] += 1
                 continue
             if kind == "folder" and source in passed_over:
@@ -304,6 +304,9 @@ def add(
                 heard = filing.listen(path, recorded, songs, language, isolate, terminal,
                                       filing.format_chosen(path) if path in waiting else None)
                 listened.append(heard)
+                if path in waiting and (song := songs.noted(path).song):
+                    filed_as(heard, Choice(song), source)
+                    continue
                 choice, ranked, candidates = filing.recognize(heard.lines, songs, settings.genius_token, terminal)
                 if choice is None and kind != "named":
                     console.print("[dim]Not sure which song this is: I'll ask at the end.[/dim]")
@@ -545,8 +548,9 @@ def progress(
 
     table = Table("#", "Recorded", "Rating", "Pitch", "Timing", title=escape(song), title_justify="left")
     for number, (take, r) in enumerate(zip(takes, ratings), 1):
+        recorded = _when(take.path) + (" [dim]sung along[/dim]" if take.sung_along else "")
         if r is None:
-            table.add_row(str(number), _when(take.path), "–", "–", "–")
+            table.add_row(str(number), recorded, "–", "–", "–")
             continue
         s = r.scores(references)
         if s["pitch"] is None:
@@ -559,10 +563,11 @@ def progress(
                      f"{lean}[/dim]")
         timing = "–" if s["timing"] is None else f"{s['timing']:.1f}  [dim]±{100 * r.metrics.tempo_spread:.1f}%[/dim]"
         overall = "–" if s["overall"] is None else f"[bold]{s['overall']:.1f}[/bold]"
-        table.add_row(str(number), _when(take.path), overall, pitch, timing)
+        table.add_row(str(number), recorded, overall, pitch, timing)
     console.print(table)
 
-    overall = [(n, score) for n, r in enumerate(ratings, 1) if r and (score := r.scores(references)["overall"]) is not None]
+    overall = [(n, score) for n, (take, r) in enumerate(zip(takes, ratings), 1)
+               if r and not take.sung_along and (score := r.scores(references)["overall"]) is not None]
     if len(overall) > 1:
         best_number, best = max(overall, key=lambda o: (o[1], o[0]))
         console.print(f"Rating {_sparkline([score for _, score in overall])} {overall[0][1]:.1f} → "
@@ -1169,7 +1174,7 @@ def serve(
                       f"Try another: zong serve --port {port + 1}")
         raise typer.Exit(1)
     console.print("[bold]On your phone, open this page[/bold] (on the same Wi-Fi as this Mac):")
-    console.print(_qr(links[0]))
+    console.print(_qr(phone.code(links[0], cert)))
     console.print(links[0], soft_wrap=True)
     if len(links) > 1:
         console.print("[dim]If your phone is on another of this Mac's networks: " + ", ".join(links[1:]) + "[/dim]",

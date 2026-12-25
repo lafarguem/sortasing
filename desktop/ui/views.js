@@ -6,7 +6,11 @@ const mac = Mac({ at: () => server, gone: "Zong isn't responding. Close it and o
                   goneMeanwhile: "Zong isn't responding. Close it and open it again.",
                   allow: "Zong can't use the microphone. Allow it in System Settings → Privacy & Security → Microphone" });
 const listening = { sing: Microphone("sing", { usual: () => mics.chosen }), tune: Microphone("tune", { usual: () => mics.chosen }) };
-const singing = Singing($("sing"), mac, listening.sing, () => showSing());
+const singing = Singing($("sing"), mac, listening.sing, () => showSing(), {
+  began() { singingTake = true; sung = null; showSung(); beginTaking(); showTaking(); },
+  heard: showLevel,
+  ended() { singingTake = false; sung = new Set(session.map((take) => take.id)); showTaking(); },
+});
 const replaying = Replaying($("replay"), mac, () => show("library"), "Back to the take");
 const tuning = Tuning($("tuner"), mac, listening.tune, showTunings);
 
@@ -34,7 +38,7 @@ function fillSingable() {
   $("sing-find").hidden = known?.length === 0;
   if (!known) return list.replaceChildren(...bones(6, "song"));
   list.replaceChildren(...found.map((song) => {
-    const row = button("", () => showSing(song.title));
+    const row = button("", () => show("sing", { song: song.title }));
     row.append(make("strong", song.title));
     return row;
   }));
@@ -43,8 +47,26 @@ function fillSingable() {
 }
 $("sing-find").append(finder("", (typed) => { singable = typed; fillSingable(); }));
 
-/** The songs to sing along to, or one of them. */
+let sung = null;  // the takes there were before the one just sung, until another song is
+/** What becomes of the take just sung, under the song. */
+function showSung() {
+  const take = sung && session.find((one) => one.song === singing.title() && !sung.has(one.id)), place = $("s-take");
+  if (!take) return place.replaceChildren();
+  if (take.status === "short") {
+    const answer = (what) => () => send(what, { take: take.id });
+    return place.replaceChildren(make("span", `Keep these ${Math.round(take.seconds)} seconds?`), button("Keep", answer("keep")), button("Discard", answer("discard")));
+  }
+  if (take.status === "failed") return place.replaceChildren(make("span", take.error, "failed"));
+  if (take.status !== "filed") return place.replaceChildren(make("span", "Rating…"));
+  const { song, take: number, overall } = take.result, rated = typeof overall === "number" ? ` · ${overall.toFixed(1)}` : "";
+  place.replaceChildren(button(`Take ${number}${rated}`, () => { show("library"); openSong(song); }));
+}
+
+/** The songs to sing along to, or one of them: the one being recorded stays. */
 function showSing(title) {
+  if (singingTake) return;
+  sung = null;
+  showSung();
   $("sing-list").hidden = Boolean(title);
   $("sing").hidden = !title;
   $("sing-view").scrollTop = 0;

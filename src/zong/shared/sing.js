@@ -3,14 +3,15 @@
 // they were sung. The recording and the microphone share the page's audio clock.
 "use strict";
 
-/** Drawn in `box`. `leave`: what "Another song" does. */
-function Singing(box, mac, mic, leave) {
+/** Drawn in `box`. `leave`: what "Another song" does. With `recorder`, you can record yourself while you sing: it's told when
+ * it `began()`, how loud it `heard(seconds, db)` you, and that it `ended()`. */
+function Singing(box, mac, mic, leave, recorder) {
   const $ = (id) => document.getElementById(id);
   const { fitPicture, followVoice, melodyNear, drawPicture, voiceAt, scoreText, showTuning, showLine } = Picture;
   const NOTHING = () => ({
     title: null, context: null, stream: null, another: null, session: false, pieces: [], anchors: [], sent: 0, song: null, buffers: {},
     gains: {}, sources: [], playing: false, startedAt: 0, offset: 0, seconds: 0, trace: [], screen: null, frame: 0, shownLine: -2,
-    scoredAt: 0, goal: null });  // a view of the picture (see picture.js)
+    scoredAt: 0, goal: null, recording: false, answered: 0, loud: { energy: 0, count: 0, all: 0 } });  // a view of the picture (see picture.js)
   const singing = NOTHING();
   let shift = keptNumber("zong-sync", 0);
   let turn = {};  // whose song it is: another's, once it's left
@@ -18,10 +19,11 @@ function Singing(box, mac, mic, leave) {
   box.classList.add("stage");
   box.innerHTML = Picture.markup("s", {
     under: `<span id="s-clock" class="dim"></span>`,
+    beside: recorder ? `<button type="button" id="s-record" class="main">Record</button>` : "",
     buttons: `
     <button type="button" id="s-stop" class="under leave">Another song</button>
     <button type="button" id="s-more" class="under more phone-only" aria-expanded="false" aria-controls="s-sound">Sound</button>`,
-    after: `
+    after: `${recorder ? `<div id="s-take" class="row" role="status"></div>` : ""}
   <div id="s-sound" class="sound">
     <div class="sliders">
       <label for="s-band" class="dim">Band</label><input type="range" id="s-band" min="0" max="1" step="0.05">
@@ -65,7 +67,10 @@ function Singing(box, mac, mic, leave) {
       const [band, voice] = await Promise.all(parts.map((part) => context.decodeAudioData(part)));
       await session;
       if (left()) return;
-      singing.another = await tap(context, stream, (samples, time) => singing.pieces.push({ samples, time }));
+      singing.another = await tap(context, stream, (samples, time) => {
+        singing.pieces.push({ samples, time });
+        if (singing.recording) measure(samples);
+      });
       if (left()) return;
       Object.assign(singing, { song, buffers: { band, voice }, seconds: Math.min(band.duration, voice.duration) });
     } catch (error) {
@@ -91,12 +96,54 @@ function Singing(box, mac, mic, leave) {
 
   function stop() {
     turn = {};
+    const cut = singing.recording;  // the Mac keeps what it was sent
     cancelAnimationFrame(singing.frame);
     if (singing.stream) mic.release(singing.stream);
     singing.context?.close().catch(() => {});
     singing.screen?.release();
     if (singing.session) inTurn("sing/stop").catch(() => {});
     Object.assign(singing, NOTHING());
+    if (cut) ended();
+  }
+
+  /** Sings it from the top, keeping it as a take. */
+  async function record() {
+    const { context } = singing;
+    pause();
+    try { await inTurn("sing/record"); } catch (error) { $("s-wait").textContent = mac.why(error, "Couldn't record"); return; }
+    if (singing.context !== context) return;
+    Object.assign(singing, { recording: true, loud: NOTHING().loud });
+    box.classList.add("recording");
+    recorder.began();
+    playFrom(0);
+  }
+
+  /** Ends the take, once the Mac has all of it. */
+  async function finish() {
+    if (!singing.recording) return;
+    const { context } = singing;
+    singing.recording = false;
+    pause();
+    singing.offset = 0;
+    ended();
+    const all = singing.sent + singing.pieces.reduce((n, piece) => n + piece.samples.length, 0) - 0.05 * context.sampleRate;
+    for (let waited = 0; singing.context === context && singing.answered < all && waited < 200; waited++) await sleep(10);
+    if (singing.context === context) inTurn("sing/recorded").catch((error) => { $("s-wait").textContent = mac.why(error, "Couldn't keep the take"); });
+  }
+
+  function ended() {
+    box.classList.remove("recording");
+    recorder.ended();
+  }
+
+  function measure(samples) {
+    const { loud, context } = singing;
+    for (const x of samples) loud.energy += x * x;
+    loud.count += samples.length;
+    loud.all += samples.length;
+    if (loud.count < context.sampleRate / 20) return;
+    recorder.heard(loud.all / context.sampleRate, 10 * Math.log10(loud.energy / loud.count + 1e-12));
+    loud.energy = loud.count = 0;
   }
 
   /** Goes on with the microphone just picked, the song still playing. */
@@ -138,6 +185,8 @@ function Singing(box, mac, mic, leave) {
       source.start(when, offset);
       return source;
     });
+    const [playing] = singing.sources;
+    playing.onended = () => { if (singing.sources[0] === playing) finish(); };  // sung to the end
     Object.assign(singing, { playing: true, startedAt: when, offset });
     $("s-play").textContent = "Pause";
   }
@@ -170,9 +219,11 @@ function Singing(box, mac, mic, leave) {
   // Sends what's been heard since the last piece, as soon as the Mac has answered for the one before.
   async function send(context) {
     while (singing.context === context) {
-      const pieces = singing.pieces, count = pieces.reduce((n, piece) => n + piece.samples.length, 0);
+      // No more than 5 s at once: a window out of sight only gets to send now and then.
+      let room = 5 * context.sampleRate;
+      const pieces = singing.pieces.filter((piece) => (room -= piece.samples.length) > 0), count = pieces.reduce((n, piece) => n + piece.samples.length, 0);
       if (count < 0.05 * context.sampleRate) { await sleep(10); continue; }
-      singing.pieces = [];
+      singing.pieces = singing.pieces.slice(pieces.length);
       const pcm = new Int16Array(count);
       let at = 0;
       for (const piece of pieces) {
@@ -188,6 +239,7 @@ function Singing(box, mac, mic, leave) {
         answer = await response.json().catch(() => null);
       } catch (_) { /* the Mac is out of reach */ }
       if (singing.context !== context) return;
+      singing.answered = singing.sent;
       if (status === 200 && answer) {
         $("s-wait").textContent = "";
         for (const [seconds, pitch, sure] of answer.read) sung(seconds, pitch, sure);
@@ -207,7 +259,7 @@ function Singing(box, mac, mic, leave) {
     if (!singing.song) return;
     singing.frame = requestAnimationFrame(draw);
     const now = position();
-    if (singing.playing && now >= singing.seconds - 0.05) pause();
+    if (singing.playing && !singing.recording && now >= singing.seconds - 0.05) pause();
     drawPicture($("s-roll"), singing, now);
     showTuning("s", voiceAt(singing, now, 0.6));
     showLine("s", singing, now);
@@ -229,6 +281,7 @@ function Singing(box, mac, mic, leave) {
   $("s-start").addEventListener("click", () => playFrom(0));
   $("s-back").addEventListener("click", () => playFrom(position() - 10));
   $("s-forward").addEventListener("click", () => playFrom(position() + 10));
+  $("s-record")?.addEventListener("click", record);
   $("s-stop").addEventListener("click", leave);
   $("s-more").addEventListener("click", () => {
     $("s-more").setAttribute("aria-expanded", String($("s-sound").classList.toggle("open")));
@@ -253,5 +306,5 @@ function Singing(box, mac, mic, leave) {
     });
   }
   showShift();
-  return { start, stop, relisten };
+  return { start, stop, finish, relisten, title: () => singing.title };
 }

@@ -222,11 +222,12 @@ def choice_named(name: str, songs: Library) -> Choice:
     return Choice(songs.find_song(name) or lib.folder_name(name) or None)
 
 
-def save(heard: Heard, choice: Choice, songs: Library, listener: Listener, source: str | None = None) -> Filed:
+def save(heard: Heard, choice: Choice, songs: Library, listener: Listener, source: str | None = None,
+         note: lib.Note = lib.Note()) -> Filed:
     reference = feedback.reference_of(songs, choice.song, listener) if choice.song else None
     earlier = songs.takes_of(choice.song, melody=reference is not None) if choice.song else []
     dest = songs.add_take(heard.take, choice.song, heard.recorded, heard.lines, choice.genius_id, choice.artist,
-                          heard.metrics, source, heard.melody)
+                          heard.metrics, source, heard.melody, note)
     number = count = None
     if choice.song:  # counted by date, as `play` and `progress` do: an old voice memo can be take 1 of 4
         takes = songs.songs()[choice.song]
@@ -234,8 +235,9 @@ def save(heard: Heard, choice: Choice, songs: Library, listener: Listener, sourc
     rated, others = None, []
     if heard.metrics:
         rated = feedback.rated(heard.metrics, heard.melody, reference)
-        # Your best, among the takes rated the same way (on the melody, or on the scale).
-        others = [r for t in earlier if (r := feedback.rated(t.metrics, t.melody, reference))
+        # Your best, among the takes sung and rated the same way (alone or not, on the melody or on the scale).
+        others = [r for t in earlier if t.sung_along == note.sung_along
+                  and (r := feedback.rated(t.metrics, t.melody, reference))
                   and (r.comparison is None) == (rated.comparison is None)]
     filed = Filed(dest, songs.root, choice.song, number, count, rated, others, reference,
                   bool(choice.song) and songs.has_reference(choice.song))
@@ -244,6 +246,10 @@ def save(heard: Heard, choice: Choice, songs: Library, listener: Listener, sourc
 
 
 # Takes a page sends
+
+class _Deleted(Exception):
+    """It's to be deleted, says the answer to which song it is."""
+
 
 class _Stopped(Exception):
     """Zong stopped before the page said which song a take is."""
@@ -318,30 +324,42 @@ def file_sent(raw: Path, songs: Library, settings: config.Config, session: phone
     except FileNotFoundError:
         session.update(take, status="failed", error="it was filed on your Mac already, by zong add")
         return
-    session.update(take, status="filing")
+    session.update(take, status="filing", path=str(filing))
     heard = None
     try:
         recorded = raw_time(raw)
         listener.filing_sent(recorded)
         heard = listen(filing, recorded, songs, language, True, listener, format_chosen(raw))
-        choice, ranked, candidates = recognize(heard.lines, songs, settings.genius_token, listener)
+        note = songs.noted(filing)
+        choice, ranked, candidates = ((Choice(note.song), [], []) if note.song else
+                                      recognize(heard.lines, songs, settings.genius_token, listener))
         if choice is None:
             choice = _asked(take, ranked, candidates, songs, session, listener)
-        filed = save(heard, choice, songs, listener, lib.fingerprint(filing))
+        filed = save(heard, choice, songs, listener, lib.fingerprint(filing), note)
     except _Stopped:
         filing.rename(raw)
-        session.update(take, status="kept")
+        session.update(take, status="kept", path=str(raw))
+        return
+    except _Deleted:
+        filing.rename(raw)
+        try:
+            songs.discard(raw)
+        except OSError as e:
+            session.update(take, status="failed", options=None, path=str(raw), error=f"{e}. {session.waits}")
+            return
+        session.remove(take)
+        listener.deleted()
         return
     except Exception as e:  # whatever it was, the take isn't lost
         filing.rename(raw)
-        session.update(take, status="failed", error=f"{e}. {session.waits}")
+        session.update(take, status="failed", path=str(raw), error=f"{e}. {session.waits}")
         listener.filing_failed(str(e))
         return
     finally:
         if heard:
             heard.take.unlink(missing_ok=True)  # if it wasn't filed
-    filing.unlink()
-    session.update(take, status="filed", result=report(filed, config.load().references()))
+    songs.forget(filing)
+    session.update(take, status="filed", path=str(filed.path), result=report(filed, config.load().references()))
 
 
 def _asked(take: str, ranked: list[tuple[str, float]], candidates: list[genius.Candidate], songs: Library,
@@ -351,6 +369,8 @@ def _asked(take: str, ranked: list[tuple[str, float]], candidates: list[genius.C
     listener.asking()
     if (answer := session.ask(take, [f"{name} ({where})" for _, name, where in options])) is None:
         raise _Stopped
+    if "delete" in answer:
+        raise _Deleted
     if "skip" in answer:
         return None
     return (options[answer["option"]][0] if "option" in answer
@@ -377,7 +397,9 @@ def file_found(found: Found, songs: Library, settings: config.Config, session: p
             session.update(found.id, status="skipped")
         else:
             filed = save(found.heard, choice, songs, listener, found.source)
-            session.update(found.id, status="filed", result=report(filed, settings.references()))
+            session.update(found.id, status="filed", path=str(filed.path), result=report(filed, settings.references()))
+    except _Deleted:  # yours is left where it is
+        session.remove(found.id)
     except _Stopped:
         session.update(found.id, status="unsure")
     except Exception as e:

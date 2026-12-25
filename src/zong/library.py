@@ -10,9 +10,10 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -38,6 +39,8 @@ _ARTIST = "woodshed:original_artist"
 _METRICS = "woodshed:metrics"
 _SOURCE = "woodshed:source"  # fingerprint of the file the take was made from, so it's never filed twice
 _MELODY = "woodshed:melody"  # its notes, words and chords, to compare it with a reference melody
+_SUNG_ALONG = "zong:sung_along"  # there if it was sung over the song's reference recording (along.py)
+_SENT_AS = "zong:sent_as"  # what the phone app that recorded it calls it, for a take that comes from one
 _ABOUT = ".about.json"  # in the folder of a song added before any take of it: who sings the original
 _REFERENCE = ".reference.json"  # in a song's folder: the melody its takes are rated against
 _BAND, _VOICE = ".reference-band.mp3", ".reference-voice.mp3"  # the recording itself, to sing along to (along.py)
@@ -51,6 +54,15 @@ MATCH_SCORE = 0.15
 MATCH_MARGIN = 0.10
 
 
+@dataclass(frozen=True)
+class Note:
+    """What's known of a recording before it's listened to."""
+
+    song: str | None = None
+    sung_along: bool = False
+    sent_as: str | None = None  # see Take
+
+
 @dataclass
 class Take:
     path: Path
@@ -61,6 +73,8 @@ class Take:
     source: str | None = None  # see fingerprint()
     melody: Melody | None = None  # None until it's needed (and read only when asked for: it's long)
     artist: str | None = None  # the original's, when Genius recognized the song
+    sung_along: bool = False  # over the reference recording: easier than alone, so not compared with those
+    sent_as: str | None = None  # what the phone app that recorded it calls it
 
 
 @dataclass
@@ -190,7 +204,7 @@ def _read(path: Path, song: str, melody: bool = False) -> Take:
     metrics = Metrics.from_json(tags[_METRICS]) if tags[_METRICS] else None
     return Take(path, song, tags[_TRANSCRIPT], int(genius_id) if genius_id.isdigit() else None, metrics,
                 tags[_SOURCE] or None, Melody.from_json(tags[_MELODY]) if melody and tags[_MELODY] else None,
-                tags[_ARTIST] or None)
+                tags[_ARTIST] or None, bool(tags[_SUNG_ALONG]), tags[_SENT_AS] or None)
 
 
 def tilde(path: Path) -> str:
@@ -206,6 +220,12 @@ def fingerprint(path: Path) -> str:
         while chunk := f.read(1 << 20):
             digest.update(chunk)
     return digest.hexdigest()[:32]
+
+
+def trash(path: Path) -> None:
+    """Moves a file to this Mac's Trash, from where it can be put back."""
+    if (done := subprocess.run(["/usr/bin/trash", str(path)], capture_output=True, text=True)).returncode:
+        raise OSError(f"{path.name} couldn't be put in the Trash ({done.stderr.strip()})")
 
 
 def is_confident(lines: list[str], ranked: list[tuple[str, float]]) -> bool:
@@ -252,10 +272,56 @@ class Library:
         """Raw recordings that couldn't be filed (e.g. filing crashed), oldest first."""
         return sorted((self.root / _INCOMING).glob("*.wav"))
 
+    def note(self, raw: Path, note: Note) -> None:
+        """Keeps what's known of a raw recording before it's listened to, beside it, until it's filed."""
+        self._note(raw).write_text(json.dumps(asdict(note), ensure_ascii=False))
+
+    def noted(self, raw: Path) -> Note:
+        """What note() kept, without its song if you don't have it anymore."""
+        try:
+            note = Note(**json.loads(self._note(raw).read_text()))
+            return replace(note, song=note.song and self.find_song(note.song))
+        except (OSError, ValueError, TypeError):
+            return Note()
+
+    def forget(self, raw: Path) -> None:
+        """Deletes a raw recording that's filed, or has nothing in it."""
+        for path in (raw, self._note(raw)):
+            path.unlink(missing_ok=True)
+
+    def discard(self, raw: Path) -> None:
+        """Puts a raw recording you don't want in the Trash."""
+        trash(raw)
+        self.forget(raw)
+
+    def _note(self, raw: Path) -> Path:
+        return raw.with_name(f"{raw.name.removesuffix('.filing')}.json")
+
     def sources(self) -> dict[str, Path]:
         """The fingerprint of the file each take was made from -> the take (for takes that kept one)."""
         paths = [path for paths in self.songs().values() for path in paths] + self.unsorted()
         return {take.source: take.path for take in (_read(path, "") for path in paths) if take.source}
+
+    def delete_take(self, song: str | None, file: str) -> Path | None:
+        """Puts a song's take (or an unsorted one), by its file's name, in the Trash: where it was, None if it isn't there.
+        It isn't added again from a folder it was found in."""
+        path = next((path for path in (self.songs().get(song, []) if song else self.unsorted()) if path.name == file), None)
+        if path is None:
+            return None
+        source = _read(path, "").source
+        trash(path)
+        if source:
+            self.remember_skipped(source, path, "deleted")
+        return path
+
+    def sent(self, sent_as: str) -> tuple[str | None, int, Path] | None:
+        """The song of the take the phone app calls that, which of its takes it is, from 1 (no song: which of the
+        unsorted), and the take. None if there's none."""
+        for title, paths in (*self.songs().items(), (None, self.unsorted())):
+            for number, path in enumerate(paths, 1):
+                if _read(path, "").sent_as == sent_as:
+                    return title, number, path
+        return None
 
     def skipped(self) -> dict[str, str]:
         """Fingerprints of recordings passed over in folders -> why (e.g. "no singing")."""
@@ -443,7 +509,7 @@ class Library:
 
     def add_take(self, take: Path, song: str | None, recorded: datetime, lines: list[str],
                  genius_id: int | None = None, artist: str | None = None, metrics: Metrics | None = None,
-                 source: str | None = None, melody: Melody | None = None) -> Path:
+                 source: str | None = None, melody: Melody | None = None, note: Note = Note()) -> Path:
         """Tag a take from encode() and move it into the song's folder (or Unsorted), as <date>_<time>.mp3
         (or .m4a)."""
         folder = self.root / (song or UNSORTED)
@@ -457,7 +523,7 @@ class Library:
         tags[_TRANSCRIPT] = "\n".join(lines)
         for desc, value in ((_GENIUS_ID, genius_id and str(genius_id)), (_ARTIST, artist),
                             (_METRICS, metrics and metrics.to_json()), (_SOURCE, source),
-                            (_MELODY, melody and melody.to_json())):
+                            (_MELODY, melody and melody.to_json()), (_SUNG_ALONG, note.sung_along and "yes"), (_SENT_AS, note.sent_as)):
             if value:
                 tags[desc] = value
         tags.save()

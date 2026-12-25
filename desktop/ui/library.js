@@ -102,7 +102,7 @@ function fillSongs() {
 }
 
 heard["added-song"] = ({ title, new: added, why }) => {
-  if (why) return toast(why);
+  if (why) return refuse(why);
   openSong(title);
   if (!added) return toast(`You already have “${title}”.`);
   about.set(title, { doing: "Looking on YouTube…" });
@@ -123,12 +123,8 @@ function toLearn(title, reference) {
 
 function removing(title, reference) {
   const row = make("div", undefined, "row removing");
-  row.append(button("Remove song", (event) => {
-    const pressed = event.currentTarget;
-    if (!reference || pressed.dataset.sure) { about.delete(title); looked.delete(title); wanted = opened = null; return send("remove-song", { title }); }
-    pressed.dataset.sure = "yes";
-    pressed.textContent = "Remove the song and its reference?";
-  }));
+  const remove = () => { about.delete(title); looked.delete(title); wanted = opened = null; send("remove-song", { title }); };
+  row.append(reference ? twice("Remove song", "Remove the song and its reference?", remove) : button("Remove song", remove));
   return row;
 }
 
@@ -137,7 +133,7 @@ const count = (number, thing) => `${number} ${thing}${number === 1 ? "" : "s"}`;
 function showSong() {
   if (onReference) return showReference();
   const { title, takes, lines: sung, reference, unrated } = opened, top = make("div", undefined, "titled");
-  const back = button("All songs", backToSongs), latest = [...takes].reverse().find((take) => typeof take[measure] === "number");
+  const back = button("All songs", backToSongs), latest = [...alone(takes)].reverse().find((take) => typeof take[measure] === "number");
   back.classList.add("back");
   top.append(titled(title));
   if (latest) top.append(make("span", latest[measure].toFixed(1), "figure"));
@@ -178,7 +174,11 @@ function showReference() {
     ...(reference?.outdated ? [make("p", "This reference is from an older version of Zong. Set it again to use it.", "against")] : []), referring(title, reference));
 }
 
-/** How the takes rated, first to latest: a line, with each take to point at. The takes listed below say the same. */
+/** The takes sung alone: those sung along to the original aren't compared with them, unless there are only those. */
+const alone = (takes) => { const found = takes.filter((take) => !take.sung_along); return found.length ? found : takes; };
+
+/** How the takes rated, first to latest: a line, with each take to point at, and those sung along apart from it. The takes
+ * listed below say the same. */
 function charted(takes) {
   const points = takes.filter((take) => take[measure] !== null && take[measure] !== undefined);
   if (points.length < 2) return [];
@@ -187,16 +187,21 @@ function charted(takes) {
   const W = 764, H = 150, left = 8, right = 8, top = 26, bottom = 14;
   const x = (i) => left + (W - left - right) * i / (points.length - 1);
   const y = (score) => top + (H - top - bottom) * (0.5 - (score - middle) / (2 * reach));
+  const lined = alone(points), latest = points.indexOf(lined[lined.length - 1]);
   const svg = drawn("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img", tabindex: 0,
     "aria-label": `${MEASURES[measure]} of ${points.length} takes, from ${points[0][measure].toFixed(1)} to `
       + `${points[points.length - 1][measure].toFixed(1)} out of 10` });
-  svg.append(drawn("path", { class: "line", d: points.map((take, i) => `${i ? "L" : "M"}${x(i)} ${y(take[measure])}`).join("") }));
-  const last = points.length - 1, best = points.reduce((b, take, i) => (take[measure] >= points[b][measure] ? i : b), 0);
-  if (points.length <= 40) points.forEach((take, i) => svg.append(drawn("circle", { cx: x(i), cy: y(take[measure]), r: 4, class: "dot" })));
-  svg.append(drawn("circle", { cx: x(last), cy: y(points[last][measure]), r: 6, class: "last" }));
+  svg.append(drawn("path", { class: "line", d: lined.map((take, i) => `${i ? "L" : "M"}${x(points.indexOf(take))} ${y(take[measure])}`).join("") }));
+  const last = points.length - 1, best = points.indexOf(lined.reduce((b, take) => (take[measure] >= b[measure] ? take : b)));
+  points.forEach((take, i) => {
+    const [cx, cy] = [x(i), y(take[measure])];
+    if (!lined.includes(take)) svg.append(drawn("path", { d: `M${cx} ${cy - 6}l6 6l-6 6l-6 -6z`, class: "dot" }));
+    else if (points.length <= 40) svg.append(drawn("circle", { cx, cy, r: 4, class: "dot" }));
+  });
+  svg.append(drawn("circle", { cx: x(latest), cy: y(points[latest][measure]), r: 6, class: "last" }));
   const named = (i, text, anchor) => svg.append(drawn("text", { x: anchor === "start" ? 2 : x(i), y: y(points[i][measure]) - 12, "text-anchor": anchor }, text));
   if (best !== 0 && x(best) > 90) named(0, points[0][measure].toFixed(1), "start");
-  if (best !== last) named(best, `best ${points[best][measure].toFixed(1)}`, best ? "middle" : "start");
+  if (best !== latest) named(best, `best ${points[best][measure].toFixed(1)}`, best ? "middle" : "start");
   const cross = drawn("line", { y1: top, y2: H - bottom, class: "cross", visibility: "hidden" });
   const ring = drawn("circle", { r: 6, class: "dot", visibility: "hidden" });
   svg.append(cross, ring);
@@ -208,7 +213,7 @@ function charted(takes) {
     const take = points[at];
     for (const [name, value] of Object.entries({ x1: x(at), x2: x(at), visibility: "visible" })) cross.setAttribute(name, value);
     for (const [name, value] of Object.entries({ cx: x(at), cy: y(take[measure]), visibility: "visible" })) ring.setAttribute(name, value);
-    tip.replaceChildren(make("strong", `Take ${take.number}`), make("div", take.recorded, "dim"),
+    tip.replaceChildren(make("strong", `Take ${take.number}`), make("div", take.sung_along ? `${take.recorded} · sung along` : take.recorded, "dim"),
       ...Object.entries(MEASURES).filter(([key]) => take[key] !== null).map(([key, name]) => make("div", `${name} ${take[key].toFixed(1)}`)));
     tip.hidden = false;
     const share = x(at) / W;
@@ -250,18 +255,16 @@ function unfold(number, scroll) {
 function takesShown(title, takes, reference) {
   const list = make("div", undefined, "takes");
   for (const take of [...takes].reverse()) {
-    const row = make("details"), top = make("summary"), play = make("button", undefined, "play");
-    row.dataset.take = take.number;
-    play.type = "button";
-    play.setAttribute("aria-label", `Play take ${take.number}`);
-    play.onclick = (event) => {
+    const row = make("details"), top = make("summary"), play = playButton((event) => {
       event.preventDefault();  // it doesn't fold the take
-      const go = () => { const player = row.querySelector("audio"); if (player.paused) player.play().catch(() => {}); else player.pause(); };
       if (!row.open) { row.open = true; opening(); }
-      go();
-    };
+      const player = row.querySelector("audio");
+      if (player.paused) hear(player); else player.pause();
+    });
+    row.dataset.take = take.number;
+    play.setAttribute("aria-label", `Play take ${take.number}`);
     const opening = () => { if (row.children.length === 1) row.append(takeDetails(title, take, reference, row)); };
-    top.append(play, make("span", `Take ${take.number}`), make("span", take.recorded, "dim"),
+    top.append(play, make("span", `Take ${take.number}`), make("span", take.sung_along ? `${take.recorded} · sung along` : take.recorded, "dim"),
                make("span", typeof take[measure] === "number" ? take[measure].toFixed(1) : "–", "score"));
     row.append(top);
     row.addEventListener("toggle", () => {
@@ -276,23 +279,8 @@ function takesShown(title, takes, reference) {
 }
 
 function takeDetails(title, take, reference, row) {
-  const player = make("audio"), bar = make("div", undefined, "bar"), at = make("input"), now = make("span", "0:00"), all = make("span", "", "dim");
-  Object.assign(at, { type: "range", min: 0, max: 1, step: "any", value: 0 });
-  at.setAttribute("aria-label", "Position in the take");
-  const moved = () => { now.textContent = clock(player.currentTime); at.value = player.currentTime; at.style.setProperty("--at", at.value / at.max); };
-  player.onloadedmetadata = () => { at.max = player.duration; all.textContent = clock(player.duration); moved(); };
-  player.ontimeupdate = moved;
-  at.oninput = () => { player.currentTime = at.value; moved(); };
-  bar.append(now, at, all);
-  player.preload = "metadata";
-  player.src = window.__TAURI__.core.convertFileSrc(take.path);
-  const playing = () => {
-    row.classList.toggle("playing", !player.paused);
-    row.querySelector(".play").setAttribute("aria-label", `${player.paused ? "Play" : "Pause"} take ${take.number}`);
-  };
-  player.onplay = () => { playing(); for (const other of library.querySelectorAll("audio")) if (other !== player) other.pause(); };
-  player.onerror = () => toast("Couldn't play that take. It may have been moved or deleted.");
-  player.onpause = () => { playing(); setTimeout(catchUp, 0); };
+  const { player, bar } = playback(take.path, row, `take ${take.number}`);
+  player.addEventListener("pause", () => setTimeout(catchUp, 0));
   const body = make("div", undefined, "take-body");
   const parts = [player, bar, make("p", take.rating ? detailed(take.rating) : take.rated ? "" : "Not rated yet.")];
   for (const note of take.notes) parts.push(make("p", note, "dim"));
@@ -301,16 +289,21 @@ function takeDetails(title, take, reference, row) {
       const [minutes, seconds] = item.firstChild.textContent.split(" ")[0].split(":").map(Number);
       item.title = "Play from here";
       item.classList.add("heard");
-      item.onclick = () => { player.currentTime = Math.max(0, minutes * 60 + seconds - 1); player.play(); };
+      item.onclick = () => { player.currentTime = Math.max(0, minutes * 60 + seconds - 1); hear(player); };
     });
   };
   for (const part of [...lines(WORK_ON, take.furthest, "far"), ...lines(SPOT_ON, take.closest, "close")]) {
     if (part.tagName === "UL") go(part);
     parts.push(part);
   }
-  if (reference && reference.replayed) {
-    parts.push(button("Replay over the melody", () => show("replay", { song: title, take: take.number })));
-  }
+  const more = make("div", undefined, "row");
+  if (reference && reference.replayed) more.append(button("Replay over the melody", () => show("replay", { song: title, take: take.number })));
+  more.append(twice("Delete", "Really delete?", () => {
+    player.pause();
+    unfolded.clear();  // the takes after it are numbered again
+    send("delete-take", { title, file: take.file });
+  }));
+  parts.push(more);
   body.append(...parts);
   return body;
 }
@@ -347,7 +340,8 @@ function refer(title) {
   const going = library.querySelector(".to-reference");
   if (shown && opened && opened.title === title) shown.replaceWith(referring(title, opened.reference));
   else if (going && opened?.title === title) going.replaceWith(toReference(title));
-  else if (about.get(title)?.said || about.get(title)?.why) toast(`${title}: ${about.get(title).said || about.get(title).why}`);
+  else if (about.get(title)?.why) refuse(`${title}: ${about.get(title).why}`);
+  else if (about.get(title)?.said) toast(`${title}: ${about.get(title).said}`);
 }
 
 const main = (text, pressed) => { const made = button(text, pressed); made.className = "main"; return made; };
@@ -418,12 +412,7 @@ function referring(title, reference) {
       [name, () => ask("tab", { track: name }), name === reference.tab]), { right: true })] : [];
     box.append(option("Melody track", reference.tab, ...others));
   }
-  box.append(button("Remove reference", (event) => {  // twice, as it can take a minute to set again
-    const pressed = event.currentTarget;
-    if (pressed.dataset.sure) return send("remove-reference", { title });
-    pressed.dataset.sure = "yes";
-    pressed.textContent = "Really remove it?";
-  }));
+  box.append(twice("Remove reference", "Really remove it?", () => send("remove-reference", { title })));  // it can take a minute to set again
   return box;
 }
 

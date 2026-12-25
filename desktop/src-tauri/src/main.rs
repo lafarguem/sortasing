@@ -104,8 +104,12 @@ fn start(app: AppHandle, engine: State<Engine>) -> Result<(), String> {
                 if let (Some("ready"), Some(library)) =
                     (said["event"].as_str(), said["library"].as_str())
                 {
-                    // The page may play what's in the library, and read nothing else on this Mac.
-                    let _ = app.asset_protocol_scope().allow_directory(library, true);
+                    // The page may play what's in the library, and read nothing else on this Mac
+                    // but what you add.
+                    let library = PathBuf::from(library);
+                    let scope = app.asset_protocol_scope();
+                    let _ = scope.allow_directory(library.join(".incoming"), false); // hidden: said apart
+                    let _ = scope.allow_directory(library, true);
                 }
                 say(&app, said);
             }
@@ -168,6 +172,7 @@ async fn pick(
     several: bool,
 ) -> Result<Vec<PathBuf>, String> {
     let (picked, picking) = std::sync::mpsc::channel();
+    let scope = app.asset_protocol_scope();
     app.run_on_main_thread(move || {
         let dialog = rfd::AsyncFileDialog::new().set_title(title);
         let (folder, file, files);
@@ -192,7 +197,16 @@ async fn pick(
             if let Some(files) = files {
                 found.extend(files.await.unwrap_or_default());
             }
-            let _ = picked.send(found.iter().map(|f| f.path().to_path_buf()).collect());
+            let found: Vec<PathBuf> = found.iter().map(|f| f.path().to_path_buf()).collect();
+            for path in &found {
+                // To be played, as what's dropped on the window can be.
+                let _ = if path.is_dir() {
+                    scope.allow_directory(path, true)
+                } else {
+                    scope.allow_file(path)
+                };
+            }
+            let _ = picked.send(found);
         });
     })
     .map_err(|e| e.to_string())?;

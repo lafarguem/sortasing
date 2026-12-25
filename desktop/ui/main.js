@@ -5,29 +5,38 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const $ = (id) => document.getElementById(id);
 
-let ready = false, recording = false;
+let ready = false;
+let recording = false;  // a take, from the Record view
+let singingTake = false;  // or one of the song sung along to (views.js)
+const taking = () => recording || singingTake;
 let settingUp = false;  // you said to install everything: the models are downloaded without asking again
 let kinds = [];  // of files that hold recordings
 let filed = 0;  // how many of the takes shown are
 let session = [], front = null, fronted = "";  // the takes since it was opened; the id of the one shown, and what of it is
 let doing = "";  // what's going on
+let recorded = false;  // whether a take was, that Python hasn't listed yet
 
 const send = (what, more = {}) => invoke("send", { asked: { do: what, ...more } }).catch(say);
 
 function say(text) { $("status").textContent = String(text); }
 
-/** What went on, or wrong, said at the bottom of any view but Record, which has its own place for it. */
+/** Says, at the bottom right, that something was done, or what went on. It leaves when it's clicked, or once there was time to read it. */
 let toasting = 0;
-function toast(text) {
-  $("toast").textContent = text || "";
-  $("toast").hidden = !text;
+function toast(text, wrong = false) {
   clearTimeout(toasting);
-  if (text) toasting = setTimeout(() => toast(""), 8000);
+  $("toast").classList.toggle("shown", Boolean(text));
+  if (!text) return;  // it leaves with its words
+  $("toast").textContent = text;
+  $("toast").classList.toggle("wrong", wrong);
+  toasting = setTimeout(toast, Math.min(8000, 2500 + 50 * text.length));
 }
+/** The same for what couldn't be done. */
+const refuse = (why) => toast(why, true);
+$("toast").onclick = () => toast();
 
 /** Asks for files of these kinds (extensions), or for a folder: their paths, none if it's cancelled. */
 const pick = (title, extensions = [], several = false) =>
-  invoke("pick", { title, extensions, several }).catch((why) => { toast(String(why)); return []; });
+  invoke("pick", { title, extensions, several }).catch((why) => { refuse(String(why)); return []; });
 
 /** Whether a song's title has what's typed in it, whatever the case and accents. */
 const plain = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -47,6 +56,54 @@ function button(text, pressed) {
   made.onclick = pressed;
   return made;
 }
+
+/** One that's pressed twice, for what can't be taken back at once: `sure` is what it says the second time. */
+function twice(text, sure, act) {
+  return button(text, ({ currentTarget: pressed }) => {
+    if (pressed.dataset.sure) return act();
+    pressed.dataset.sure = "yes";
+    pressed.textContent = sure;
+  });
+}
+
+const GONE = "Couldn't play that take. It may have been moved or deleted.";
+
+/** What plays a recording, and shows where it is in it. `box` holds its play button, and shows whether it's playing. */
+function playback(path, box, name, seconds) {
+  const player = make("audio"), bar = make("div", undefined, "bar"), at = make("input"), now = make("span", "0:00");
+  const all = make("span", seconds ? clock(seconds) : "", "dim"), press = box.querySelector(".play");
+  Object.assign(at, { type: "range", min: 0, max: 1, step: "any", value: 0 });
+  at.setAttribute("aria-label", `Position in ${name}`);
+  const moved = () => { now.textContent = clock(player.currentTime); at.value = player.currentTime; at.style.setProperty("--at", at.value / at.max); };
+  const playing = () => {
+    box.classList.toggle("playing", !player.paused);
+    press.setAttribute("aria-label", `${player.paused ? "Play" : "Pause"} ${name}`);
+  };
+  player.onloadedmetadata = () => {
+    at.max = Number.isFinite(player.duration) ? player.duration : seconds || 1;  // some files don't say
+    all.textContent = clock(at.max);
+    moved();
+  };
+  player.ontimeupdate = moved;
+  at.oninput = () => { player.currentTime = at.value; moved(); };
+  player.onplay = () => { playing(); for (const other of document.querySelectorAll("audio")) if (other !== player) other.pause(); };
+  player.onpause = playing;
+  bar.append(now, at, all);
+  player.preload = "metadata";
+  player.src = window.__TAURI__.core.convertFileSrc(path);
+  playing();
+  return { player, bar };
+}
+
+/** A play button, not yet of anything. */
+function playButton(pressed) {
+  const play = button("", pressed);
+  play.className = "play";
+  return play;
+}
+
+/** Plays a take, unless it would be heard on the one being recorded. */
+const hear = (player) => (taking() ? refuse(BUSY) : player.play().catch(() => { if (player.error) refuse(GONE); }));
 
 /** A button that opens a list to pick from. `options` gives them: what each says, what picking it does, whether it's the
  * one now (undefined where there's no such thing), and what's added to it. */
@@ -93,27 +150,46 @@ function menu(text, options, { label, right, opened } = {}) {
 function showRecording(on) {
   recording = on;
   $("record").textContent = on ? "Stop" : "Record";
-  $("record").disabled = !ready;
   $("sound").hidden = !on;
-  if (on) { $("clock").textContent = "0:00"; $("note").hidden = true; levels.length = 0; say(""); drawWave(); }
+  if (on) { $("note").hidden = true; say(""); }
+  showTaking();
   showMicrophone();
   showFront();
 }
 
-// How loud the take being recorded has been, the latest on the right.
-const levels = [];
-function drawWave(db) {
-  const canvas = $("wave"), wide = canvas.clientWidth, high = canvas.clientHeight, pen = canvas.getContext("2d");
+/** Whether a take is being recorded: it goes on in any view, with a strip under those but Record to stop it. */
+function showTaking() {
+  const strip = taking() && !(recording && view === "record");
+  $("record").disabled = !ready || singingTake;
+  if ($("strip").hidden === strip) $("strip").hidden = !strip;
+  if (taking()) showLevel();
+}
+
+function beginTaking() {
+  levels.length = 0;
+  for (const playing of document.querySelectorAll("audio")) playing.pause();
+  showLevel(0);
+}
+
+const stopTaking = () => (singingTake ? singing.finish() : send("stop"));
+
+// How long the take being recorded is, and how loud it has been, the latest on the right.
+const levels = [], LOUDEST = 400;
+function showLevel(seconds, db) {
+  if (seconds !== undefined) $("clock").textContent = $("strip-clock").textContent = clock(seconds);
   if (db !== undefined) levels.push(Math.max(0, Math.min(1, (db + 55) / 50)));
-  const room = Math.floor(wide / 6);
-  if (levels.length > room) levels.splice(0, levels.length - room);
+  if (levels.length > LOUDEST) levels.shift();
+  for (const canvas of [$("wave"), $("strip-wave")]) if (canvas.clientWidth) drawWave(canvas);
+}
+function drawWave(canvas) {
+  const wide = canvas.clientWidth, high = canvas.clientHeight, pen = canvas.getContext("2d"), room = Math.floor(wide / 6);
+  const first = Math.max(0, levels.length - room), { color, borderColor } = getComputedStyle(canvas);
   canvas.width = Math.round(wide * devicePixelRatio);
   canvas.height = Math.round(high * devicePixelRatio);
   pen.scale(devicePixelRatio, devicePixelRatio);
-  const color = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   for (let i = 0; i < room; i++) {
-    const level = levels[i], tall = level === undefined ? 3 : Math.max(3, level ** 1.5 * high);
-    pen.fillStyle = color(level === undefined ? "--line" : "--hot");
+    const level = levels[first + i], tall = level === undefined ? 3 : Math.max(3, level ** 1.5 * high);
+    pen.fillStyle = level === undefined ? borderColor : color;
     pen.beginPath();
     pen.roundRect(i * 6, (high - tall) / 2, 3, tall, 1.5);
     pen.fill();
@@ -142,7 +218,7 @@ function showMicrophone(clipping = false) {
 
 function question(take) {
   const box = make("div", undefined, "choices"), list = make("div", undefined, "songs");
-  const answer = (given) => send("answer", { take: take.id, answer: given });
+  const answer = (given) => { send("answer", { take: take.id, answer: given }); goOn(take); };
   take.options.forEach((name, i) => {
     const row = button("", () => answer({ option: i }));
     row.append(make("strong", name));
@@ -152,10 +228,11 @@ function question(take) {
   name.placeholder = take.options.length ? "Another song" : "Song name";
   name.setAttribute("aria-label", name.placeholder);
   name.maxLength = 200;
-  form.append(name, make("button", "File", "main"));
+  form.append(name, make("button", "Save", "main"));
   form.onsubmit = (e) => { e.preventDefault(); if (name.value.trim()) answer({ name: name.value.trim() }); };
   row.append(button("Leave unsorted", () => answer({ unsorted: true })));
   if (take.optional) row.append(button("Skip and don't ask again", () => answer({ skip: true })));
+  else row.append(take.name ? button("Don't add it", () => answer({ delete: true })) : twice("Delete", "Really delete?", () => answer({ delete: true })));
   box.append(list, form, row);
   return box;
 }
@@ -179,45 +256,73 @@ const asks = (take) => take.status === "question" || take.status === "short";
 const STATES = { filing: "Filing…", skipped: "Skipped", waiting: "Waiting to be filed", kept: "Waiting to be filed", failed: "Not filed",
                  short: "Keep it?", question: "Which song?", unsure: "Not sure which song" };
 
-/** The take that fills the view: what became of it, or what there is to say about it. */
+/** To the next take there's something to say about, if there's one: what's said of this one is done. */
+function goOn(take) {
+  const next = session.find((one) => one.id !== take.id && asks(one));
+  if (next) openTake(next.id);
+}
+
+function openTake(id) {
+  front = id;
+  showFront();
+  $("record-view").scrollTop = 0;
+}
+
+/** Hearing a take, whatever became of it. */
+function listenTo(take) {
+  const box = make("div", undefined, "listen");
+  box.append(playButton(() => { if (player.paused) hear(player); else player.pause(); }));
+  const { player, bar } = playback(take.path, box, "the take", take.seconds);
+  box.append(bar, player);
+  return box;
+}
+
+/** A take on a page of its own: hearing it, and what became of it, or what there is to say about it. */
 function shownTake(take) {
-  const started = new Date(take.started), result = take.result, parts = [], row = make("div", undefined, "row wrap");
+  const started = new Date(take.started), result = take.result, row = make("div", undefined, "row wrap");
+  const back = button("Back", () => openTake(null)), parts = [back];
+  back.classList.add("back");
   parts.push(make("p", `${take.name ? `${take.name} · ${started.toLocaleDateString()}`
     : started.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${clock(take.seconds)}`, "dim"));
   if (take.status === "filed") {
     const top = make("div", undefined, "titled");
     top.append(titled(result.song));
     if (typeof result.overall === "number") top.append(make("span", result.overall.toFixed(1), "figure"));
-    parts.push(top);
+    parts.push(top, listenTo(take));
     if (result.take) parts.push(make("p", `Take ${result.take} of ${result.of}`, "said"));
     if (result.rating && detailed(result.rating)) parts.push(make("p", detailed(result.rating)));
     for (const note of result.notes) parts.push(make("p", note, "dim"));
     parts.push(...lines(WORK_ON, result.furthest, "far"), ...lines(SPOT_ON, result.closest, "close"));
-  } else if (take.status === "question") parts.push(titled("Which song is this?"), question(take));
+  } else if (take.status === "question") parts.push(titled("Which song is this?"), listenTo(take), question(take));
   else if (take.status === "short") {
-    parts.push(titled("Keep this take?"), make("p", `Only ${Math.round(take.seconds)} seconds of playing.`));
-    const keep = button("Keep", () => send("keep", { take: take.id }));
+    parts.push(titled("Keep this take?"), listenTo(take));
+    const answer = (what) => () => { send(what, { take: take.id }); goOn(take); }, keep = button("Keep", answer("keep"));
     keep.className = "main";
-    row.append(keep, button("Discard", () => send("discard", { take: take.id })));
+    row.append(keep, button("Delete", answer("discard")));
   } else {
-    parts.push(titled(STATES[take.status] || STATES.waiting));
+    parts.push(titled(take.song || STATES[take.status] || STATES.waiting), listenTo(take));
+    if (take.song) parts.push(make("p", STATES[take.status] || STATES.waiting));
     if (take.status === "failed") parts.push(make("p", take.error, "failed"));
     if (take.status === "filing") parts.push(make("p", doing, "dim doing"));
   }
-  const again = button(asks(take) ? "Record another" : "Record again", () => { hush(); send("record"); });
-  if (!asks(take)) again.className = "main";
-  (parts.at(-1).querySelector(".row") || row).append(again);  // a question has its own
+  if (!asks(take)) {
+    const again = button("Record again", () => { hush(); if (taking()) refuse(BUSY); else send("record"); });
+    again.className = "main";
+    row.append(again);
+  }
+  const unsorted = take.status === "filed" && !result.take;
   if (take.status === "filed" && result.take) row.append(button("Open the song", () => { show("library"); openSong(result.song); }));
+  if (take.status === "filed") {
+    row.append(twice("Delete", "Really delete?", () => send("delete-take", { title: unsorted ? null : result.song, file: take.path.split("/").pop() })));
+  } else if (!take.name && ["failed", "kept"].includes(take.status)) row.append(twice("Delete", "Really delete?", () => send("discard", { take: take.id })));
   return row.children.length ? [...parts, row] : parts;
 }
 
 function showTakes(takes) {
   const known = new Set(session.map((take) => take.id)), fresh = takes.filter((take) => !known.has(take.id));
-  const now = takes.find((take) => take.id === front), asking = takes.find(asks);
   session = takes;
-  if (!now || !asks(now)) {
-    if (asking) front = asking.id; else if (fresh.length) front = fresh[fresh.length - 1].id; else if (!now) front = null;
-  }
+  if (recorded && fresh.length) { front = fresh.at(-1).id; recorded = false; }  // the one just recorded: any other is only listed
+  else if (!takes.some((take) => take.id === front)) front = null;
   showFront();
 }
 
@@ -227,17 +332,18 @@ function showFront() {
   $("front").hidden = !take;
   if (shown !== fronted) $("front").replaceChildren(...(take ? shownTake(take) : []));  // so a name being typed isn't lost
   fronted = shown;
-  const others = recording ? [] : session.filter((one) => one !== take).reverse();  // the latest first
+  const listed = take || recording ? [] : [...session].reverse().sort((a, b) => asks(b) - asks(a));  // those asking, then the latest
   const list = make("div", undefined, "songs small");
-  for (const one of others) {
-    const row = button("", () => { front = one.id; showFront(); $("record-view").scrollTop = 0; }), result = one.result;
-    row.append(make("strong", one.status === "filed" ? result.song : one.name || STATES[one.status] || STATES.waiting),
-      make("span", one.status !== "filed" && one.name ? STATES[one.status] || STATES.waiting
+  for (const one of listed) {
+    const row = button("", () => openTake(one.id)), result = one.result;
+    row.classList.toggle("asking", asks(one));
+    row.append(make("strong", one.status === "filed" ? result.song : one.song || one.name || STATES[one.status] || STATES.waiting),
+      make("span", one.status !== "filed" && (one.song || one.name) ? STATES[one.status] || STATES.waiting
         : new Date(one.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), "dim"));
     if (typeof result?.overall === "number") row.append(make("span", result.overall.toFixed(1), "score"));
     list.append(row);
   }
-  $("takes").replaceChildren(...(others.length ? [make("h2", take ? "Other takes" : "This session"), list] : []));
+  $("takes").replaceChildren(...(listed.length ? [make("h2", "New takes"), list] : []));
 }
 
 /** Whether there's something to do before it can record. */
@@ -316,24 +422,24 @@ const heard = {
     const list = picking?.querySelector(".list");
     if (list && !list.hidden) picking.refill(); else showMicrophone();
   },
-  recording() { front = null; showRecording(true); if (view !== "record") show("record"); },
+  recording() { front = null; beginTaking(); showRecording(true); if (view !== "record") show("record"); },
   level({ seconds, db }) {
     if (!recording) return;
-    $("clock").textContent = clock(seconds);
-    drawWave(db);
+    showLevel(seconds, db);
     if (db > -1) loudAt = seconds;
     if ((seconds - loudAt < 2) !== tooLoud) showMicrophone(tooLoud = !tooLoud);
   },
-  recorded() { loudAt = -9; tooLoud = false; showRecording(false); },
+  recorded() { loudAt = -9; tooLoud = false; recorded = true; showRecording(false); },
   takes({ takes }) {
     showTakes(takes);
+    showSung();
     const now = takes.filter((take) => take.status === "filed").length;
-    if (now > filed && view === "library") openLibrary();
+    if (now !== filed && view === "library") openLibrary();
     filed = now;
   },
   update({ version }) {
     $("update").firstElementChild.textContent = `Zong ${version} is out.`;
-    $("update").lastElementChild.onclick = () => invoke("open_release").catch((why) => toast(String(why)));
+    $("update").lastElementChild.onclick = () => invoke("open_release").catch((why) => refuse(String(why)));
     $("update").hidden = false;
   },
   waiting({ count }) {
@@ -346,12 +452,14 @@ const heard = {
     for (const place of places) place.textContent = doing;
     if (ready && !recording) say($("front").querySelector(".doing") ? "" : doing);
   },
-  note({ text }) { tell(text); },
-  error({ text }) { tell(text); },
+  done({ text }) { toast(text); },
+  note({ text }) { tell(text, toast); },
+  error({ text }) { tell(text, refuse); },
   server(where) { serverIs(where); tuning.prepare().catch(() => {}); },  // it's tried again when Tune is opened
   restart() { say("Opening your library…"); show("record"); invoke("restart"); },
   stopped({ why, asked }) {
     ready = false;
+    singing.stop();
     views[view].leave?.();
     awaitServer();
     about.clear();
@@ -363,10 +471,11 @@ const heard = {
   },
 };
 
-function tell(text) {
+/** Record has a place of its own for what's to be read at leisure: elsewhere, `aside` says it. */
+function tell(text, aside) {
   $("note").textContent = text;
   $("note").hidden = false;
-  if (view !== "record") toast(text);
+  if (view !== "record") aside(text);
 }
 
 // Where Sing, Replay and Tune ask for what they show (views.js): known once Python says so.
@@ -378,19 +487,20 @@ awaitServer();
 const views = {
   record: { open: () => showFront() },
   library: { open: () => openLibrary() },
-  sing: { open: ({ song }) => showSing(song), leave: () => singing.stop() },
+  sing: { open: ({ song }) => showSing(song), leave: () => { if (!singingTake) singing.stop(); } },
   replay: { open: ({ song, take }) => replaying.start(song, take), leave: () => replaying.stop() },
   tune: { open: () => tuning.start(), leave: () => tuning.stop() },
   phone: { open: () => send("phone") },
   settings: { open: () => send("settings") },
 };
 let view = "record";
+const BUSY = "Stop recording first.";
 
 function show(name, asked = {}) {
-  if (recording && name !== "record") return toast("Stop recording first.");
+  if (taking() && (name === "replay" || asked.song)) return refuse(BUSY);  // it would be heard on the take
   views[view].leave?.();
   view = name;
-  toast("");
+  toast();
   const under = name === "replay" ? "library" : name;  // a take is replayed from its song
   for (const tab of document.querySelectorAll("#tabs button")) {
     if (tab.dataset.tab === under) tab.setAttribute("aria-current", "page"); else tab.removeAttribute("aria-current");
@@ -398,6 +508,7 @@ function show(name, asked = {}) {
   for (const known of Object.keys(views)) $(`${known}-view`).hidden = known !== name;
   for (const playing of document.querySelectorAll("audio")) playing.pause();
   views[name].open(asked);
+  showTaking();
 }
 
 /** Files recordings you already have: the Record view shows how it goes, and asks which songs they are. */
@@ -412,7 +523,7 @@ listen("tauri://drag-drop", ({ payload }) => add(payload.paths || []));
 for (const tab of document.querySelectorAll("#tabs button")) {
   tab.onclick = () => {
     const name = tab.dataset.tab, take = session.find((one) => one.id === front);
-    if (name === "record" && take && ["filed", "skipped", "failed"].includes(take.status)) front = null;  // it's been seen
+    if (name === "record" && (view === "record" || take && ["filed", "skipped", "failed"].includes(take.status))) front = null;  // it's been seen
     if (name === "library" && view === "library" && !batch) backToSongs(); else show(name);
   };
 }
@@ -425,6 +536,8 @@ async function start() {
 }
 
 $("record").onclick = () => { hush(); send(recording ? "stop" : "record"); };
+$("strip-stop").onclick = stopTaking;
+$("strip-open").onclick = () => show(singingTake ? "sing" : "record");
 $("waiting").onclick = () => { $("waiting").hidden = true; send("file-waiting"); };
 window.addEventListener("load", () => {  // the other views' scripts too
   listen("zong", ({ payload }) => heard[payload.event]?.(payload)).then(start);

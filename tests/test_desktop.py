@@ -5,12 +5,17 @@ import shutil
 import subprocess
 import sys
 import time
+from datetime import datetime
+from pathlib import Path
 
+import numpy as np
 import pytest
 from conftest import SONGS, add_take, mishear, recording
 from test_melody import LINES, sing
 
-from zong import config, desktop, filing, models, recorder, songsterr, youtube
+from zong import config, desktop, filing, library, models, recorder, references, rmvpe, shelf, songsterr, youtube
+from zong.library import Note
+from zong.listener import Listener
 from zong.rating import Metrics
 
 
@@ -85,7 +90,8 @@ def test_a_short_take_is_kept_or_not_as_you_say(app, zong, tmp_path):
     record(app)
     assert app.window.status() == "short"
     app.do({"do": "discard", "take": app.window.last("takes")["takes"][0]["id"]})
-    assert app.window.last("takes")["takes"] == [] and not zong.library.waiting()
+    app.window.wait(lambda: app.window.last("takes")["takes"] == [])
+    assert not zong.library.waiting() and app.window.last("done")["text"] == "Take deleted."
 
     record(app)
     app.do({"do": "keep", "take": app.window.last("takes")["takes"][0]["id"]})
@@ -713,3 +719,106 @@ def test_a_song_is_added_then_removed_before_any_take(harbor, zong):
     assert [s["title"] for s in last("songs", do="remove-song", title="Night River")["songs"]] == ["Harbor Lights"]
     assert "no takes" in last("error", do="remove-song", title="Harbor Lights")["text"]
     assert len(zong.library.takes_of("Harbor Lights")) == 1
+
+
+@pytest.fixture
+def singer(app, zong, monkeypatch):
+    """The app, with Harbor Lights to sing along to: `sing(seconds)` is what the window sends as you do."""
+    monkeypatch.setattr(rmvpe, "pitch", lambda samples, device=None: (np.full(len(samples) // 160 + 1, 440.0),
+                                                                      np.full(len(samples) // 160 + 1, 0.9)))
+    monkeypatch.setattr(references, "sung_along", lambda songs: ["Harbor Lights"])
+    add_take(zong.library, app.mic, "Harbor Lights", 0, 20, datetime(2026, 9, 1, 10, 0), ["something else"], metrics=Metrics(20, 0.02))
+    app.window.wait(lambda: app._server)
+    app.sing = app._server.sing
+    app.sing.start("Harbor Lights", 8000)
+    app.hear = lambda seconds: [app.sing.hear(np.sin(np.arange(8000) / 6).astype(np.float32) / 4) for _ in range(seconds)]
+    return app
+
+
+def test_a_take_recorded_while_singing_along_is_filed_under_that_song(singer, zong):
+    singer.hear(3)  # not kept: it isn't being recorded yet
+    assert singer.sing.record()
+    singer.hear(25)
+    assert singer.sing.finish() and not singer.sing.finish()
+    singer.window.wait(lambda: singer.window.status() == "filed")
+    shown = singer.window.last("takes")["takes"][0]
+    assert shown["song"] == "Harbor Lights" and round(shown["seconds"]) == 25  # and it wasn't asked which song it is
+    alone, along = zong.library.takes_of("Harbor Lights")
+    assert (alone.sung_along, along.sung_along) == (False, True)
+    assert "best" not in shown["result"]["rating"]  # those sung alone aren't compared with it
+    assert [p.name for p in zong.library.incoming.iterdir()] == [".filing.lock"]
+    song, = shelf.songs(zong.library, singer.settings.references())
+    first, second = shelf.song(zong.library, "Harbor Lights", singer.settings.references(), Listener())["takes"]
+    assert song["rating"] == first["overall"] != second["overall"] and second["sung_along"]
+
+
+def test_a_take_being_sung_is_kept_when_the_app_closes_and_filed_the_next_time(singer, zong):
+    singer.filer.takes.put(None)  # it's busy, say
+    singer.filer.join()
+    singer.sing.record()
+    singer.hear(25)
+    singer.close()
+    raw, = zong.library.waiting()
+    assert zong.library.noted(raw) == Note("Harbor Lights", sung_along=True)
+    assert "Filed 1 take" in zong("add").output and zong.library.takes_of("Harbor Lights")[-1].sung_along
+    assert not zong.library.waiting() and not list(zong.library.incoming.glob("*.json"))
+
+
+def test_nothing_is_recorded_without_a_song(singer):
+    singer.sing.stop()
+    assert not singer.sing.record() and not singer.sing.finish()
+
+
+def test_a_short_take_sung_can_be_discarded(singer, zong):
+    singer.sing.record()
+    singer.hear(5)
+    singer.sing.stop()  # another song was picked, say
+    assert singer.window.status() == "short"
+    singer.do({"do": "discard", "take": singer.window.last("takes")["takes"][0]["id"]})
+    singer.window.wait(lambda: singer.window.last("takes")["takes"] == [])
+    assert [p.name for p in zong.library.incoming.iterdir()] == [".filing.lock"]
+
+
+def test_the_library_stays_where_it_is_while_a_take_is_being_sung(singer, tmp_path):
+    singer.sing.record()
+    singer.do({"do": "save", "settings": {"library": str(tmp_path / "elsewhere")}})
+    singer.window.wait(lambda: singer.window.last("unsaved"))
+    assert "still working" in singer.window.last("unsaved")["why"]
+
+
+def test_a_take_is_deleted_and_the_song_shown_without_it(harbor, zong, trashed):
+    path = zong.library.songs()["Harbor Lights"][0]
+    harbor.do({"do": "song", "title": "Harbor Lights"})
+    harbor.window.wait(lambda: harbor.window.last("song"))
+    assert harbor.window.last("song")["takes"][0]["file"] == path.name
+    harbor.do({"do": "delete-take", "title": "Harbor Lights", "file": path.name})
+    harbor.window.wait(lambda: path.name not in [take["file"] for take in harbor.window.last("song")["takes"]])
+    assert not path.exists() and (trashed / path.name).exists()
+    harbor.do({"do": "delete-take", "title": "Harbor Lights", "file": "../" + path.name})
+    harbor.window.wait(lambda: "isn't there" in (harbor.window.last("error") or {"text": ""})["text"])
+
+
+def test_a_take_asked_about_can_be_heard_then_deleted(app, zong, trashed, tmp_path):
+    app.mic = recording(tmp_path, "sung.wav", seconds=25)
+    record(app)
+    app.window.wait(lambda: app.window.status() == "question")
+    take = app.window.last("takes")["takes"][0]
+    assert Path(take["path"]).is_file()
+    app.do({"do": "answer", "take": take["id"], "answer": {"delete": True}})
+    app.window.wait(lambda: app.window.last("takes")["takes"] == [])
+    assert not zong.library.waiting() and not zong.library.unsorted() and [p.name for p in trashed.iterdir()] == [take["id"]]
+    app.window.wait(lambda: app.window.last("done"))
+    assert not app.window.last("error")
+
+
+def test_a_take_the_trash_refuses_is_kept_and_the_next_ones_still_filed(app, zong, tmp_path, monkeypatch):
+    def refused(path):
+        raise OSError("no room")
+
+    monkeypatch.setattr(library, "trash", refused)
+    app.mic = recording(tmp_path, "sung.wav", seconds=25)
+    record(app)
+    app.window.wait(lambda: app.window.status() == "question")
+    app.do({"do": "answer", "take": app.window.last("takes")["takes"][0]["id"], "answer": {"delete": True}})
+    app.window.wait(lambda: app.window.status() == "failed")
+    assert len(zong.library.waiting()) == 1 and not app.window.last("done") and app.filer.is_alive()
