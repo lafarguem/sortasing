@@ -97,7 +97,7 @@ def score_text(rated: Rated, key: str, references: rating.References, figures: b
     if key == "pitch":
         if rated.comparison:
             return (f"pitch {score:.1f}/10 ({rated.comparison.typical:.0f}¢ off the melody · "
-                    f"{lean(rated.comparison.where)})")
+                    f"{lean(rated.comparison.lean)})")
         sits = "" if rated.metrics.pitch_lean_cents is None else f" · {lean(rated.metrics.pitch_lean_cents)}"
         return f"pitch {score:.1f}/10 ({rated.metrics.pitch_cents:.0f}¢ off{sits})"
     if key == "timing":

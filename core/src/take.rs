@@ -5,13 +5,13 @@
 use crate::{
     chords::chords,
     compare::{Heard, HeardWord},
-    instrument::{halved, tempo_spread, tuning},
+    instrument::Instrument,
     live::peak,
-    lyrics::spoken,
+    lyrics::{Said, spoken},
     mel::{BANDS, HOP as MOMENT, Mel, RATE as VOICE_RATE},
     melody::Note,
     rating::{self, HOP, median, own_tuning, stretches},
-    sound::Resampler,
+    sound::{Resampler, bytes, floats},
     wav::{Failed, samples},
 };
 use std::{f32::consts::FRAC_1_SQRT_2, sync::Mutex};
@@ -128,7 +128,7 @@ impl Listening {
 
     /// Takes in what it answers to the next of them: how likely each pitch is, moment by moment.
     pub fn read(&self, salience: &[u8]) {
-        let salience: Vec<f32> = salience.chunks_exact(4).map(|x| f32::from_le_bytes([x[0], x[1], x[2], x[3]])).collect();
+        let salience = floats(salience);
         let mut pitch = self.pitch.lock().unwrap();
         let moments = (self.sound.len() * VOICE_RATE).div_ceil(RATE) / MOMENT + 1;
         let known = if pitch.is_empty() { 0 } else { MARGIN }; // read with the last ones
@@ -144,29 +144,36 @@ impl Listening {
     pub fn finish(&self, said: &[u8]) -> Listened {
         let (cents, sure): (Vec<f64>, Vec<f32>) = self.pitch.lock().unwrap().iter().copied().unzip();
         let voiced: Vec<bool> = sure.iter().map(|sure| *sure > SURE).collect();
-        let instrument = halved(&self.instrument.lock().unwrap());
-        let tuned = tuning(&instrument);
-        let held = stretches(&cents, &voiced, SUNG);
-        let pitches: Vec<f64> = held.iter().map(|(from, to)| median(&cents[*from..*to])).collect();
-        let from = tuned.unwrap_or_else(|| if pitches.is_empty() { 0.0 } else { own_tuning(&pitches) });
-        let notes = held.iter().zip(&pitches).map(|((start, end), pitch)| {
-            Note { start: *start as f64 * HOP, end: *end as f64 * HOP, pitch: ((pitch - from) / 100.0) as f32 }
-        });
-        let lines = spoken(said);
-        let words: Vec<HeardWord> = lines.iter().enumerate().flat_map(|(line, (_, words))| {
-            words.iter().map(move |(text, start, end)| HeardWord { text: text.clone(), start: *start, end: *end, line: line as u32 })
-        }).collect();
+        let instrument = Instrument::of(&self.instrument.lock().unwrap(), RATE);
+        let tuning = instrument.tuning();
         Listened {
             playing: self.playing,
-            pitch: rating::pitch(&cents, &voiced, tuned),
-            tempo: tempo_spread(&instrument),
-            heard: Heard {
-                lines: lines.into_iter().map(|(text, _)| text).collect(),
-                notes: notes.collect(),
-                chords: tuned.map(|tuned| chords(&instrument, tuned, &words)),
-                words,
-            },
+            pitch: rating::pitch(&cents, &voiced, tuning),
+            tempo: instrument.tempo_spread(),
+            heard: heard(&instrument, tuning, &cents, &voiced, spoken(said)),
         }
+    }
+}
+
+/// What's kept of a take to compare its melody, or of a reference: the notes held, and the chords under each word. `tuning` is the
+/// instrument's (None if there isn't one), and `cents` the voice's pitch from A440 every hundredth of a second, when it's `voiced`.
+#[uniffi::export]
+pub fn heard(instrument: &Instrument, tuning: Option<f64>, cents: &[f64], voiced: &[bool], lines: Vec<Said>) -> Heard {
+    let held = stretches(cents, voiced, SUNG);
+    let pitches: Vec<f64> = held.iter().map(|(from, to)| median(&cents[*from..*to])).collect();
+    let from = tuning.unwrap_or_else(|| if pitches.is_empty() { 0.0 } else { own_tuning(&pitches) });
+    let notes = held.iter().zip(&pitches).map(|((start, end), pitch)| {
+        Note { start: *start as f64 * HOP, end: *end as f64 * HOP, pitch: ((pitch - from) / 100.0) as f32 }
+    });
+    let at = |seconds: f64| (seconds * 100.0).round() / 100.0;
+    let words: Vec<HeardWord> = lines.iter().enumerate().flat_map(|(line, said)| {
+        said.words.iter().map(move |word| HeardWord { text: word.text.clone(), start: at(word.start), end: at(word.end), line: line as u32 })
+    }).collect();
+    Heard {
+        notes: notes.collect(),
+        chords: tuning.map(|tuning| bytes(&chords(&instrument.sound, tuning, &words).concat())),
+        lines: lines.into_iter().map(|line| line.text).collect(),
+        words,
     }
 }
 
@@ -179,22 +186,34 @@ impl Listening {
     }
 }
 
-/// The part of a recording that's played: within 30 dB of its loud parts, but for clicks.
+/// The part of a recording that's played, or None if it's silent.
 #[uniffi::export]
 pub fn playing(path: &str) -> Result<Option<Playing>, Failed> {
+    let (samples, rate) = samples(path)?;
+    Ok(played(&samples, rate))
+}
+
+/// The same, of samples: 32-bit floats, as bytes.
+#[uniffi::export]
+pub fn playing_in(samples: &[u8], rate: u32) -> Option<Playing> {
+    played(&floats(samples), rate as usize)
+}
+
+/// Within 30 dB of its loud parts, and so is most of the half second around it: key clicks don't count.
+fn played(samples: &[f32], rate: usize) -> Option<Playing> {
     const FRAMES: usize = 20; // a second
     const AROUND: f64 = 1.5; // seconds kept before and after
-    let (samples, rate) = samples(path)?;
     let loud: Vec<f64> = samples
         .chunks_exact(rate / FRAMES)
         .map(|frame| 10.0 * (frame.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>() / frame.len() as f64 + 1e-12).log10())
         .collect();
     let mut sorted = loud.clone();
     sorted.sort_by(f64::total_cmp);
-    let Some(loudest) = sorted.get(sorted.len() * 95 / 100) else { return Ok(None) };
-    let least = (loudest - 30.0).max(-55.0);
+    let at = 0.95 * sorted.len().checked_sub(1)? as f64;
+    let (below, above) = (sorted[at as usize], sorted[at.ceil() as usize]);
+    let least = (below + (above - below) * at.fract() - 30.0).max(-55.0);
     let sustained = |i: usize| loud[i.saturating_sub(5)..(i + 5).min(loud.len())].iter().filter(|x| **x > least).count() >= 6;
-    let (Some(first), Some(last)) = ((0..loud.len()).find(|&i| sustained(i)), (0..loud.len()).rfind(|&i| sustained(i))) else { return Ok(None) };
+    let (first, last) = ((0..loud.len()).find(|&i| sustained(i))?, (0..loud.len()).rfind(|&i| sustained(i))?);
     let at = |frame: usize| frame as f64 / FRAMES as f64;
-    Ok(Some(Playing { start: (at(first) - AROUND).max(0.0), end: (at(last + 1) + AROUND).min(samples.len() as f64 / rate as f64) }))
+    Some(Playing { start: (at(first) - AROUND).max(0.0), end: (at(last + 1) + AROUND).min(samples.len() as f64 / rate as f64) })
 }

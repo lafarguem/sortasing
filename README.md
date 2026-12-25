@@ -596,13 +596,16 @@ crash never loses a take: `zong songs` tells you when some are waiting, and `zon
 
 ## Development
 
-Needs [uv](https://docs.astral.sh/uv/) and ffmpeg (`brew install uv ffmpeg`).
+Needs [uv](https://docs.astral.sh/uv/), ffmpeg and [Rust](https://rustup.rs) (`brew install uv ffmpeg rust`).
 
 ```sh
 uv sync
 uv run pytest
 uv run zong --help
 ```
+
+What rates a take and recognizes its song, once the models have read it, is in Rust (`core/`), for the Mac and the
+Android app alike. `uv` builds it again whenever it has changed; `cargo test --release` in `core/` runs its tests.
 
 ## Releasing
 

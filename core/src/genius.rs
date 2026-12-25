@@ -1,4 +1,4 @@
-//! Which song it is, by what Genius finds for its words (zong's genius.py). The app does the searching.
+//! Which song it is, by what Genius finds for its words The apps do the searching.
 
 use crate::lyrics::words;
 
@@ -81,6 +81,11 @@ pub fn guess(found: Vec<Vec<Hit>>) -> Option<Guess> {
 #[uniffi::export]
 pub fn same_title(a: &str, b: &str) -> bool {
     words(&plain(a)) == words(&plain(b))
+}
+
+#[uniffi::export]
+pub fn plain_title(title: &str) -> String {
+    plain(title)
 }
 
 /// A title without which version it is: "(Live)", "[2011 Remaster]".

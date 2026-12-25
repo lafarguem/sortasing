@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from zong import audio
+from zong import audio, zong_core
 
 MODEL = "htdemucs"
 HF_REPO = "adefossez/HTDemucs"  # where Demucs fetches MODEL from
@@ -24,6 +24,11 @@ class Stems:
     vocals: np.ndarray
     accompaniment: np.ndarray  # everything but the voice: your instrument
     rate: int
+
+    @functools.cached_property
+    def instrument(self) -> zong_core.Instrument:
+        """The accompaniment, to be measured."""
+        return zong_core.Instrument(self.accompaniment.astype("<f4").tobytes(), self.rate)
 
     def vocals_16k(self, seconds: float | None = None) -> np.ndarray:
         """The voice as 16 kHz mono, for Whisper."""

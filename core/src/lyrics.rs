@@ -1,10 +1,11 @@
-//! Which song it is, by its words (zong's lyrics.py, and library.py's match()).
+//! The words sung, and which song it is by them.
 
 use caseless::Caseless;
 use std::collections::HashSet;
 use unicode_normalization::UnicodeNormalization;
 
-const MATCH_SCORE: f64 = 0.15;
+// Takes of the same song share 25% of their word pairs or more even badly misheard; other songs, 5% at most.
+pub const MATCH_SCORE: f64 = 0.15;
 const MATCH_MARGIN: f64 = 0.1;
 const MIN_WORD_PAIRS: usize = 8;
 
@@ -13,6 +14,8 @@ const COMMON: &str = "a an and are as at be but by do for from i im in is it its
 
 type Pairs = HashSet<(String, String)>;
 
+/// Lowercase, without punctuation or apostrophes: "Don't" is "dont".
+#[uniffi::export]
 pub fn words(text: &str) -> Vec<String> {
     let plain: String = text.nfkc().default_case_fold().filter(|c| !matches!(c, '\'' | '’')).collect();
     plain.split(|c: char| !c.is_alphanumeric() && c != '_').filter(|word| !word.is_empty()).map(str::to_owned).collect()
@@ -57,13 +60,34 @@ pub fn matches(lines: Vec<String>, songs: Vec<Known>) -> Matches {
         })
         .collect();
     ranked.sort_by(|a, b| b.score.total_cmp(&a.score));
-    let score = |i: usize| ranked.get(i).map_or(0.0, |song| song.score);
-    let sure = heard.len() >= MIN_WORD_PAIRS && score(0) >= MATCH_SCORE && score(0) - score(1) >= MATCH_MARGIN;
-    Matches { ranked, sure }
+    Matches { sure: clear(&heard, &ranked.iter().map(|song| song.score).collect::<Vec<_>>()), ranked }
 }
 
-/// A line as heard, and its words: how words() writes each, when it starts and when it ends.
-type Spoken = (String, Vec<(String, f64, f64)>);
+/// Whether enough was heard, and the first of the songs it was matched with (their scores, the best first) clearly is it.
+#[uniffi::export]
+pub fn sure(lines: Vec<String>, scores: Vec<f64>) -> bool {
+    clear(&pairs(&lines.join(" ")), &scores)
+}
+
+fn clear(heard: &Pairs, scores: &[f64]) -> bool {
+    let score = |i: usize| scores.get(i).copied().unwrap_or(0.0);
+    heard.len() >= MIN_WORD_PAIRS && score(0) >= MATCH_SCORE && score(0) - score(1) >= MATCH_MARGIN
+}
+
+/// A line as heard, with its words.
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct Said {
+    pub text: String,
+    pub words: Vec<SaidWord>,
+}
+
+/// Its times are in seconds.
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct SaidWord {
+    pub text: String,
+    pub start: f64,
+    pub end: f64,
+}
 
 /// Whisper learned from subtitled videos: over an instrument alone, it tends to hear these.
 const PHANTOMS: [&str; 12] = [
@@ -71,9 +95,43 @@ const PHANTOMS: [&str; 12] = [
     "music", "applause", "see you next time", "well see you next time", "thanks for listening",
 ];
 
+/// The lines sung, of what Whisper said: without what it only imagines, nor asides, and with each word as words() writes it.
+#[uniffi::export]
+pub fn sung(lines: Vec<Said>) -> Vec<Said> {
+    lines
+        .into_iter()
+        .filter_map(|line| {
+            // An aside can span several words: it's looked for in all of them together.
+            let mut text = String::new();
+            let places = line.words.iter().map(|word| {
+                let from = text.len();
+                text.push_str(&word.text);
+                (from, text.len(), word.start, word.end)
+            });
+            let places: Vec<Place> = places.collect();
+            cleaned(line.text.as_bytes(), text.as_bytes(), &places)
+        })
+        .collect()
+}
+
+/// Where a word is in its line's text, and when it's sung.
+type Place = (usize, usize, f64, f64);
+
+/// None if nothing is sung in it.
+fn cleaned(line: &[u8], text: &[u8], places: &[Place]) -> Option<Said> {
+    let line = String::from_utf8_lossy(&without_asides(line)).split_whitespace().collect::<Vec<_>>().join(" ");
+    let written = words(&line).join(" ");
+    if written.is_empty() || PHANTOMS.contains(&written.as_str()) {
+        return None;
+    }
+    let kept = without_asides(text);
+    let word = |&(from, to, start, end): &Place| SaidWord { text: words(&String::from_utf8_lossy(&kept[from..to])).join(" "), start, end };
+    Some(Said { text: line, words: places.iter().map(word).filter(|word| !word.text.is_empty()).collect() })
+}
+
 /// The lines sung, from what Whisper said (cpp/hear.cpp): for each, \x1E, when it starts and ends, then each piece of it: \x1F, when
 /// it's over, and its text. Times are in hundredths of a second.
-pub fn spoken(said: &[u8]) -> Vec<Spoken> {
+pub fn spoken(said: &[u8]) -> Vec<Said> {
     let mut lines = Vec::new();
     let mut before = 0.0; // when the last piece was over
     for line in said.split(|byte| *byte == 0x1e).skip(1) {
@@ -81,7 +139,7 @@ pub fn spoken(said: &[u8]) -> Vec<Spoken> {
         let number = |text: &[u8]| String::from_utf8_lossy(text).trim().parse::<f64>().unwrap_or(0.0) / 100.0;
         let start = parts.next().and_then(|times| times.split(|byte| *byte == b' ').next()).map_or(0.0, number);
         // A piece may be part of a letter: they're made text together.
-        let (mut text, mut words) = (Vec::new(), Vec::<(usize, usize, f64, f64)>::new());
+        let (mut text, mut words) = (Vec::new(), Vec::<Place>::new());
         for part in parts {
             let space = part.iter().position(|byte| *byte == b' ').unwrap_or(part.len());
             let (over, piece) = (number(&part[..space]), part.get(space + 1..).unwrap_or_default());
@@ -98,20 +156,13 @@ pub fn spoken(said: &[u8]) -> Vec<Spoken> {
             before = over;
         }
         settle(&mut words, start);
-        let kept = without_asides(&text);
-        let line = String::from_utf8_lossy(&kept).split_whitespace().collect::<Vec<_>>().join(" ");
-        let written = self::words(&line).join(" ");
-        if written.is_empty() || PHANTOMS.contains(&written.as_str()) {
-            continue;
-        }
-        let timed = words.iter().map(|(from, to, start, end)| (self::words(&String::from_utf8_lossy(&kept[*from..*to])).join(" "), *start, *end));
-        lines.push((line, timed.filter(|(word, _, _)| !word.is_empty()).collect()));
+        lines.extend(cleaned(&text, &text, &words));
     }
     lines
 }
 
 /// A word starts when the last one is over, or, for the first one after a pause, about when its line does.
-fn settle(words: &mut [(usize, usize, f64, f64)], start: f64) {
+fn settle(words: &mut [Place], start: f64) {
     let mut long: Vec<f64> = words.iter().skip(1).map(|(_, _, start, end)| end - start).filter(|long| *long > 0.0).collect();
     long.sort_by(f64::total_cmp);
     let usual = long.get(long.len() / 2).copied().unwrap_or(0.3).min(0.7);

@@ -20,7 +20,7 @@ from rich.table import Table
 from rich.text import Text
 
 from zong import audio, config, feedback, filing, genius, library as lib, melody, microphones, models, phone, rating
-from zong import references as refs, tuner, widgets, youtube
+from zong import references as refs, tuner, widgets, youtube, zong_core
 from zong.feedback import Rated
 from zong.filing import Choice, Filed, Heard
 from zong.library import Library, Take
@@ -556,7 +556,7 @@ def progress(
         if s["pitch"] is None:
             pitch = "–"
         elif r.comparison:
-            pitch = f"{s['pitch']:.1f}  [dim]{r.comparison.typical:.0f}¢ off · {feedback.lean(r.comparison.where)}[/dim]"
+            pitch = f"{s['pitch']:.1f}  [dim]{r.comparison.typical:.0f}¢ off · {feedback.lean(r.comparison.lean)}[/dim]"
         else:
             lean = "" if r.metrics.pitch_lean_cents is None else f" · {feedback.lean(r.metrics.pitch_lean_cents)}"
             pitch = (f"{s['pitch']:.1f}  [dim]{r.metrics.pitch_cents:.0f}¢ off{' the scale' if reference else ''}"
@@ -1096,7 +1096,7 @@ def _reference_for(lines: list[str], named: str | None, songs: Library) -> str |
     ranked = songs.match(lines)
     likeliest = ranked[0][0] if lib.is_confident(lines, ranked) else None
     if named:
-        if dict(ranked).get(named, 0.0) >= lib.MATCH_SCORE or not any(t.transcript for t in songs.takes_of(named)):
+        if dict(ranked).get(named, 0.0) >= zong_core.limits().match_score or not any(t.transcript for t in songs.takes_of(named)):
             return named
         console.print(f"[yellow]Its lyrics sound like “{escape(likeliest)}”, not “{escape(named)}”.[/yellow]" if likeliest
                       else f"[yellow]Its lyrics hardly match your takes of “{escape(named)}”.[/yellow]")
@@ -1293,7 +1293,7 @@ def _take_report(rated: Rated, earlier: list[Rated], references: rating.Referenc
         under, over = sum(line.cents < 0 for line in comparison.lines), sum(line.cents > 0 for line in comparison.lines)
         console.print(f"Pitch, against the melody ({len(comparison.lines)} lines compared):")
         console.print(f"  Typically {comparison.typical:.0f}¢ off, either way (10/10 at {best:g}¢, 0/10 at {worst:g}¢)")
-        console.print(f"  Typically {feedback.lean(comparison.where)}: {under} line{'' if under == 1 else 's'} sit"
+        console.print(f"  Typically {feedback.lean(comparison.lean)}: {under} line{'' if under == 1 else 's'} sit"
                       f"{'s' if under == 1 else ''} under the melody, {over} over")
         _melody_feedback(comparison, sitting=False)
     elif rated.metrics.pitch_cents is not None:

@@ -1,13 +1,13 @@
 """Comparing a take's melody with a reference's (melody.py), on takes made up note by note."""
 
 import random
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from conftest import SONGS
 
 from zong import melody, rating, transcribe
+from zong.isolate import Stems
 from zong.lyrics import words
 from zong.melody import Melody
 from zong.rating import Metrics
@@ -52,7 +52,7 @@ REFERENCE = sing()
 def test_a_take_sung_like_the_reference_is_on_the_melody():
     c = melody.compare(sing(off=0.05), REFERENCE)  # 5¢ sharp throughout
     assert len(c.lines) == len(LINES) and c.shift == 0
-    assert c.typical == pytest.approx(5) and c.where == pytest.approx(5)
+    assert c.typical == pytest.approx(5) and c.lean == pytest.approx(5)
     assert melody.sitting(c) is None and melody.furthest(c) == []
     assert rating.scores(Metrics(30, 0.02), melody_cents=c.typical)["pitch"] == 10  # the scale's 30¢ doesn't count
 
@@ -65,7 +65,7 @@ def test_the_notes_meant_count_an_octave_apart_or_sung_a_little_flat():
 def test_a_take_a_semitone_under_is_told_so_with_its_lines():
     take = sing(off=-1.0)
     c = melody.compare(take, REFERENCE)
-    assert c.where == pytest.approx(-100) and c.typical == pytest.approx(100)
+    assert c.lean == pytest.approx(-100) and c.typical == pytest.approx(100)
     assert rating.scores(Metrics(10, 0.02), melody_cents=c.typical)["pitch"] == 0  # in tune with itself: 10 on the scale
     assert melody.sitting(c) == "Your lines sit about a semitone under the melody."
     far = melody.furthest(c)
@@ -112,7 +112,7 @@ def test_the_melody_moves_with_your_instrument():
                                        "shifted to match.")
     # The voice didn't follow the instrument: it's judged against it.
     same_voice = melody.compare(sing(shift=3, voice_shift=0), REFERENCE)
-    assert same_voice.where == pytest.approx(-300)
+    assert same_voice.lean == pytest.approx(-300)
     assert melody.sitting(same_voice) == "Your lines sit about 3 semitones under the melody."
 
 
@@ -124,7 +124,9 @@ def test_a_cappella_the_melody_moves_to_the_key_you_sing_in():
 
 def test_where_you_sit_is_only_said_when_most_lines_agree():
     def sits(*cents):
-        return melody.sitting(melody.Comparison(0, True, [melody.Line(0.0, "", c) for c in cents]))
+        return melody.sitting(melody.Comparison(
+            shift=0, by_instrument=True, lines=[melody.Line(start=0.0, text="", cents=c) for c in cents], sung=[],
+            typical=float(np.median(np.abs(cents))), lean=float(np.median(cents))))
 
     assert sits(30, 30, 30, 30, 30, -30) == "Your lines sit a little over the melody (about 30¢)."
     assert sits(30, 30, 30, 30, -30, -30) is None  # 4 in 6: not enough to say
@@ -163,7 +165,8 @@ def test_notes_and_chords_are_read_from_the_take():
         lines = [transcribe.Line(" ".join(ws), [transcribe.Word(w, 4 * n + i, 4 * n + i + 0.6) for i, w in enumerate(ws)])
                  for n, ws in enumerate(heard)]
         track = rating.Track(f0, (f0 > 0) * 0.9, tuning=float(cents), hop_seconds=hop)
-        stems = SimpleNamespace(accompaniment=0.1 * np.concatenate(accompaniment).astype(np.float32), rate=sr)
+        instrument = 0.1 * np.concatenate(accompaniment).astype(np.float32)
+        stems = Stems(mix=instrument, vocals=instrument, accompaniment=instrument, rate=sr)
         return melody.extract(stems, lines, track)
 
     reference, capo = take(0, 0), take(3, 30)  # a capo on the 3rd fret, and tuned 30¢ sharp
@@ -268,7 +271,7 @@ def test_a_key_a_fifth_away_must_beat_the_original_clearly():
     near = played(7, blur=0.85)
     closeness = [np.mean(np.sum(np.array(near.chords) * np.roll(REFERENCE.chords, t, axis=1), axis=1))
                  for t in (0, 7)]
-    assert 0 < closeness[1] - closeness[0] < melody.FIFTH_MARGIN  # the fifth is ahead, but not clearly
+    assert 0 < closeness[1] - closeness[0] < 0.1  # the fifth is ahead, but not clearly
     assert melody.compare(near, REFERENCE).shift == 0
     assert melody.compare(played(7), REFERENCE).shift == 7  # a capo on the 7th fret
     assert melody.compare(played(5), REFERENCE).shift == 5

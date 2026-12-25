@@ -12,8 +12,9 @@ from zong.melody import Melody
 def test_playing_bounds_trim_silence_but_ignore_clicks(tone):
     samples = audio.load(tone).copy()
     samples[int(0.5 * audio.SAMPLE_RATE)] = 0.9  # a key click before playing starts
-    start, end = audio.playing_bounds(samples, pad=0)
-    assert start == pytest.approx(2, abs=0.3) and end == pytest.approx(7, abs=0.3)
+    start, end = audio.playing_bounds(samples)
+    # 1.5 s are kept on either side of the playing, from 2 to 7 s.
+    assert start == pytest.approx(0.5, abs=0.3) and end == pytest.approx(8.5, abs=0.3)
 
 
 def test_filed_takes_are_recognized_and_follow_their_folder(tmp_path, tone, rng):

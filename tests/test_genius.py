@@ -20,14 +20,8 @@ def test_snippets_are_distinct_6_to_10_word_chunks():
 
 def test_snippets_are_spread_across_the_take():
     lines = [f"line {i} has quite a few words in it" for i in range(20)]
-    picked = genius.snippets(lines, limit=5)
+    picked = genius.snippets(lines)
     assert picked[0] == lines[0] and picked[-1] == lines[-1] and len(picked) == 5
-
-
-def test_clean_title_drops_version_tags():
-    assert genius.clean_title("Wonder\xa0Song (Remastered 2009)") == "Wonder Song"
-    assert genius.clean_title("Wonder Song [Live at Home]") == "Wonder Song"
-    assert genius.clean_title("Song (Part II)") == "Song (Part II)"
 
 
 def test_covers_vote_together_and_translations_are_ignored(monkeypatch):
@@ -38,14 +32,16 @@ def test_covers_vote_together_and_translations_are_ignored(monkeypatch):
         lines[2]: [hit("Other Song", "X", 3), hit("Harbor Lights", "The Originals", 1)],
     }))
     ranked = genius.identify(lines, "token")
-    assert (ranked[0].title, ranked[0].artist, ranked[0].first_places) == ("Harbor Lights", "The Originals", 2)
+    assert (ranked[0].title, ranked[0].artist) == ("Harbor Lights", "The Originals")
     assert genius.is_confident(ranked)
 
 
 @pytest.mark.parametrize("firsts, confident", [((2, 1), True), ((1, 0), False), ((2, 2), False), ((3,), True)])
-def test_confidence_needs_two_clear_first_places(firsts, confident):
-    ranked = [genius.Candidate(f"song {i}", "a", i, first_places=n) for i, n in enumerate(firsts)]
-    assert genius.is_confident(ranked) is confident
+def test_confidence_needs_two_clear_first_places(monkeypatch, firsts, confident):
+    lines = [f"lyric line number {i} of the song" for i in range(5)]
+    first = [hit(f"Song {n}", "Someone", n) for n, count in enumerate(firsts) for _ in range(count)]
+    monkeypatch.setattr(genius, "search", fake_search({line: [song] for line, song in zip(lines, first)}))
+    assert genius.is_confident(genius.identify(lines, "token")) is confident
 
 
 def linked(kind, *songs):
@@ -71,7 +67,7 @@ def test_a_cover_or_live_version_found_first_is_taken_back_to_its_original(monke
     ranked = genius.identify(found_first(monkeypatch, version), "token")
 
     assert (ranked[0].title, ranked[0].artist, ranked[0].genius_id) == ("Harbor Lights", "The Originals", 1)
-    assert ranked[0].first_places == 2 and genius.is_confident(ranked)
+    assert genius.is_confident(ranked)
     assert looked_up == [2]  # only the song it's likely to be
 
 

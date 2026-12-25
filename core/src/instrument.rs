@@ -1,6 +1,6 @@
 //! What the instrument tells: how it's tuned, and how steady it plays (zong's rating.py, with what librosa does for it).
 
-use crate::{chords::changes, rating::median, sound::{Resampler, rms}, spectrum::{BINS, SIZE, Spectrum, mel_bands}};
+use crate::{chords::changes, rating::median, sound::{Resampler, floats, rms}, spectrum::{BINS, SIZE, Spectrum, mel_bands}};
 use realfft::{RealFftPlanner, num_complex::Complex};
 use std::f64::consts::PI;
 
@@ -12,6 +12,41 @@ const SUSTAINED: f64 = 0.01; // with less of its energy in attacks, it has none 
 const FEWEST_ATTACKS: usize = 16;
 const FEWEST_WINDOWS: usize = 10;
 const HOP: usize = 256;
+
+/// The instrument of a take, told from the voice.
+#[derive(uniffi::Object)]
+pub struct Instrument {
+    pub sound: Vec<f32>, // RATE samples a second
+}
+
+#[uniffi::export]
+impl Instrument {
+    /// `samples` are 32-bit floats, as bytes. `rate` is RATE, or so many times that.
+    #[uniffi::constructor]
+    pub fn new(samples: &[u8], rate: u32) -> Self {
+        Self::of(&floats(samples), rate as usize)
+    }
+
+    /// In cents from A440. None if there's no instrument.
+    pub fn tuning(&self) -> Option<f64> {
+        tuning(&self.sound)
+    }
+
+    /// How much the tempo wanders, relative to its average. None if there's too little to tell.
+    pub fn tempo_spread(&self) -> Option<f64> {
+        tempo_spread(&self.sound)
+    }
+}
+
+impl Instrument {
+    pub fn of(samples: &[f32], rate: usize) -> Self {
+        let sound = match rate / RATE as usize {
+            0 | 1 => samples.to_vec(),
+            down => Resampler::sharp(down).apply(samples),
+        };
+        Self { sound }
+    }
+}
 
 /// At half the rate, without what that can't hold.
 pub fn halved(samples: &[f32]) -> Vec<f32> {

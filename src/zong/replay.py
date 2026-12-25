@@ -370,7 +370,7 @@ def of(title: str, label: str, path: Path, take, reference, contour: list[float 
     mine = sung(path, device)
     theirs = [("".join(split(word[0])), word[1], word[2]) for line in lines for word in line["words"]]
     followed = follow(mine, contour, words=anchors(take.words if take else [], [word for word in theirs if word[0]]))
-    key = melody.key(take, reference, melody.align(take.words, reference.words)) if take else None
+    key = melody.key(take, reference) if take else None
     tuned = tuning(take.notes, mine) - tuning(reference.notes, contour) if take else 0.0
     up, lean, apart = drawn_in(followed.moved, key, tuned)
     return Replay(title, label, mine, *laid(followed, mine, contour, notes, lines, up), ((key or 0) + 6) % 12 - 6,

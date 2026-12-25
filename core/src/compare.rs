@@ -1,6 +1,6 @@
-//! A take against its song's melody (zong's melody.py, which tells why it's done this way).
+//! A take against its song's melody (src/zong/melody.py tells why it's done this way).
 
-use crate::{melody::Note, rating::median};
+use crate::{lyrics::MATCH_SCORE, melody::Note, rating::median, sound::floats};
 use std::collections::{BTreeSet, HashMap};
 
 const SAME_WORD: f64 = 0.7; // how alike two words are to be taken for the same one, misheard or not
@@ -9,6 +9,9 @@ const SLACK: f64 = 0.15; // seconds: a note starting this close to a word is sun
 const FEWEST_NOTES: usize = 3; // of a line
 const FEWEST_LINES: usize = 3; // of a take
 const FIFTH_MARGIN: f64 = 0.1; // how much closer the chords must be a fifth away than in the reference's key
+const FAR: f64 = 60.0; // cents: lines that far are pointed out…
+const CLOSE: f64 = 20.0; // …and so are those that close…
+const MOST: usize = 3; // …this many of each
 const OCTAVE: usize = 12;
 
 #[derive(Clone, uniffi::Record)]
@@ -26,8 +29,8 @@ pub struct Heard {
     pub words: Vec<HeardWord>,
     /// In semitones from the A the instrument is tuned to.
     pub notes: Vec<Note>,
-    /// The instrument's 12 notes under each word, if there's one.
-    pub chords: Option<Vec<Vec<f32>>>,
+    /// The instrument's 12 notes under each word, if there's one: 32-bit floats, as bytes.
+    pub chords: Option<Vec<u8>>,
 }
 
 /// One of the take's lines: `cents` is how far it is from the melody, under it if negative.
@@ -68,21 +71,56 @@ pub struct Remark {
     pub off: String,
 }
 
-/// The lines furthest from the melody (60 cents or more), the furthest first, then those closest to it (20 or less).
+/// What the apps say of them themselves goes by.
+#[derive(Clone, Copy, uniffi::Record)]
+pub struct Limits {
+    /// How far from the melody a line is pointed out for being far, and for being close.
+    pub far_cents: f64,
+    pub close_cents: f64,
+    /// How much of its words a take shares with a song at least, to be of it.
+    pub match_score: f64,
+}
+
+#[uniffi::export]
+pub fn limits() -> Limits {
+    Limits { far_cents: FAR, close_cents: CLOSE, match_score: MATCH_SCORE }
+}
+
+/// The lines furthest from the melody (60 cents or more), the furthest first.
+#[uniffi::export]
+pub fn furthest(comparison: &Comparison) -> Vec<Line> {
+    standing_out(comparison, |off| off >= FAR, |a, b| b.total_cmp(a))
+}
+
+/// The lines closest to it (20 cents or less), the closest first.
+#[uniffi::export]
+pub fn closest(comparison: &Comparison) -> Vec<Line> {
+    standing_out(comparison, |off| off <= CLOSE, f64::total_cmp)
+}
+
+fn standing_out(comparison: &Comparison, keep: impl Fn(f64) -> bool, order: impl Fn(&f64, &f64) -> std::cmp::Ordering) -> Vec<Line> {
+    let mut lines: Vec<Line> = comparison.lines.iter().filter(|line| keep(line.cents.abs())).cloned().collect();
+    lines.sort_by(|a, b| order(&a.cents.abs(), &b.cents.abs()));
+    lines.truncate(MOST);
+    lines
+}
+
+/// Those furthest(), then those closest().
 #[uniffi::export]
 pub fn remarks(comparison: &Comparison) -> Vec<Vec<Remark>> {
-    const MOST: usize = 3;
-    let mut lines: Vec<&Line> = comparison.lines.iter().collect();
-    lines.sort_by(|a, b| a.cents.abs().total_cmp(&b.cents.abs()));
-    let remark = |line: &&Line| {
+    let remark = |line: &Line| {
         let (seconds, cents) = (line.start as u32, line.cents.abs().round_ties_even());
         let side = if cents == 0.0 { "" } else if line.cents < 0.0 { " under" } else { " over" };
         Remark { time: format!("{}:{:02}", seconds / 60, seconds % 60), text: line.text.clone(), off: format!("{cents}¢{side}") }
     };
-    vec![
-        lines.iter().rev().filter(|line| line.cents.abs() >= 60.0).take(MOST).map(remark).collect(),
-        lines.iter().filter(|line| line.cents.abs() <= 20.0).take(MOST).map(remark).collect(),
-    ]
+    [furthest(comparison), closest(comparison)].iter().map(|lines| lines.iter().map(remark).collect()).collect()
+}
+
+/// How many semitones above the reference's the take's instrument plays, from 0 to 11. None if there are no chords to tell by,
+/// or no words they share.
+#[uniffi::export]
+pub fn key(take: &Heard, reference: &Heard) -> Option<u32> {
+    played(take, reference, &align(&take.words, &reference.words)).map(|shift| shift as u32)
 }
 
 /// None if too little of it is what the reference sings.
@@ -98,16 +136,16 @@ pub fn compare(take: &Heard, reference: &Heard) -> Option<Comparison> {
         }
         for (i, &note) in sung.iter().enumerate() {
             let at = (i * (meant.len() - 1)) as f64 / (sung.len() - 1).max(1) as f64; // spread over the reference's, in order
-            let target = f64::from(reference.notes[meant[at.round_ties_even() as usize]].pitch).round_ties_even();
-            compared.push((word, other, f64::from(take.notes[note].pitch) - target));
+            let target = pitch(&reference.notes[meant[at.round_ties_even() as usize]]).round_ties_even();
+            compared.push((word, other, pitch(&take.notes[note]) - target));
         }
     }
     if compared.is_empty() {
         return None;
     }
     let off = |away: f64, shift: usize| 100.0 * ((away - shift as f64 + 6.0).rem_euclid(12.0) - 6.0);
-    let played = key(take, reference, &pairs);
-    let shift = played.unwrap_or_else(|| {
+    let by_chords = played(take, reference, &pairs);
+    let shift = by_chords.unwrap_or_else(|| {
         first_most((0..OCTAVE).map(|shift| compared.iter().filter(|(_, _, away)| off(*away, shift).abs() < 50.0).count() as f64))
     });
     let typical_of = |notes: &[&(usize, usize, f64)]| median(&notes.iter().map(|(_, _, away)| off(*away, shift)).collect::<Vec<_>>());
@@ -141,7 +179,12 @@ pub fn compare(take: &Heard, reference: &Heard) -> Option<Comparison> {
     }
     let cents: Vec<f64> = lines.iter().map(|line| line.cents).collect();
     let typical = median(&cents.iter().map(|x| x.abs()).collect::<Vec<_>>());
-    Some(Comparison { shift: shift as u32, by_instrument: played.is_some(), lines, sung, typical, lean: median(&cents) })
+    Some(Comparison { shift: shift as u32, by_instrument: by_chords.is_some(), lines, sung, typical, lean: median(&cents) })
+}
+
+/// As it's kept: to the thousandth of a semitone.
+fn pitch(note: &Note) -> f64 {
+    (f64::from(note.pitch) * 1000.0).round() / 1000.0
 }
 
 fn first_most(values: impl Iterator<Item = f64>) -> usize {
@@ -149,15 +192,15 @@ fn first_most(values: impl Iterator<Item = f64>) -> usize {
 }
 
 /// How many semitones above the reference's the take's instrument plays, by the chords under the same words.
-fn key(take: &Heard, reference: &Heard, pairs: &[(usize, usize)]) -> Option<usize> {
-    let (mine, theirs) = (take.chords.as_ref()?, reference.chords.as_ref()?);
+fn played(take: &Heard, reference: &Heard, pairs: &[(usize, usize)]) -> Option<usize> {
+    let (mine, theirs) = (floats(take.chords.as_ref()?), floats(reference.chords.as_ref()?));
     if pairs.is_empty() {
         return None;
     }
     let closeness: Vec<f64> = (0..OCTAVE)
         .map(|shift| {
             let alike = |&(word, other): &(usize, usize)| -> f64 {
-                (0..OCTAVE).map(|i| f64::from(mine[word][i]) * f64::from(theirs[other][(i + OCTAVE - shift) % OCTAVE])).sum()
+                (0..OCTAVE).map(|i| f64::from(mine[word * OCTAVE + i]) * f64::from(theirs[other * OCTAVE + (i + OCTAVE - shift) % OCTAVE])).sum()
             };
             pairs.iter().map(alike).sum::<f64>() / pairs.len() as f64
         })

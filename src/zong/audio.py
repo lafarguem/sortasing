@@ -7,9 +7,9 @@ from pathlib import Path
 
 import numpy as np
 
-SAMPLE_RATE = 16_000  # what Whisper expects
+from zong import zong_core
 
-_FRAME = SAMPLE_RATE // 20  # 50 ms
+SAMPLE_RATE = 16_000  # what Whisper expects
 
 
 class AudioError(Exception):
@@ -35,26 +35,10 @@ def load(path: Path, rate: int = SAMPLE_RATE, channels: int = 1,
     return samples if channels == 1 else samples.reshape(-1, channels).T.copy()
 
 
-def playing_bounds(samples: np.ndarray, pad: float = 1.5) -> tuple[float, float]:
-    """Start and end (seconds) of the part where you're actually playing.
-
-    A frame counts as playing when it is within 30 dB of the take's loud parts and
-    most of the surrounding half second is too, so key clicks don't count.
-    """
-    n = len(samples) // _FRAME
-    if n == 0:
-        return 0.0, 0.0
-    frames = samples[: n * _FRAME].reshape(n, _FRAME)
-    db = 10 * np.log10(np.mean(frames**2, axis=1) + 1e-12)
-    loud = db > max(-55.0, np.percentile(db, 95) - 30.0)
-    sustained = np.convolve(loud, np.ones(10) / 10, mode="same") >= 0.6
-    idx = np.flatnonzero(sustained)
-    if idx.size == 0:
-        return 0.0, 0.0
-    total = len(samples) / SAMPLE_RATE
-    start = max(0.0, idx[0] * _FRAME / SAMPLE_RATE - pad)
-    end = min(total, (idx[-1] + 1) * _FRAME / SAMPLE_RATE + pad)
-    return start, end
+def playing_bounds(samples: np.ndarray) -> tuple[float, float]:
+    """Start and end (seconds) of the part where you're actually playing, with a little around it. Both 0 if there's none."""
+    playing = zong_core.playing_in(samples.astype("<f4").tobytes(), SAMPLE_RATE)
+    return (playing.start, playing.end) if playing else (0.0, 0.0)
 
 
 _CODECS = {

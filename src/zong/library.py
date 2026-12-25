@@ -21,8 +21,7 @@ from mutagen import MutagenError
 from mutagen.id3 import ID3, TALB, TDRC, TIT2, TXXX, ID3NoHeaderError
 from mutagen.mp4 import MP4, AtomDataType, MP4FreeForm
 
-from zong import audio
-from zong.lyrics import bigrams, containment, words
+from zong import audio, zong_core
 from zong.melody import Melody
 from zong.rating import Metrics
 
@@ -46,12 +45,6 @@ _REFERENCE = ".reference.json"  # in a song's folder: the melody its takes are r
 _BAND, _VOICE = ".reference-band.mp3", ".reference-voice.mp3"  # the recording itself, to sing along to (along.py)
 _FINDER_FILES = {".DS_Store"}  # Finder's own, left in any folder it shows
 _SKIPPED = ".skipped.json"  # recordings found in folders and passed over, so they aren't checked again
-
-# Tuned on simulated transcripts (see tests/test_lyrics.py): the same song scores
-# 0.2-0.6 even with a third of the words misheard; different songs stay under 0.12.
-MIN_WORD_PAIRS = 8
-MATCH_SCORE = 0.15
-MATCH_MARGIN = 0.10
 
 
 @dataclass(frozen=True)
@@ -231,10 +224,7 @@ def trash(path: Path) -> None:
 
 def is_confident(lines: list[str], ranked: list[tuple[str, float]]) -> bool:
     """Enough lyrics were heard, and one song clearly matches them."""
-    if len(bigrams(words(" ".join(lines)))) < MIN_WORD_PAIRS or not ranked:
-        return False
-    runner_up = ranked[1][1] if len(ranked) > 1 else 0.0
-    return ranked[0][1] >= MATCH_SCORE and ranked[0][1] - runner_up >= MATCH_MARGIN
+    return zong_core.sure(lines, [score for _, score in ranked])
 
 
 class Library:
@@ -494,11 +484,8 @@ class Library:
     def match(self, lines: list[str]) -> list[tuple[str, float]]:
         """Your songs, ranked by how many of this take's lyrics they share: those of their earlier takes, or of its
         reference for a song with none yet (words_heard())."""
-        take = bigrams(words(" ".join(lines)))
-        references = {song: set().union(*(bigrams(words(text)) for text in heard))
-                      for song in self.songs() if (heard := self.words_heard(song))}
-        return sorted(((song, containment(take, ref)) for song, ref in references.items()),
-                      key=lambda s: s[1], reverse=True)
+        known = [zong_core.Known(title=song, heard=heard) for song in self.songs() if (heard := self.words_heard(song))]
+        return [(song.title, song.score) for song in zong_core.matches(lines, known).ranked]
 
     def encode(self, src: Path, start: float, end: float, take_format: str | None = None) -> Path:
         """The playing part of `src` (from `start` to `end`, in seconds), encoded the way takes are saved here

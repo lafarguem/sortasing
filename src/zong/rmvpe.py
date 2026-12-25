@@ -32,6 +32,8 @@ import numpy as np
 import torch
 from torch import nn
 
+from zong import zong_core
+
 HF_REPO = "lj1995/VoiceConversionWebUI"
 WEIGHTS = "rmvpe.pt"  # 181 MB
 HOP_SECONDS = 0.01  # one pitch estimate every 160 samples at 16 kHz
@@ -201,10 +203,5 @@ def pitch(audio: np.ndarray, device: str | None = None) -> tuple[np.ndarray, np.
         mel = nn.functional.pad(mel, (0, 32 * ((frames - 1) // 32 + 1) - frames))  # the U-Net halves 5 times
         salience = model(mel)[0, :frames].cpu().numpy()
 
-    # Pitch: the salience-weighted average of the 9 bins (20 cents each) around the peak.
-    peak = np.argmax(salience, axis=1)
-    confidence = salience[np.arange(frames), peak]
-    bins = np.clip(peak[:, None] + np.arange(-4, 5), 0, 359)
-    weights = np.take_along_axis(salience, bins, axis=1)
-    cents = (weights * (20 * bins + 1997.3794084376191)).sum(1) / np.maximum(weights.sum(1), 1e-9)
-    return 10 * 2 ** (cents / 1200), confidence
+    read = zong_core.peaks(salience.astype("<f4").tobytes())
+    return 440 * 2 ** (np.array(read.cents) / 1200), np.array(read.sure, np.float32)

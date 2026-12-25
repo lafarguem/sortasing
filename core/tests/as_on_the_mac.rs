@@ -1,4 +1,5 @@
-//! The same as on the Mac: what expected.py wrote down.
+//! The same as zong's Python: what expected.py wrote down (your pitch as you sing, and strings), and what the rating and the
+//! recognition gave before they were done here (rated.json).
 
 use serde_json::Value;
 use zong_core::{Heard, HeardWord, Known, Live, Melody, Note, Sung, Wav, compare, held, matches, mend, outline, pitch, scores, tuned, tunings, usual_marks};
@@ -119,7 +120,7 @@ fn heard(value: &Value) -> Heard {
         lines: list(&value["lines"], text),
         words: list(&value["words"], |w| HeardWord { text: text(&w[0]), start: w[1].as_f64().unwrap(), end: w[2].as_f64().unwrap(), line: w[3].as_u64().unwrap() as u32 }),
         notes: list(&value["notes"], |n| Note { start: n[0].as_f64().unwrap(), end: n[1].as_f64().unwrap(), pitch: n[2].as_f64().unwrap() as f32 }),
-        chords: value["chords"].as_array().map(|chords| chords.iter().map(floats).collect()),
+        chords: value["chords"].as_array().map(|chords| chords.iter().flat_map(floats).flat_map(f32::to_le_bytes).collect()),
     }
 }
 

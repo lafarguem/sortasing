@@ -4,12 +4,12 @@
   "identifier": "io.github.lafarguem.zong",
   "build": {
     "beforeDevCommand": {
-      "script": "sh get-uv.sh",
+      "script": "sh get-uv.sh && python3 ../core/python.py",
       "cwd": "..",
       "wait": true
     },
     "beforeBuildCommand": {
-      "script": "sh get-uv.sh",
+      "script": "sh get-uv.sh && python3 ../core/python.py",
       "cwd": ".."
     },
     "frontendDist": "../ui"
@@ -59,6 +59,7 @@
     ],
     "resources": {
       "../../src/zong/*.py": "python/zong/",
+      "../../src/zong/libzong_core.dylib": "python/zong/libzong_core.dylib",
       "../../src/zong/*.html": "python/zong/",
       "../../src/zong/*.png": "python/zong/",
       "../../src/zong/shared/*": "python/zong/shared/",

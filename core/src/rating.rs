@@ -1,4 +1,4 @@
-//! How a take rates (zong's rating.py, which tells why each number is what it is).
+//! How a take rates (src/zong/rating.py tells why each number is what it is).
 
 pub const HOP: f64 = 0.01; // seconds from one reading of the pitch to the next
 const STEADY: f64 = 1500.0; // cents a second: slides between notes are faster, vibrato isn't

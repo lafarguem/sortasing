@@ -37,22 +37,27 @@ def test_ratings_from_an_older_version_are_redone():
 
 
 def test_held_notes_ignore_vibrato_and_slides():
-    hop = 0.02
-    t = np.arange(int(0.5 / hop)) * hop
+    t = np.arange(50) / 100
     held = lambda cents: cents + 30 * np.sin(2 * np.pi * 5.5 * t)
-    slide = np.linspace(0, 200, 4)
+    slide = np.linspace(0, 200, 8)
     contour = np.concatenate([held(0), slide, held(210), slide + 210, held(395)])
-    notes = rating.held_notes(contour, np.ones(len(contour), bool), hop)
+    track = rating.Track(440 * 2 ** (contour / 1200), np.ones(len(contour)), tuning=0.0, hop_seconds=0.01)
+    notes = [np.median(contour[start:end]) for start, end in rating.held_stretches(track)]
     assert notes == pytest.approx([0, 210, 395], abs=6)
 
 
+def pitch(track):
+    """How far a track's notes are from the scale they fit best, and where they sit against it."""
+    silence = np.zeros(SR, np.float32)
+    metrics = rating.analyze(take(silence, silence), track)
+    return metrics.pitch_cents, metrics.pitch_lean_cents
+
+
 def test_notes_are_judged_against_the_songs_scale():
-    scale = np.array([0, 200, 400, 500, 700, 900, 1100]) - 900  # C major, in cents from A440
-    assert rating.off_scale(scale + 10, 0.0) == pytest.approx([10] * 7)  # a wrong scale can't tie with it
-    # 60¢ above C reads 60¢ off, where against all 12 notes it would read 40¢ from C♯.
-    assert rating.off_scale(np.r_[scale, scale[0] + 60], 0.0)[-1] == pytest.approx(60)
-    random_notes = np.random.default_rng(0).uniform(-2400, 0, 2000)
-    assert np.median(rating.off_scale(random_notes, 0.0)) > 35  # and 25 against all 12
+    scale = [-900, -700, -500, -400, -200, 0, 200]  # C major, in cents from A440
+    assert pitch(sung([note + 10 for note in scale] * 2))[0] == pytest.approx(10, abs=0.1)
+    random_notes = np.random.default_rng(0).uniform(-2400, 0, 500)
+    assert pitch(sung(random_notes))[0] > 35  # and 25 against all 12
 
 
 def sung(notes, tuning=0.0):
@@ -67,27 +72,10 @@ def test_a_takes_pitch_is_read_against_the_scale_it_fits():
     in_tune = [-900, -700, -500, -400, -200, 0, 200, 300, 500]  # C4 to D5, in cents from A440
     sharp = [note + 60 for note in [-900, -700, -400, -200, 0] * 2 + [-900]]
     # Against all 12 notes, the sharp ones would read 40¢ (from the note above them), and so would the take.
-    assert rating._pitch(sung(in_tune + sharp)) == (pytest.approx(60, abs=1), pytest.approx(60, abs=1))  # over
+    assert pitch(sung(in_tune + sharp)) == (pytest.approx(60, abs=1), pytest.approx(60, abs=1))  # over
     flat = [note - 60 for note in [-700, -500, -200, 0, 200] * 2 + [-700]]  # of notes with a whole tone below
-    assert rating._pitch(sung(in_tune + flat)) == (pytest.approx(60, abs=1), pytest.approx(-60, abs=1))  # under
-    assert rating._pitch(sung(in_tune + sharp, tuning=None))[1] is None  # a cappella: nothing to sit against
-
-
-def test_timing_leaves_out_where_the_beat_isnt_found_and_the_odd_misreading(monkeypatch):
-    import librosa
-
-    sr, hop, bpm, window, seconds = 22050, 256, 100.0, 8.0, 120
-    fps = sr / hop
-    tempogram = np.zeros((int(window * fps), int(seconds * fps)))
-    for frame in range(tempogram.shape[1]):
-        kind = frame % 20
-        if kind < 12:  # most of the song: no beat near the tempo, only a slope towards either end of the range
-            tempogram[:, frame] = np.linspace(0, 1, len(tempogram))[:: 1 if kind % 2 else -1]
-        else:  # the beat, a little unsteady, and one window in eight misread 10% fast
-            tempo = bpm * (1.10 if kind == 19 else (0.99, 1.0, 1.01)[kind % 3])
-            tempogram[int(round(60 * fps / tempo)), frame] = 1
-    monkeypatch.setattr(librosa.feature, "tempogram", lambda **kwargs: tempogram)
-    assert rating._local_tempo_spread(np.zeros(tempogram.shape[1]), sr, hop, bpm, window, seconds) < 0.02
+    assert pitch(sung(in_tune + flat)) == (pytest.approx(60, abs=1), pytest.approx(-60, abs=1))  # under
+    assert pitch(sung(in_tune + sharp, tuning=None))[1] is None  # a cappella: nothing to sit against
 
 
 needs_rmvpe = pytest.mark.skipif(models.RMVPE in models.missing(), reason="the pitch model isn't downloaded")
@@ -138,22 +126,22 @@ def test_singing_is_told_from_talking_and_from_an_instrument_alone():
     assert not rating.sings(at_16k(guitar))
 
 
+def tempo_spread(guitar):
+    return take(guitar, guitar).instrument.tempo_spread()
+
+
 def test_sustained_chords_are_timed_by_their_changes():
     # No attacks to follow: steady pads used to read as a wildly wandering tempo.
-    steady = rating._tempo_spread(held_chords(75, bpm=90), SR)
-    rushed = rating._tempo_spread(held_chords(75, bpm=90, speed_up=0.12), SR)
+    steady = tempo_spread(held_chords(75, bpm=90))
+    rushed = tempo_spread(held_chords(75, bpm=90, speed_up=0.12))
     assert steady < 0.02 and rushed > 2 * steady
 
 
-def test_takes_under_a_minute_are_timed_by_their_strumming(monkeypatch):
+def test_takes_under_a_minute_are_timed_by_their_strumming():
     # Under a minute, the instrument used to be told from the take's last seconds: its final chord ringing out,
-    # which reads as sustained, so a 56 s strummed take was timed by chord changes (3 points harsher when rushing).
-    used = []
-    monkeypatch.setattr(rating, "_attack_spread", lambda y, sr: used.append("attacks"))
-    monkeypatch.setattr(rating, "_chord_change_spread", lambda y, sr: used.append("chord changes"))
-    rating._tempo_spread(np.concatenate([strums(53, bpm=100), ring_out(3)]), SR)
-    assert used == ["attacks"]
+    # which reads as sustained, so a strummed take was timed by chord changes, which are too few to tell in it.
+    assert tempo_spread(np.concatenate([strums(53, bpm=100), ring_out(3)])) < 0.005
 
 
 def test_a_cappella_has_no_timing_rating():
-    assert rating._tempo_spread(np.zeros(60 * SR, np.float32), SR) is None
+    assert tempo_spread(np.zeros(60 * SR, np.float32)) is None

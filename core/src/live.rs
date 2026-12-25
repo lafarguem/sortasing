@@ -1,7 +1,7 @@
 //! Your pitch as you sing (along.Live and rmvpe.pitch() on the Mac): each hundredth of a second is read once, a little
 //! after it. The tracker itself is a neural network the app runs, between look() and read().
 
-use crate::{mel::{Mel, RATE}, sound::{Resampler, level}};
+use crate::{mel::{Mel, RATE}, sound::{Resampler, floats, level}};
 use std::{collections::VecDeque, sync::Mutex};
 
 const WINDOW_SECONDS: f64 = 0.5; // of the latest sound given to the tracker each time
@@ -98,6 +98,20 @@ impl Live {
             Reading { at: moment as f64 / 100.0, pitch, sure }
         }).collect()
     }
+}
+
+/// The pitch, moment by moment: in cents from A440, and how sure the tracker is of it, from 0 to 1.
+#[derive(Clone, uniffi::Record)]
+pub struct Peaks {
+    pub cents: Vec<f64>,
+    pub sure: Vec<f32>,
+}
+
+/// What the tracker's answer says: how likely each pitch is, moment by moment, in 32-bit floats, as bytes.
+#[uniffi::export]
+pub fn peaks(salience: &[u8]) -> Peaks {
+    let (cents, sure) = floats(salience).chunks_exact(PITCHES).map(peak).map(|(cents, sure)| (cents - 1200.0 * 44f64.log2(), sure)).unzip();
+    Peaks { cents, sure }
 }
 
 /// The likeliest pitch, in cents over 10 Hz (weighed with those around it), and how likely it is.

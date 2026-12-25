@@ -6,7 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from zong import audio, feedback, genius, library as lib, melody, models, rating
+from zong import audio, feedback, genius, library as lib, melody, models, rating, zong_core
 from zong.library import Library, Take
 from zong.listener import Listener
 
@@ -188,7 +188,7 @@ def sings_something_else(songs: Library, song: str, sung: melody.Melody) -> tupl
     clearly are instead, if any."""
     ranked = songs.match(sung.lines)
     likeliest = ranked[0][0] if lib.is_confident(sung.lines, ranked) else None
-    matches = dict(ranked).get(song, 0.0) >= lib.MATCH_SCORE or not any(t.transcript for t in songs.takes_of(song))
+    matches = dict(ranked).get(song, 0.0) >= zong_core.limits().match_score or not any(t.transcript for t in songs.takes_of(song))
     return not matches, likeliest if likeliest != song else None
 
 

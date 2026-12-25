@@ -14,16 +14,13 @@ import urllib.request
 from dataclasses import dataclass, replace
 from html.parser import HTMLParser
 
-from zong.lyrics import words
+from zong import zong_core
 
 API = "https://api.genius.com/search"
 SONGS = "https://api.genius.com/songs"
 PAGE = "https://genius.com/songs"  # /<id> leads to the song's page
-MAX_QUERIES = 5
 _VOID = frozenset("area base br col embed hr img input link meta source track wbr".split())  # tags that aren't closed
 
-_VERSION_TAG = re.compile(
-    r"\s*[(\[][^)\]]*\b(remaster\w*|live|version|edit|mix|acoustic|demo|mono|stereo)\b[^)\]]*[)\]]", re.I)
 _ORIGINAL = ("cover_of", "live_version_of")  # how Genius links a song's page to the song it's another version of
 
 
@@ -40,8 +37,7 @@ class Candidate:
     title: str
     artist: str
     genius_id: int
-    first_places: int = 0  # searches where this song was the top hit
-    points: int = 0
+    sure: bool = False  # it came first for at least two searches, and more often than any other song
 
 
 def search(query: str, token: str) -> list[dict]:
@@ -122,55 +118,23 @@ class _Page(HTMLParser):
         return "lyrics" in self._open and "left out" not in self._open
 
 
-def snippets(lines: list[str], limit: int = MAX_QUERIES) -> list[str]:
-    """Distinct chunks of 6-10 words, spread across the take, to search for."""
-    chunks: dict[str, str] = {}
-    chunk: list[str] = []
-    for line in lines:
-        for word in line.split():
-            chunk.append(word)
-            if len(chunk) == 10:
-                chunks.setdefault(" ".join(words(" ".join(chunk))), " ".join(chunk))
-                chunk = []
-        if len(chunk) >= 6:
-            chunks.setdefault(" ".join(words(" ".join(chunk))), " ".join(chunk))
-            chunk = []
-    found = list(chunks.values())
-    if len(found) <= limit:
-        return found
-    return [found[round(i * (len(found) - 1) / (limit - 1))] for i in range(limit)]
-
-
-def clean_title(title: str) -> str:
-    title = title.replace("​", "").replace("\xa0", " ")
-    return " ".join(_VERSION_TAG.sub("", title).split())
-
-
-def _is_song(result: dict) -> bool:
-    # Genius also hosts translations ("Genius English Translations") and playlists ("Spotify").
-    artist = result["primary_artist"]["name"]
-    return not artist.startswith("Genius") and artist != "Spotify"
+def snippets(lines: list[str]) -> list[str]:
+    """Distinct chunks of 6-10 words, spread across the take, to search for: 5 at most."""
+    return zong_core.searches(lines)
 
 
 def identify(lines: list[str], token: str) -> list[Candidate]:
-    """Songs matching the transcribed lines, most likely first. The first is by its original artist (see original())."""
-    candidates: dict[str, Candidate] = {}
-    for query in snippets(lines):
-        hits = [r for r in search(query, token) if _is_song(r)][:3]
-        for rank, result in enumerate(hits):
-            title = clean_title(result["title"])
-            # Covers of a song share its title, so they vote together, under whichever came up first.
-            c = candidates.setdefault(" ".join(words(title)),
-                                      Candidate(title, result["primary_artist"]["name"].strip(), result["id"]))
-            c.points += 3 - rank
-            c.first_places += rank == 0
-    ranked = sorted(candidates.values(), key=lambda c: (c.first_places, c.points), reverse=True)
-    if ranked:
-        try:
-            ranked[0] = original(ranked[0], token)
-        except GeniusError:
-            pass  # it's still the song you sang, if maybe as someone's cover of it
-    return ranked
+    """The likeliest song the transcribed lines are from, by its original artist (see original()): none if Genius finds
+    nothing. Covers of a song share its title, so they count together; translations and playlists don't (core/src/genius.rs)."""
+    found = [[zong_core.Hit(title=result["title"], artist=result["primary_artist"]["name"], id=result["id"])
+              for result in search(query, token)] for query in snippets(lines)]
+    if (guess := zong_core.guess(found)) is None:
+        return []
+    candidate = Candidate(guess.title, guess.artist, guess.id, guess.sure)
+    try:
+        return [original(candidate, token)]
+    except GeniusError:
+        return [candidate]  # it's still the song you sang, if maybe as someone's cover of it
 
 
 def original(candidate: Candidate, token: str) -> Candidate:
@@ -178,14 +142,11 @@ def original(candidate: Candidate, token: str) -> Candidate:
     title, though: a cover in another language is sung to other words, so to Zong it's a song of its own."""
     for link in song(candidate.genius_id, token).get("song_relationships") or []:
         if link.get("relationship_type") in _ORIGINAL and len(originals := link.get("songs") or []) == 1:
-            if words(clean_title(originals[0]["title"])) == words(candidate.title):
+            if zong_core.same_title(originals[0]["title"], candidate.title):
                 return replace(candidate, artist=originals[0]["primary_artist"]["name"].strip(),
                                genius_id=originals[0]["id"])
     return candidate
 
 
-def is_confident(ranked: list[Candidate]) -> bool:
-    """The top song came first for at least two lines, and more often than any other."""
-    if not ranked or ranked[0].first_places < 2:
-        return False
-    return len(ranked) == 1 or ranked[1].first_places < ranked[0].first_places
+def is_confident(candidates: list[Candidate]) -> bool:
+    return bool(candidates) and candidates[0].sure

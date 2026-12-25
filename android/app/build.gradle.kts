@@ -58,8 +58,8 @@ abstract class Core : DefaultTask() {
 
 androidComponents {
     val core = tasks.register<Core>("core") {
-        crate = rootProject.layout.projectDirectory.dir("core")
-        sources.from(rootProject.fileTree("core") { include("src/**", "Cargo.*") })
+        crate = rootProject.layout.projectDirectory.dir("../core")
+        sources.from(rootProject.fileTree("../core") { include("src/**", "Cargo.*", "build.rs") })
         linker = sdkComponents.ndkDirectory.map { "$it/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android33-clang" }
         cargo = "${System.getProperty("user.home")}/.cargo/bin/cargo"
     }

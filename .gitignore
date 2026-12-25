@@ -17,3 +17,7 @@ android/**/build/
 android/**/.gradle/
 android/**/.cxx/
 android/**/local.properties
+
+# The Rust core: what core/python.py builds and generates
+src/zong/zong_core.py
+src/zong/libzong_core.dylib

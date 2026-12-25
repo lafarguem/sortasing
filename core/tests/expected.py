@@ -1,5 +1,5 @@
 """What the Mac's Python gives for sounds made here, for tests/as_on_the_mac.rs to compare with:
-uv run android/core/tests/expected.py"""
+uv run core/tests/expected.py"""
 
 import json
 from pathlib import Path

@@ -25,3 +25,12 @@ dev = ["pytest>=8"]
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build]
+artifacts = ["src/zong/zong_core.py", "src/zong/libzong_core.dylib"]  # made by the hook, so not in git
+
+[tool.hatch.build.targets.wheel.hooks.custom]
+
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "hatch_build.py" }, { file = "core/python.py" }, { file = "core/build.rs" },
+              { file = "core/Cargo.toml" }, { file = "core/Cargo.lock" }, { file = "core/src/**/*.rs" }]

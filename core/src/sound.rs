@@ -11,6 +11,15 @@ pub fn level(samples: &mut [f32]) {
     samples.iter_mut().for_each(|x| *x *= gain);
 }
 
+/// Samples as the apps give them: 32-bit floats, as bytes.
+pub fn floats(bytes: &[u8]) -> Vec<f32> {
+    bytes.chunks_exact(4).map(|x| f32::from_le_bytes([x[0], x[1], x[2], x[3]])).collect()
+}
+
+pub fn bytes(floats: &[f32]) -> Vec<u8> {
+    floats.iter().flat_map(|x| x.to_le_bytes()).collect()
+}
+
 pub fn rms(samples: &[f32]) -> f32 {
     let energy: f64 = samples.iter().map(|&x| f64::from(x).powi(2)).sum();
     (energy / samples.len().max(1) as f64).sqrt() as f32
@@ -57,6 +66,15 @@ impl Resampler {
         if self.up == self.down {
             return samples.to_vec();
         }
+        if self.up == 1 {
+            let filter: Vec<f64> = self.filter.iter().rev().copied().collect();
+            let last = samples.len() + self.half;
+            return (self.half..last).step_by(self.down).map(|middle| {
+                let skipped = (self.filter.len() - 1).saturating_sub(middle);
+                let first = (middle + 1).saturating_sub(self.filter.len());
+                dot(&filter[skipped..], &samples[first..]) as f32
+            }).collect();
+        }
         (0..(samples.len() * self.up).div_ceil(self.down))
             .map(|i| {
                 let middle = i * self.down + self.half; // of the filter, over the samples spread `up` apart
@@ -66,6 +84,19 @@ impl Resampler {
             })
             .collect()
     }
+}
+
+/// The sum of their products, as far as both go: four at a time, which processors do at once.
+fn dot(a: &[f64], b: &[f32]) -> f64 {
+    let long = a.len().min(b.len());
+    let ((a, a_rest), (b, b_rest)) = (a[..long].as_chunks::<4>(), b[..long].as_chunks::<4>());
+    let mut sums = [0.0; 4];
+    for (a, b) in a.iter().zip(b) {
+        for i in 0..4 {
+            sums[i] += a[i] * f64::from(b[i]);
+        }
+    }
+    sums.iter().sum::<f64>() + a_rest.iter().zip(b_rest).map(|(a, b)| a * f64::from(*b)).sum::<f64>()
 }
 
 fn gcd(a: usize, b: usize) -> usize {
