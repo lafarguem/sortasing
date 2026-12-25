@@ -1,6 +1,6 @@
-// The opening: a spark zings along a line, from left to right. The signal of the logo bursts out of it on its way, rings
-// as a string does, and the name lands under it. Then the line goes up to be the one under the tabs. All of it plays
-// over the window while Python starts, so nothing waits for it. A click or a key skips it; Settings turns the sound off.
+// The opening: the Z of the logo zings in from the left, and an image of it stays wherever it's been. They fade, but for
+// the last three, which close up on it: the logo's echo. Then it's off to the right. All of it plays over the window while
+// Python starts, so nothing waits for it. A click or a key skips it; Settings turns the sound off.
 "use strict";
 
 const opening = { sound: null, SILENT: "zong-silent" };
@@ -25,16 +25,14 @@ function zong(audio, at, out) {
   const chain = (...nodes) => { nodes.reduce((from, to) => (from.connect(to), to)); };
 
   const side = audio.createStereoPanner();
-  side.pan.setValueAtTime(-0.95, at);
-  side.pan.linearRampToValueAtTime(-0.6, at + PASS - 0.07);
-  side.pan.linearRampToValueAtTime(0.6, at + PASS + 0.08);
-  side.pan.linearRampToValueAtTime(0.85, at + PASS + 0.35);
+  side.pan.setValueAtTime(-0.95, at);  // where the line's end is, as it slashes: right, back left, then away
+  for (const [time, where] of [[PASS - 0.05, 0.4], [PASS + 0.05, -0.5], [PASS + 0.17, 0.9]]) side.pan.linearRampToValueAtTime(where, at + time);
   side.connect(out);
 
   // What buzzes: two strings a little apart, through a mouth's two resonances.
   const near = level([[0, 0.01], [0.09, 0.16], [PASS, 1], [PASS + 0.09, 0.5], [PASS + 0.3, 0.12], [PASS + 0.7, 0.001]]);
   const ringing = audio.createGain(), wobble = audio.createOscillator(), depth = level([[0, 0.0001], [PASS, 0.4], [PASS + 0.5, 0.001]]);
-  wobble.frequency.value = WOBBLE;  // it rings as the line does
+  wobble.frequency.value = WOBBLE;  // it rings, as a string does
   chain(wobble, depth, ringing.gain);
   wobble.start(at);
   wobble.stop(at + PASS + 0.75);
@@ -86,114 +84,91 @@ function hush() {
   setTimeout(() => audio.close(), 150);
 }
 
-/** The logo's line: flat, but for the signal in its middle. `u` is how far from it. (The icon's, icon.svg, is calmer.) */
-const signal = (u) => Math.exp(-((u * 1.55) ** 2)) * Math.cos(u * 7.6);
 const eased = (x) => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
-/** Goes to 1, a little past it first. */
-const sprung = (x) => (x <= 0 ? 0 : 1 - Math.exp(-9 * x) * Math.cos(15 * x));
+const mix = (from, to, share) => from + (to - from) * share;
+/** Goes to 1, `swing`ing past it as it settles. */
+const settled = (time, speed, swing) => (time <= 0 ? 0 : 1 - Math.exp(-speed * time) * Math.cos(swing * time));
 
-const PASSES = 0.2, SPEED = 2.9, LEAVES = 0.85, LANDS = 1.1;  // seconds, but for the speed: windows a second
+const LEAVES = 0.64, LANDS = 0.86;  // seconds
+const ECHO = [[-62, 0.24], [-30, 0.53], [2, 1]];  // the logo's, the furthest first: where, from its middle, and how red
+
+/** The logo's Z, as icon.svg has it (490 units by 480), its middle at x, y: a bar, a slant that's a wave, a bar. `wave`:
+ * how much of one; `stretch`: how far it's drawn out sideways. */
+function letter(pen, x, y, scale, wave, stretch, lean) {
+  const w = 490, h = 480, thick = 116, x1 = (w - thick) / 2, y1 = (h - thick) / 2, long = Math.hypot(2 * x1, 2 * y1);
+  pen.save();
+  pen.transform(scale * stretch, 0, -lean * scale, scale, x, y);
+  pen.beginPath();
+  pen.roundRect(-w / 2, -h / 2, w - thick / 2, thick, [10, 0, 0, 10]);
+  pen.roundRect((thick - w) / 2, h / 2 - thick, w - thick / 2, thick, [0, 10, 10, 0]);
+  pen.fill();
+  pen.beginPath();
+  for (let i = 0; i <= 60; i++) {
+    const along = i / 60, off = -88 * wave * Math.sin(2 * Math.PI * along) / long;
+    pen.lineTo(x1 - 2 * x1 * along - y1 * off, 2 * y1 * along - y1 - x1 * off);
+  }
+  pen.lineWidth = thick;
+  pen.lineCap = pen.lineJoin = "round";
+  pen.stroke();
+  pen.restore();
+}
 
 /** Draws it as it is `t` seconds in. */
-function draw(pen, wide, high, t, colors, tabs, sparks) {
-  const leaving = eased((t - LEAVES) / (LANDS - LEAVES)), middle = wide / 2;
-  const height = Math.min(130, high * 0.2), reach = Math.min(150, wide * 0.2);
-  const base = high * 0.44, y0 = base + (tabs - base) * leaving, tall = height * (1 - leaving);
-  const passed = (x) => t - PASSES - (x - middle) / (SPEED * wide);  // for how long
-  const at = (x) => {
-    const since = passed(x);
-    if (since <= 0) return y0;
-    const rings = 1 + 1.1 * Math.exp(-8.5 * since) * Math.cos(2 * Math.PI * WOBBLE * since + 2.6);
-    return y0 - tall * signal((x - middle) / reach) * rings * Math.min(1, since * 45);
-  };
-
+function draw(pen, wide, high, t, colors) {
+  const leaving = eased((t - LEAVES - 0.08) / (LANDS - LEAVES - 0.08)), middle = wide / 2, y = high / 2;
+  const unit = Math.min(0.62, wide / 1000, high / 900), scale = unit * 0.86;
   pen.clearRect(0, 0, wide, high);
   pen.globalAlpha = 1 - leaving;
   pen.fillStyle = colors.bg;
   pen.fillRect(0, 0, wide, high);
 
-  // The line: as wide as the window while it's drawn, then as the logo, then as the window again.
-  const spark = middle + (t - PASSES) * SPEED * wide;
-  const half = middle + (reach * 1.62 - middle) * eased((t - 0.36) / 0.24) * (1 - leaving);
-  const from = middle - half, to = Math.min(middle + half, spark);
-  pen.lineCap = pen.lineJoin = "round";
-  const trace = (start, end) => {
-    pen.beginPath();
-    for (let x = start; x < end; x += 0.75) pen.lineTo(x, at(x));
-    pen.lineTo(end, at(end));
-    pen.stroke();
+  const from = -300 * scale, stop = middle + 50 * unit, away = wide + 420 * scale;
+  const place = (time) => (time <= 0.02 ? from
+    : mix(from, stop, settled(time - 0.02, 15, 13)) + (away - stop) * Math.max(0, (time - LEAVES) / 0.13) ** 2.2);
+  const passes = (x, start) => { let time = start; while (place(time) < x && time < start + 0.4) time += 0.002; return time; };
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)), under = rgb(colors.bg), red = rgb(colors.hot);
+  const image = (x, share, lean) => {  // faded by its color: were it see-through, its strokes would show
+    if (share < 0.01) return;
+    pen.fillStyle = pen.strokeStyle = `rgb(${red.map((part, i) => Math.round(mix(under[i], part, share))).join()})`;
+    letter(pen, x, y, scale, 1, 1, lean);
   };
-  if (to > from) {
-    const paint = pen.createLinearGradient(middle - reach, 0, middle + reach, 0);
-    for (const [stop, color] of [[0.15, colors.fg], [0.5, colors.hot], [0.85, colors.fg]]) paint.addColorStop(stop, color);
-    pen.strokeStyle = paint;
-    const flash = Math.exp(-7 * Math.max(0, t - PASSES)) * (t > PASSES ? 1 : 0);
-    pen.lineWidth = 12 - 11 * leaving;
-    pen.shadowColor = colors.hot;
-    pen.shadowBlur = (14 + 50 * flash) * (1 - leaving);
-    pen.globalAlpha = 1 - 0.86 * leaving;  // the line under the tabs is faint
-    trace(from, to);
-    pen.shadowBlur = 0;
-  }
-  pen.globalAlpha = 1;
 
-  // The spark, and what it leaves in the air.
-  if (spark < wide * 1.5) {
-    const tail = spark - wide * 0.3, trail = pen.createLinearGradient(tail, 0, spark, 0);
-    trail.addColorStop(0, "rgba(255, 74, 52, 0)");
-    trail.addColorStop(0.8, "rgba(255, 74, 52, .9)");
-    trail.addColorStop(1, "#ffe9d6");
-    pen.strokeStyle = trail;
-    pen.lineWidth = 14;
-    pen.shadowColor = "#ff7a4a";
-    pen.shadowBlur = 34;
-    if (spark > 0) trace(Math.max(0, tail), Math.min(wide + 20, spark));
-    pen.fillStyle = "#fff6ea";
-    pen.beginPath();
-    pen.arc(spark, y0, 11, 0, 7);
-    pen.fill();
-    pen.shadowBlur = 0;
-  }
-  for (const { x, vx, vy, lasts, size } of sparks) {
-    const since = passed(middle + x * reach);
-    if (since < 0 || since > lasts) continue;
-    const slowed = (1 - Math.exp(-4 * since)) / 4, left = 1 - since / lasts;
-    pen.globalAlpha = left;
-    pen.fillStyle = left > 0.6 ? "#ffd9b8" : colors.hot;
-    pen.beginPath();
-    pen.arc(middle + x * reach + vx * slowed, y0 + vy * slowed + 700 * since * since, size * left, 0, 7);
-    pen.fill();
-  }
-
-  // The name, a letter after the other.
-  pen.font = "800 46px -apple-system, sans-serif";
-  pen.textAlign = "center";
-  pen.fillStyle = colors.fg;
-  const letters = [..."ZONG"], widths = letters.map((letter) => pen.measureText(letter).width + 9);
-  let x = middle - widths.reduce((sum, width) => sum + width, 0) / 2;
-  letters.forEach((letter, i) => {
-    const since = t - PASSES - 0.03 - 0.032 * i, size = sprung(since * 1.9);
-    if (since > 0) {
-      pen.save();
-      pen.globalAlpha = Math.min(1, since * 20) * (1 - eased((t - LEAVES) / 0.13));
-      pen.translate(x + widths[i] / 2, base + height + 70 + 26 * (1 - size));
-      pen.rotate(0.35 * (1 - size));
-      pen.scale(0.4 + 0.6 * size, 0.4 + 0.6 * size);
-      pen.fillText(letter, 0, 0);
-      pen.restore();
+  // Its images, the oldest first. As it leaves, the echo is only images again, which fade.
+  const gone = Math.max(0, (t - LEAVES) / 0.13), COUNT = 8;
+  for (let i = 0; i < COUNT; i++) {
+    const x = mix(from, stop, (i + 0.9) / (COUNT + 0.35)), since = t - passes(x, 0.02), left = COUNT - 1 - i;
+    if (since < 0) break;
+    if (left >= ECHO.length) image(mix(x, stop, 0.12 * eased(since / 0.2)), (i % 2 ? 0.45 : 0.2) * Math.exp(-11 * since), 0.3);
+    else {
+      const [off, share] = ECHO[ECHO.length - 1 - left];
+      image(mix(x, middle + off * unit, settled(since - 0.05 - 0.02 * left, 17, 11)), share * Math.exp(-2.2 * gone * (1 + 0.35 * left)),
+            0.3 * Math.exp(-14 * since));
     }
-    x += widths[i];
-  });
+  }
+  for (let i = 1; gone > 0 && i <= 4; i++) {
+    const x = mix(stop, away, i / 5), since = t - passes(x, LEAVES);
+    if (since >= 0) image(x, (i % 2 ? 0.8 : 0.42) * Math.exp(-13 * since), 0.3);
+  }
+
+  // The Z itself: it leans and stretches by its speed, and its slant quivers as it stops.
+  const speed = (place(t) - place(t - 0.008)) / 0.008 / wide, still = t - 0.2;
+  const wave = still > 0 ? 1 + 0.7 * Math.exp(-9 * still) * Math.sin(18 * Math.PI * still) : 1;
+  if (t > 0.02 && place(t) < away) {
+    pen.fillStyle = pen.strokeStyle = colors.fg;
+    pen.shadowColor = colors.hot;
+    for (const glow of [Math.min(40, Math.abs(speed) * 8), 0]) {  // the glow first, so that it isn't on the Z
+      pen.shadowBlur = glow;
+      letter(pen, place(t), y, scale, wave, 1 + Math.min(0.35, Math.abs(speed) * 0.04), Math.max(-0.3, Math.min(0.35, speed * 0.05)));
+    }
+  }
   pen.globalAlpha = 1;
 }
 
 function play() {
   const canvas = document.getElementById("opening"), pen = canvas.getContext("2d");
   const style = getComputedStyle(document.documentElement), color = (name) => style.getPropertyValue(name).trim();
-  const colors = { bg: color("--bg"), fg: color("--fg"), hot: "#ff4a34" };
+  const colors = { bg: color("--bg"), fg: color("--fg"), hot: "#ff4b33" };
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const sparks = Array.from({ length: 46 }, () => ({ x: (Math.random() - 0.5) * 1.5, vx: 400 + 1700 * Math.random(),
-    vy: 2100 * (Math.random() - 0.62), lasts: 0.2 + 0.4 * Math.random(), size: 1.5 + 3 * Math.random() }));
   let began = null;
   const frame = (now) => {
     if (!canvas.isConnected) return;
@@ -206,8 +181,7 @@ function play() {
     pen.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
     if (t >= LANDS) { canvas.remove(); return; }
     canvas.classList.add("drawn");  // it has the background from here on
-    draw(pen, wide, high, still ? Math.max(LEAVES - 0.05, t) : t, colors, document.getElementById("tabs").getBoundingClientRect().bottom,
-         still ? [] : sparks);
+    draw(pen, wide, high, still ? LEAVES - 0.05 : t, colors);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
@@ -222,7 +196,7 @@ function play() {
     out.gain.value = 0.6;
     out.connect(audio.destination);
     opening.sound = { audio, out };
-    zong(audio, audio.currentTime + PASSES - PASS, out);
+    zong(audio, audio.currentTime, out);
     setTimeout(hush, 1300);
   } catch (_) { /* it opens without a sound */ }
 }
