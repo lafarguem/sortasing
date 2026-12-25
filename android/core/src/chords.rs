@@ -1,6 +1,6 @@
-//! The chords an instrument plays under the words, as librosa's chroma_cqt() has them for zong's melody.py.
+//! The chords an instrument plays, as librosa's chroma_cqt() has them for zong's melody.py and rating.py.
 
-use crate::{compare::HeardWord, instrument::{RATE, halved}};
+use crate::{compare::HeardWord, instrument::{RATE, halved}, rating::median};
 use std::f64::consts::{PI, TAU};
 
 const HOP: usize = 2048; // a reading about every 0.1 s
@@ -18,7 +18,7 @@ struct Wave {
 /// How strong each of the 12 notes is under each word, from C. `tuning` is the instrument's, in cents: a third of it is made up
 /// for, as on the Mac (librosa counts it in the steps it reads, 3 to a semitone), whose takes these are compared with.
 pub fn chords(sound: &[f32], tuning: f64, words: &[HeardWord]) -> Vec<Vec<f32>> {
-    let readings = readings(sound, tuning);
+    let readings = readings(sound, tuning, HOP);
     let at = |seconds: f64| (seconds * RATE / HOP as f64) as usize;
     words
         .iter()
@@ -32,8 +32,42 @@ pub fn chords(sound: &[f32], tuning: f64, words: &[HeardWord]) -> Vec<Vec<f32>> 
         .collect()
 }
 
-fn readings(sound: &[f32], tuning: f64) -> Vec<[f64; 12]> {
-    let mut readings = vec![[0.0; 12]; sound.len() / HOP + 1];
+/// How far the harmony moves from each moment to the next, `hop` samples later. Each is first heard as the median of those most
+/// like it through the song, which leaves nothing but the chords. `tuning` is in hundredths of the steps read.
+pub fn changes(sound: &[f32], tuning: f64, hop: usize) -> Vec<f32> {
+    const APART: usize = 5; // moments: closer ones are alike anyway
+    let harmony: Vec<[f32; 6]> = readings(sound, tuning, hop).iter().map(placed).collect();
+    let alike = 2 * ((harmony.len() - 2 * APART + 1) as f64).sqrt().ceil() as usize;
+    let away = |a: &[f32; 6], b: &[f32; 6]| a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum::<f32>();
+    let mut others = Vec::with_capacity(harmony.len());
+    let chords: Vec<[f64; 6]> = harmony
+        .iter()
+        .enumerate()
+        .map(|(i, here)| {
+            others.clear();
+            others.extend(harmony.iter().enumerate().filter(|(j, _)| i.abs_diff(*j) >= APART).map(|(j, there)| (away(here, there), j)));
+            let count = alike.min(others.len());
+            others.select_nth_unstable_by(count - 1, |a, b| a.0.total_cmp(&b.0));
+            std::array::from_fn(|k| median(&others[..count].iter().map(|(_, j)| f64::from(harmony[*j][k])).collect::<Vec<_>>()))
+        })
+        .collect();
+    let moved = chords.windows(2).map(|two| two[0].iter().zip(&two[1]).map(|(a, b)| (a - b).powi(2)).sum::<f64>().sqrt() as f32);
+    std::iter::once(0.0).chain(moved).collect()
+}
+
+/// Where a chord is on the circles of fifths, minor thirds and major thirds: those that sound close are close.
+fn placed(reading: &[f64; 12]) -> [f32; 6] {
+    let total = reading.iter().sum::<f64>().max(f64::from(f32::MIN_POSITIVE));
+    let circles = [(7.0 / 6.0, 1.0), (1.5, 1.0), (2.0 / 3.0, 0.5)];
+    std::array::from_fn(|k| {
+        let (turn, wide) = circles[k / 2];
+        let quarter = if k % 2 == 0 { 0.5 } else { 0.0 };
+        reading.iter().enumerate().map(|(note, loud)| wide * (PI * (turn * note as f64 - quarter)).cos() * loud / total).sum::<f64>() as f32
+    })
+}
+
+fn readings(sound: &[f32], tuning: f64, hop: usize) -> Vec<[f64; 12]> {
+    let mut readings = vec![[0.0; 12]; sound.len() / hop + 1];
     let mut sound = sound.to_vec();
     for octave in 0..OCTAVES {
         // the highest first: each is read at half the rate of the one over it
@@ -42,7 +76,7 @@ fn readings(sound: &[f32], tuning: f64) -> Vec<[f64; 12]> {
         }
         let waves = waves(OCTAVES - 1 - octave, tuning, RATE / f64::from(1 << octave));
         for (i, reading) in readings.iter_mut().enumerate() {
-            let middle = i * HOP >> octave;
+            let middle = i * hop >> octave;
             for wave in &waves {
                 let before = wave.waves.len() / 2;
                 let skipped = before.saturating_sub(middle);

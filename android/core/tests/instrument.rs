@@ -22,6 +22,44 @@ fn strums(cents: f64, seconds: f64, wander: f64) -> Vec<f32> {
     sound
 }
 
+/// An organ changing chords every 2 s, wandering by `wander` over 40 s.
+fn organ(wander: f64) -> Vec<f32> {
+    use std::f64::consts::TAU;
+    let long = 100 * RATE as usize;
+    let mut starts = vec![0.0];
+    while starts[starts.len() - 1] < 100.0 {
+        let at = starts[starts.len() - 1];
+        starts.push(at + 2.0 * (1.0 + wander * (at * TAU / 40.0).sin()));
+    }
+    let mut sound = vec![0.0f32; long];
+    for (n, two) in starts.windows(2).enumerate() {
+        let chord = [[-9, -5, -2], [-7, -4, 0], [-4, 0, 3], [-2, 2, 5]][n % 4];
+        for (i, sample) in sound.iter_mut().enumerate().skip(((two[0] - 0.15) * RATE).max(0.0) as usize) {
+            let t = i as f64 / RATE;
+            if t > two[1] + 0.15 {
+                break;
+            }
+            let level = ((t - two[0] + 0.15) / 0.3).min((two[1] + 0.15 - t) / 0.3).clamp(0.0, 1.0);
+            let wave = |hz: f64| (TAU * hz * t).sin() + 0.4 * (2.0 * TAU * hz * t).sin() + 0.2 * (3.0 * TAU * hz * t).sin();
+            *sample += (0.08 * level * chord.iter().map(|step| wave(440.0 * 2f64.powf(f64::from(*step) / 12.0))).sum::<f64>()) as f32;
+        }
+    }
+    sound
+}
+
+#[test]
+fn an_organ_is_followed_by_its_chords() {
+    let read = [0.0, 0.05, 0.1].map(|wander| {
+        let sound = organ(wander);
+        if let Ok(folder) = std::env::var("ZONG_SOUNDS") {
+            std::fs::write(format!("{folder}/organ{wander}.f32"), sound.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
+        }
+        tempo_spread(&sound).unwrap()
+    });
+    println!("organ {read:?}");
+    assert!(read[0] < 0.01 && read[1] > 0.02 && read[2] > read[1], "{read:?}");
+}
+
 #[test]
 fn a_guitar_is_read_right() {
     for cents in [-30.0, 0.0, 17.0] {

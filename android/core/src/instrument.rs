@@ -1,6 +1,6 @@
 //! What the instrument tells: how it's tuned, and how steady it plays (zong's rating.py, with what librosa does for it).
 
-use crate::{rating::median, sound::{Resampler, rms}, spectrum::{BINS, SIZE, Spectrum, mel_bands}};
+use crate::{chords::changes, rating::median, sound::{Resampler, rms}, spectrum::{BINS, SIZE, Spectrum, mel_bands}};
 use realfft::{RealFftPlanner, num_complex::Complex};
 use std::f64::consts::PI;
 
@@ -11,7 +11,6 @@ const TEMPO_RANGE: f64 = 1.13; // the tempo is looked for this close to the song
 const SUSTAINED: f64 = 0.01; // with less of its energy in attacks, it has none to follow
 const FEWEST_ATTACKS: usize = 16;
 const FEWEST_WINDOWS: usize = 10;
-const WINDOW: f64 = 8.0; // seconds each tempo is read over
 const HOP: usize = 256;
 
 /// At half the rate, without what that can't hold.
@@ -21,9 +20,11 @@ pub fn halved(samples: &[f32]) -> Vec<f32> {
 
 /// In cents from A440. None if there's no instrument.
 pub fn tuning(sound: &[f32]) -> Option<f64> {
-    if rms(sound) < SILENCE {
-        return None;
-    }
+    (rms(sound) >= SILENCE).then(|| 100.0 * off_step(sound, 12.0))
+}
+
+/// How far what's played typically is from the nearest of the steps an octave is cut in, as a share of one.
+fn off_step(sound: &[f32], steps: f64) -> f64 {
     let mut peaks = Vec::new(); // the pitch of each, and how loud it is
     for loud in Spectrum::of(sound, SIZE / 4).loudness() {
         let least = 0.1 * loud.iter().copied().fold(0.0, f32::max);
@@ -39,16 +40,16 @@ pub fn tuning(sound: &[f32]) -> Option<f64> {
         }
     }
     if peaks.is_empty() {
-        return Some(0.0);
+        return 0.0;
     }
     let typical = median(&peaks.iter().map(|peak| peak.1).collect::<Vec<_>>());
-    let mut counts = [0; 100]; // by how many cents they're off
+    let mut counts = [0; 100]; // by how many hundredths they're off
     for (hz, _) in peaks.iter().filter(|peak| peak.1 >= typical) {
-        let off = (12.0 * (hz / 440.0).log2() + 0.5).rem_euclid(1.0);
+        let off = (steps * (hz / 440.0).log2() + 0.5).rem_euclid(1.0);
         counts[((off * 100.0) as usize).min(99)] += 1;
     }
     let most = counts.iter().max().and_then(|most| counts.iter().position(|count| count == most)).unwrap_or(50);
-    Some(most as f64 - 50.0)
+    most as f64 / 100.0 - 0.5
 }
 
 /// How much the tempo wanders, relative to its average. None if there's too little to tell.
@@ -58,22 +59,32 @@ pub fn tempo_spread(sound: &[f32]) -> Option<f64> {
     }
     let (half, middle) = (30 * RATE as usize, sound.len() / 2);
     if attacks_share(&sound[middle.saturating_sub(half)..(middle + half).min(sound.len())]) < SUSTAINED {
-        return None;
+        const HOP: usize = 512;
+        // Chords change about once a bar: it takes longer to hear several.
+        return wandering(&changes(sound, 100.0 * off_step(sound, 36.0), HOP), HOP, 30.0, 120.0, 16.0, sound.len() as f64 / RATE);
     }
-    let (rises, duration) = (rises(sound), sound.len() as f64 / RATE);
+    let duration = sound.len() as f64 / RATE;
+    let rises = rises(sound);
     let judged = attacks(&rises).into_iter().map(|at| (at * HOP) as f64 / RATE).filter(|at| *at > EDGE && *at < duration - EDGE).count();
-    if judged < FEWEST_ATTACKS {
-        return None;
+    (judged >= FEWEST_ATTACKS).then(|| wandering(&rises, HOP, 120.0, 320.0, 8.0, duration)).flatten()
+}
+
+/// How much the tempo of what's in `beats` wanders. It's likeliest around `usual` and under `most`, in beats a minute, and read
+/// over `window` seconds at a time.
+fn wandering(beats: &[f32], hop: usize, usual: f64, most: f64, window: f64, duration: f64) -> Option<f64> {
+    const TEMPO_WINDOW: f64 = 8.0;
+    let fps = RATE / hop as f64;
+    let mut over = repeats(beats, (TEMPO_WINDOW * fps) as usize);
+    let bpm = tempo(&over, fps, usual, most);
+    if window != TEMPO_WINDOW {
+        over = repeats(beats, (window * fps) as usize);
     }
-    let fps = RATE / HOP as f64;
-    let repeats = repeats(&rises, (WINDOW * fps) as usize);
-    let bpm = tempo(&repeats, fps);
     let shortest = (fps * 60.0 / (bpm * TEMPO_RANGE)) as usize;
     let longest = (fps * 60.0 * TEMPO_RANGE / bpm).ceil() as usize;
     let mut local = Vec::new();
-    for (i, column) in repeats.iter().enumerate() {
+    for (i, column) in over.iter().enumerate() {
         let at = i as f64 / fps;
-        if at < EDGE + WINDOW / 2.0 || at > duration - EDGE - WINDOW / 2.0 {
+        if at < EDGE + window / 2.0 || at > duration - EDGE - window / 2.0 {
             continue;
         }
         let near = &column[shortest..=longest.min(column.len() - 1)];
@@ -198,16 +209,15 @@ fn repeats(rises: &[f32], long: usize) -> Vec<Vec<f32>> {
         .collect()
 }
 
-/// The song's, in beats a minute: the likeliest is around 120.
-fn tempo(repeats: &[Vec<f32>], fps: f64) -> f64 {
+fn tempo(repeats: &[Vec<f32>], fps: f64, usual: f64, highest: f64) -> f64 {
     let bpm = |lag: usize| 60.0 * fps / lag as f64;
     let (mut best, mut most) = (1, f64::NEG_INFINITY);
     for lag in 1..repeats[0].len() {
-        if bpm(lag) >= 320.0 {
+        if bpm(lag) >= highest {
             continue;
         }
         let typical = repeats.iter().map(|column| f64::from(column[lag])).sum::<f64>() / repeats.len() as f64;
-        let score = (1e6 * typical).ln_1p() - 0.5 * (bpm(lag) / 120.0).log2().powi(2);
+        let score = (1e6 * typical).ln_1p() - 0.5 * (bpm(lag) / usual).log2().powi(2);
         if score > most {
             (best, most) = (lag, score);
         }
