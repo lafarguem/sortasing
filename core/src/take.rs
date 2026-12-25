@@ -172,10 +172,10 @@ impl Listening {
         contour(&cents, &voiced)
     }
 
-    /// Writes one of its parts in a new WAV: its voice alone, or all the rest.
-    pub fn write(&self, voice: bool, path: &str) -> Result<(), Failed> {
-        let wav = Wav::create(path, RATE as u32)?;
-        wav.write(&if voice { &self.voice } else { &self.instrument }.lock().unwrap())?;
+    /// Writes one of its parts in a new WAV, of so many samples a second: its voice alone, or all the rest.
+    pub fn write(&self, voice: bool, path: &str, rate: u32) -> Result<(), Failed> {
+        let wav = Wav::create(path, rate)?;
+        wav.write(&Resampler::new(RATE, rate as usize).apply(&if voice { &self.voice } else { &self.instrument }.lock().unwrap()))?;
         wav.finish()
     }
 }

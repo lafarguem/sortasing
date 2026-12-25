@@ -23,32 +23,33 @@ private object Whisper {
     external fun hear(model: String, voice: ByteBuffer, threads: Int, going: ByteBuffer): ByteArray?
 }
 
-/** Listens to a take: its voice is told from the instrument, its pitch and lyrics are read, and it's measured. It takes about
- * two minutes for each one of the take, and up to 3 GB of memory: each network goes before the next one comes. It waits for
+/** Listens to a take, or a song's original: its voice is told from the instrument, its pitch and lyrics are read, and it's measured. It
+ * takes about two minutes for each one of it, and up to 3 GB of memory: each network goes before the next one comes. It waits for
  * `quiet` now and then. */
 class Listener(private val models: Models, private val quiet: suspend () -> Unit) {
-    /** Null if there's nothing in it. Its models are to be there. `progress` is told how much is done, from 0 to 1. */
-    suspend fun listen(recording: File, progress: (Float) -> Unit): Listened? = withContext(Dispatchers.Default) {
+    /** Null if there's nothing in it. Its models are to be there. `progress` is told how much is done, from 0 to 1. `more` gets what else
+     * is wanted of it. */
+    suspend fun listen(recording: File, more: (Listening) -> Unit = {}, progress: (Float) -> Unit): Listened? = withContext(Dispatchers.Default) {
         val playing = playing(recording.path) ?: return@withContext null
-        Listening.to(recording.path, playing).use { take ->
+        Listening.to(recording.path, playing).use { sound ->
             models.voice.open(THREADS, lean = true).use { network ->
-                for (i in 0u until take.pieces()) {
+                for (i in 0u until sound.pieces()) {
                     quiet()
                     coroutineContext.ensureActive()
-                    take.separated(i, network.answer(take.piece(i), 1, 2, PIECE))
-                    progress(SEPARATED * (i.toInt() + 1) / take.pieces().toInt())
+                    sound.separated(i, network.answer(sound.piece(i), 1, 2, PIECE))
+                    progress(SEPARATED * (i.toInt() + 1) / sound.pieces().toInt())
                 }
             }
             models.pitch.open(THREADS, lean = true).use { network ->
-                for (picture in take.pictures()) {
+                for (picture in sound.pictures()) {
                     quiet()
                     coroutineContext.ensureActive()
-                    take.read(network.answer(picture, 1, 128, MOMENTS))
+                    sound.read(network.answer(picture, 1, 128, MOMENTS))
                 }
             }
             quiet()
             progress(PITCHED)
-            take.finish(lyrics(take.voice()) { progress(PITCHED + (1 - PITCHED) * it) })
+            sound.finish(lyrics(sound.voice()) { progress(PITCHED + (1 - PITCHED) * it) }).also { more(sound) }
         }
     }
 

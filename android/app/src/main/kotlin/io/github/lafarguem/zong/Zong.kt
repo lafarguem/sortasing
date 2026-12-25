@@ -2,6 +2,9 @@ package io.github.lafarguem.zong
 
 import android.app.Application
 import io.github.lafarguem.zong.library.Later
+import io.github.lafarguem.zong.library.Originals
+import io.github.lafarguem.zong.library.Preparer
+import io.github.lafarguem.zong.library.YouTube
 import androidx.compose.runtime.snapshotFlow
 import io.github.lafarguem.zong.library.Shared
 import io.github.lafarguem.zong.library.Songs
@@ -24,6 +27,9 @@ import kotlinx.coroutines.flow.first
 class Zong : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     lateinit var takes: Takes private set
+    lateinit var originals: Originals private set
+    lateinit var youtube: YouTube private set
+    lateinit var preparer: Preparer private set
     lateinit var songs: Songs private set
     lateinit var microphone: Microphone private set
     lateinit var recorder: Recorder private set
@@ -39,8 +45,9 @@ class Zong : Application() {
         super.onCreate()
         val settings = getSharedPreferences("settings", MODE_PRIVATE)
         takes = Takes(filesDir.resolve("takes"))
+        originals = Originals(filesDir.resolve("originals"))
         val later = Later(filesDir.resolve("later.json"))
-        songs = Songs(filesDir.resolve("songs"), filesDir.resolve("heard"), later, takes)
+        songs = Songs(filesDir.resolve("songs"), filesDir.resolve("heard"), later, takes, originals)
         microphone = Microphone(this, settings)
         recorder = Recorder(this, microphone, takes)
         models = Models(filesDir.resolve("models"), scope)
@@ -50,8 +57,12 @@ class Zong : Application() {
         // Not while you record or sing: it would get in the way.
         val listener = Listener(models) { snapshotFlow { recorder.now == null && !singing.playing }.first { it } }
         shared = Shared(settings)
-        sorter = Sorter(this, takes, songs, models, listener, shared, scope)
-        sync = Sync(settings, takes, songs, later, sorter, shared, scope)
+        youtube = YouTube(this, settings)
+        preparer = Preparer(this, originals, songs, youtube, listener, shared, scope)
+        sorter = Sorter(this, takes, songs, models, listener, shared, preparer, scope)
+        sync = Sync(settings, takes, songs, originals, later, sorter, shared, scope)
+        sorter.alone = { !sync.there }
+        preparer.changed = { sorter.rate(); sync.soon() }
         recorder.kept = { if (sync.there) sync.soon() else sorter.soon() }
     }
 }

@@ -21,7 +21,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** Keeps this phone and the Mac the same, while the app is open and the Mac's there: takes and what was done here go to the Mac,
  * songs, ratings and recordings come back. Nothing here waits for it. */
-class Sync(private val settings: SharedPreferences, private val takes: Takes, private val songs: Songs, private val later: Later, private val sorter: Sorter,
+class Sync(private val settings: SharedPreferences, private val takes: Takes, private val songs: Songs, private val originals: Originals, private val later: Later, private val sorter: Sorter,
            private val shared: Shared, private val scope: CoroutineScope) {
     var link by mutableStateOf(settings.getString("mac", null)?.let(Link::from)); private set
     var there by mutableStateOf(false); private set  // whether the Mac answered, the last time
@@ -29,6 +29,7 @@ class Sync(private val settings: SharedPreferences, private val takes: Takes, pr
     var getting by mutableStateOf<Pair<Int, Int>?>(null); private set  // how many of the songs that changed have come
     var synced by mutableLongStateOf(settings.getLong("synced", 0)); private set
     var mac: Mac? = link?.let(::Mac); private set
+    private val unwanted = mutableSetOf<Pair<String, String>>()  // the originals the Mac couldn't use, and since when they're so
     private val soon = Channel<Unit>(Channel.CONFLATED)
     private val changed = Channel<Unit>(Channel.CONFLATED)  // there may be recordings to get
     private var going: Job? = null
@@ -80,9 +81,12 @@ class Sync(private val settings: SharedPreferences, private val takes: Takes, pr
             if (shared.sync(mac)) sorter.rate()
             for (change in later.all) tell(mac, change)
             for (take in takes.all.filter { it.state == State.Kept || it.state == State.Filed && it.macId == null }.reversed()) if (takes[take.id] != null) send(mac, take)
+            for (title in originals.kept.keys) if (!originals.sent(title) && title to originals.stamp(title) !in unwanted) give(mac, title)
             follow(mac)
             withContext(Dispatchers.IO) { songs.refresh(mac, { done, of -> scope.launch { getting = done to of } }) { scope.launch { if (mac === this@Sync.mac) it() } } }
             for (take in takes.all) if (take.state == State.Filed && take.macId != null && take.song != null && songs[take.song]!!.takes.none { it.here?.id == take.id }) takes.delete(take.id)  // the library has it
+            for (title in originals.kept.keys) if (originals.sent(title) && songs.hasOriginal(title)) originals.forget(title)  // it's come back
+            sorter.soon()  // for the originals
             changed.trySend(Unit)
             synced = System.currentTimeMillis()
             settings.edit { putLong("synced", synced) }
@@ -127,6 +131,15 @@ class Sync(private val settings: SharedPreferences, private val takes: Takes, pr
         } catch (error: Refused) {
             if (error.status == 422) takes[take.id]?.let { takes.put(it.copy(state = State.Failed)) } else throw error  // nothing is heard in it
         }
+    }
+
+    /** Gives the Mac a song's original set here. */
+    private suspend fun give(mac: Mac, title: String) = withContext(Dispatchers.IO) {
+        val stamp = originals.stamp(title)
+        try {
+            mac.give(title, songs.artist(title), originals.place(title))
+            originals.sent(title, stamp)
+        } catch (error: Refused) { if (error.status == 403) throw error else unwanted += title to stamp }
     }
 
     private suspend fun follow(mac: Mac) {

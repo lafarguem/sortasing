@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import io.github.lafarguem.zong.Zong
 import io.github.lafarguem.zong.library.Filed
 import io.github.lafarguem.zong.library.Song
+import io.github.lafarguem.zong.library.Stage
 import io.github.lafarguem.zong.library.Take
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -99,9 +100,14 @@ import kotlinx.coroutines.launch
 @Composable private fun Songs(app: Zong, places: Places, scroll: LazyListState) {
     var asked by rememberSaveable { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxSize(), scroll) {
-        item { Box(Modifier.padding(horizontal = EDGE)) { if (app.songs.all.isEmpty()) Nothing(app, places, "No songs yet.") else Field(asked, "Find a song") { asked = it } } }
+        item { Column(Modifier.padding(horizontal = EDGE)) {
+            if (app.songs.all.isEmpty()) Nothing(app, places, "No songs yet.") else Field(asked, "Find a song") { asked = it }
+            Link("Add a song", Modifier.padding(top = 6.dp)) { places.original = Adding(null) }
+        } }
         items(app.songs.all.filter { it.title.contains(asked.trim(), ignoreCase = true) }, Song::title) { song ->
-            Row(song.title, if (song.takes.size == 1) "1 take" else "${song.takes.size} takes", song.rating) { places.song = song.title }
+            val coming = app.originals.coming(song.title)
+            Row(song.title, coming?.said() ?: when (song.takes.size) { 0 -> "No takes yet"; 1 -> "1 take"; else -> "${song.takes.size} takes" }, song.rating,
+                urgent = coming?.stage == Stage.Unlike || coming?.stage == Stage.Failed) { places.song = song.title }
         }
     }
 }
@@ -122,6 +128,7 @@ import kotlinx.coroutines.launch
                 app.singing.open(song.title)
                 places.tab = Tab.Sing
             }
+            OriginalRow(app, places, song)
         }
         items(song.takes.reversed(), Filed::file) { take ->
             Row(Modifier.fillMaxWidth().padding(horizontal = EDGE).drawBehind { drawRect(line, Offset(0f, size.height - 1), Size(size.width, 1f)) }

@@ -9,8 +9,7 @@ import org.json.JSONObject
 import uniffi.zong_core.Guess
 import uniffi.zong_core.Heard
 import uniffi.zong_core.Known
-import uniffi.zong_core.Melody
-import uniffi.zong_core.Note
+import uniffi.zong_core.sameTitle
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -29,27 +28,22 @@ data class Filed(
     val file: String,
     val song: String, val number: Int, val recorded: String, val sungAlong: Boolean, val rated: Rated, val here: Take? = null)
 
-data class Song(val title: String, val canSing: Boolean, val takes: List<Filed>) {  // the oldest first
+data class Song(val title: String, val takes: List<Filed>, val original: About? = null) {  // the oldest first
+    val canSing get() = original?.canSing == true
     val rating get() = (takes.lastOrNull { !it.sungAlong } ?: takes.lastOrNull())?.rated?.overall
 }
 
-class Word(val text: String, val start: Double, val end: Double, val letters: List<Pair<Int, Double>>)  // how many are sung by when
-class Lyric(val text: String, val start: Double, val end: Double, val words: List<Word>)
+/** What a song's folders are called. */
+fun hashed(title: String) = MessageDigest.getInstance("SHA-256").digest(title.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
 
-/** What it takes to sing along to a song. */
-class Score(val title: String, val lyrics: List<Lyric>, val octaves: Int, val notes: List<Note>, val hop: Double, val contour: List<Float?>,
-            val sure: Float, val band: File, val voice: File) {
-    val melody = Melody(notes, hop, contour)
-}
-
-/** The library: the takes sorted on this phone, and the Mac's, which is all here, recordings too, once they've come. */
-class Songs(private val folder: File, private val heard: File, private val later: Later, private val takes: Takes) {
+/** The library: the takes sorted and the originals set on this phone, and the Mac's, which is all here, recordings too, once they've come. */
+class Songs(private val folder: File, private val heard: File, private val later: Later, private val takes: Takes, private val originals: Originals) {
     private var theirs by mutableStateOf(emptyList<Song>())
     val all by derivedStateOf {
         val here = takes.all.filter { it.state == State.Filed && it.song != null }.groupBy { it.song!! }
-        val titles = (theirs.map(Song::title) + here.keys).distinct().sortedBy(String::lowercase)
+        val titles = (theirs.map(Song::title) + here.keys + originals.kept.keys + originals.coming.map(Coming::title)).distinct().sortedBy(String::lowercase)
         titles.map { title ->
-            val song = theirs.find { it.title == title } ?: Song(title, false, emptyList())
+            val song = (theirs.find { it.title == title } ?: Song(title, emptyList())).let { originals.kept[title]?.let { mine -> it.copy(original = mine) } ?: it }
             val known = song.takes.map(Filed::recorded).toSet()
             val more = here[title].orEmpty().map { Filed(it.id, title, 0, stamp(it.started), it.sungAlong, it.rated ?: NOTHING, it) }.filter { it.recorded !in known }
             if (more.isEmpty()) song else song.copy(takes = (song.takes + more).sortedBy(Filed::recorded).mapIndexed { i, take -> take.copy(number = i + 1) })
@@ -66,16 +60,15 @@ class Songs(private val folder: File, private val heard: File, private val later
     }
 
     operator fun get(title: String) = all.find { it.title == title }
-    val bytes get() = (folder.walk() + heard.walk()).filter(File::isFile).sumOf(File::length)
+    val bytes get() = originals.bytes + (folder.walk() + heard.walk()).filter(File::isFile).sumOf(File::length)
 
-    private fun name(title: String) = MessageDigest.getInstance("SHA-256").digest(title.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
-    private fun place(title: String) = folder.resolve(name(title))
+    private fun place(title: String) = folder.resolve(hashed(title))
 
     private fun songs() = known.objects().mapNotNull { entry ->
         runCatching {
             val title = entry.getString("title")
             val takes = JSONObject(place(title).resolve("takes.json").readText()).getJSONArray("takes").objects().map { take(title, it) }
-            Song(title, place(title).resolve("voice.mp3").exists(), takes)
+            Song(title, takes, About.of(place(title)))
         }.getOrNull()
     }
 
@@ -89,26 +82,68 @@ class Songs(private val folder: File, private val heard: File, private val later
         return all.find { it.title.equals(new, ignoreCase = true) }?.title ?: new
     }
 
-    /** What's been heard of each song, to recognize it by. Waits. */
+    /** What's been heard of each song, to recognize it by: in its takes, or in its original if it has none. Waits. */
     fun known(): List<Known> = all.map { song ->
-        val lines = known(song.title)?.getJSONArray("heard")?.strings().orEmpty()
-        Known(song.title, lines + song.takes.mapNotNull { take -> take.here?.let(takes::listened)?.heard?.lines?.joinToString(" ") })
+        val lines = known(song.title)?.getJSONArray("heard")?.strings().orEmpty() + listened(song).map { it.lines.joinToString(" ") }
+        Known(song.title, lines.ifEmpty { listOfNotNull(original(song.title)?.heard?.lines?.joinToString(" ")) })
     }
+
+    /** In its takes sorted here. */
+    private fun listened(song: Song) = song.takes.mapNotNull { take -> take.here?.let(takes::listened)?.heard }
 
     /** The one Genius knows as that, whatever you've named it. Waits. */
     fun named(guess: Guess): String = all.find { known(it.title)?.optLong("genius_id") == guess.id }?.title ?: named(guess.title)
 
     private fun known(title: String) = runCatching { JSONObject(place(title).resolve("known.json").readText()) }.getOrNull()
 
+    /** Which song it is on Genius, and who sings it, if that's known. Waits. */
+    fun geniusId(title: String): Long? = known(title)?.number("genius_id")?.toLong() ?: guess(title)?.id
+    fun artist(title: String): String? = originals.place(title).resolve("artist").takeIf(File::exists)?.readText() ?: known(title)?.text("artist") ?: guess(title)?.artist
+    private fun guess(title: String) = takes.all.firstNotNullOfOrNull { take -> take.guess?.takeIf { take.song == title && take.state == State.Filed && sameTitle(it.title, title) } }
+
+    /** Its original, wherever it was set. Waits. */
+    fun original(title: String): Original? = Original.of(title, if (title in originals.kept) originals.place(title) else place(title))
+
+    /** The same, to be changed: the Mac's is brought among this phone's own. Waits. */
+    fun own(title: String): Original? {
+        val mine = originals.place(title)
+        if (title !in originals.kept) {
+            mine.deleteRecursively()
+            mine.mkdirs()
+            for (file in listOf("original.json", "about.json").map(place(title)::resolve) + listOf("band", "voice").mapNotNull { Original.part(place(title), it) }) if (file.exists()) file.copyTo(mine.resolve(file.name))
+        }
+        return Original.of(title, mine)
+    }
+
     /** What its takes are compared with, if there's something. Waits. */
-    fun reference(title: String): Heard? = runCatching { heard(JSONObject(place(title).resolve("reference.json").readText())) }.getOrNull()
+    fun reference(title: String): Heard? = original(title)?.heard
+
+    /** What it takes to sing along to it. Waits. */
+    fun score(title: String): Score {
+        val original = original(title) ?: throw IOException("it has no original")
+        return original.score(this[title]?.let(::listened).orEmpty(), known(title)?.number("octaves")?.toInt() ?: 0)
+    }
+
+    fun hasOriginal(title: String) = theirs.any { it.title == title && it.original != null }  // the Mac's
+
+    /** It's to have no original any more, here and on the Mac. */
+    fun removeOriginal(title: String) {
+        originals.drop(title)
+        originals.forget(title)
+        if (theirs.none { it.title == title && it.original != null }) return
+        later.add(Change.original(title))
+        clearOriginal(place(title))
+        theirs = theirs.map { if (it.title == title) it.copy(original = null) else it }
+    }
+
+    private fun clearOriginal(place: File) { for (file in listOf("original.json", "about.json", "band.mp3", "voice.mp3")) place.resolve(file).delete() }
 
     /** Brings what's changed on the Mac here, song by song: `going` is told how many are done, of how many. Waits. */
     fun refresh(mac: Mac, going: (Int, Int) -> Unit, main: (() -> Unit) -> Unit) {
         val listed = mac.json("/library").getJSONArray("songs").objects()
         val before = known.objects().associateBy { it.getString("title") }
         fun as_of(entry: JSONObject?, name: String) = entry?.opt(name)?.toString()
-        val changed = listed.filter { !place(it.getString("title")).resolve("known.json").exists() || before[it.getString("title")]?.toString() != it.toString() }
+        val changed = listed.filter { !place(it.getString("title")).run { resolve("known.json").exists() && resolve("about.json").exists() == it.getBoolean("reference") } || before[it.getString("title")]?.toString() != it.toString() }
         if (changed.isEmpty() && before.size == listed.size) return
         val now = before.toMutableMap()
         fun keep() {
@@ -126,20 +161,17 @@ class Songs(private val folder: File, private val heard: File, private val later
                 val takes = mac.json("/library/song", "title" to title)
                 synchronized(this) { place.resolve("takes.json").replace(takes.but { later.deletes(title, it) }.toString()) }
                 val known = mac.json("/library/known", "title" to title)
-                val reference = place.resolve("reference.json")
-                known.optJSONObject("reference")?.let { reference.replace(it.toString()) } ?: reference.delete()
-                known.remove("reference")
                 place.resolve("known.json").replace(known.toString())
-                if (entry.getBoolean("sung") && as_of(before[title], "reference_changed") != as_of(entry, "reference_changed")) {
-                    for (part in listOf("band", "voice")) mac.file(place.resolve("$part.mp3"), "/sing/audio", "title" to title, "part" to part)
-                    place.resolve("score.json").replace(mac.json("/sing/song", "title" to title).toString())
+                if (entry.getBoolean("reference") && !later.drops(title) && (as_of(before[title], "reference_changed") != as_of(entry, "reference_changed") || !place.resolve("about.json").exists())) {
+                    if (entry.getBoolean("sung")) for (part in listOf("band", "voice")) mac.file(place.resolve("$part.mp3"), "/sing/audio", "title" to title, "part" to part)
+                    Original.of(title, place, mac.json("/library/original", "title" to title)).save()
                 }
             } catch (_: Refused) { continue }  // it's gone meanwhile: it's asked again the next time
-            if (!entry.getBoolean("sung")) for (part in listOf("band.mp3", "voice.mp3", "score.json")) place.resolve(part).delete()
+            if (!entry.getBoolean("reference")) clearOriginal(place)
             now[title] = entry
             keep()
         }
-        val titles = listed.map { name(it.getString("title")) }.toSet()
+        val titles = listed.map { hashed(it.getString("title")) }.toSet()
         folder.listFiles().orEmpty().filter { it.isDirectory && it.name !in titles }.forEach(File::deleteRecursively)
         keep()
     }
@@ -160,7 +192,7 @@ class Songs(private val folder: File, private val heard: File, private val later
     /** The song's takes are to be got again: the Mac couldn't do what was asked. */
     fun renew(title: String) { known.objects().find { it.getString("title") == title }?.put("renew", true) }
 
-    private fun recording(take: Filed) = heard.resolve("${name("${take.song}/${take.file}")}.audio")
+    private fun recording(take: Filed) = heard.resolve("${hashed("${take.song}/${take.file}")}.audio")
 
     /** The recording of a take, got from the Mac if it hasn't come yet. Waits. */
     fun audio(take: Filed, mac: Mac?): File {
@@ -177,25 +209,6 @@ class Songs(private val folder: File, private val heard: File, private val later
         val old = System.currentTimeMillis() - 3_600_000  // what's younger may still be coming
         heard.listFiles().orEmpty().filter { it !in kept && it.lastModified() < old }.forEach(File::delete)
         return takes.filter { !recording(it).exists() }.sortedByDescending(Filed::recorded)
-    }
-
-    fun score(title: String): Score {
-        val place = place(title)
-        val json = JSONObject(place.resolve("score.json").readText())
-        val lyrics = json.getJSONArray("lines").objects().map { line ->
-            val words = line.getJSONArray("words")
-            Lyric(line.getString("text"), line.getDouble("start"), line.getDouble("end"), (0 until words.length()).map { i ->
-                val word = words.getJSONArray(i)
-                val letters = word.optJSONArray(3)?.let { parts -> (0 until parts.length()).map { parts.getJSONArray(it).run { getInt(0) to getDouble(1) } } }
-                Word(word.getString(0), word.getDouble(1), word.getDouble(2), letters.orEmpty())
-            })
-        }
-        val notes = json.optJSONArray("notes")?.let { all -> (0 until all.length()).map { all.getJSONArray(it).run { Note(getDouble(0), getDouble(1), getDouble(2).toFloat()) } } }
-        val contour = json.getJSONObject("contour")
-        val pitch = contour.getJSONArray("pitch")
-        return Score(json.getString("title"), lyrics, json.getInt("octaves"), notes.orEmpty(), contour.getDouble("hop"),
-            (0 until pitch.length()).map { if (pitch.isNull(it)) null else pitch.getDouble(it).toFloat() }, json.getDouble("sure").toFloat(),
-            place.resolve("band.mp3"), place.resolve("voice.mp3"))
     }
 
     /** Forgets the Mac's library. */

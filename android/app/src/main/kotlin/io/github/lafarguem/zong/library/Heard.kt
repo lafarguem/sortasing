@@ -19,7 +19,7 @@ private const val NOTES = 12  // in a chord
 
 private fun floats(bytes: ByteArray) = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
 
-private fun JSONArray.arrays() = (0 until length()).map(::getJSONArray)
+fun JSONArray.arrays() = (0 until length()).map(::getJSONArray)
 
 /** Null if it's from another version. */
 fun heard(json: JSONObject): Heard? = if (json.getInt("version") != MELODY) null else Heard(
@@ -32,16 +32,18 @@ fun heard(json: JSONObject): Heard? = if (json.getInt("version") != MELODY) null
         bytes.array()
     })
 
-private fun hundredths(seconds: Double) = Math.round(seconds * 100) / 100.0
+fun hundredths(seconds: Double) = Math.round(seconds * 100) / 100.0
 private fun thousandths(value: Float) = Math.round(value * 1000.0) / 1000.0
 
 fun Listened.json(): JSONObject = JSONObject()
     .put("start", playing.start).put("end", playing.end)
     .put("metrics", JSONObject().put("version", METRICS).put("pitch_cents", pitch?.off).put("pitch_lean_cents", pitch?.lean).put("tempo_spread", tempo))
-    .put("melody", JSONObject().put("version", MELODY).put("lines", JSONArray(heard.lines))
-        .put("words", JSONArray(heard.words.map { JSONArray(listOf(it.text, hundredths(it.start), hundredths(it.end), it.line.toInt())) }))
-        .put("notes", JSONArray(heard.notes.map { JSONArray(listOf(hundredths(it.start), hundredths(it.end), thousandths(it.pitch))) }))
-        .put("chords", heard.chords?.let { chords -> floats(chords).let { JSONArray(List(chords.size / NOTES / Float.SIZE_BYTES) { _ -> JSONArray(List(NOTES) { _ -> thousandths(it.getFloat()) }) }) } } ?: JSONObject.NULL))
+    .put("melody", heard.json())
+
+fun Heard.json(): JSONObject = JSONObject().put("version", MELODY).put("lines", JSONArray(lines))
+    .put("words", JSONArray(words.map { JSONArray(listOf(it.text, hundredths(it.start), hundredths(it.end), it.line.toInt())) }))
+    .put("notes", JSONArray(notes.map { JSONArray(listOf(hundredths(it.start), hundredths(it.end), thousandths(it.pitch))) }))
+    .put("chords", chords?.let { chords -> floats(chords).let { JSONArray(List(chords.size / NOTES / Float.SIZE_BYTES) { _ -> JSONArray(List(NOTES) { _ -> thousandths(it.getFloat()) }) }) } } ?: JSONObject.NULL)
 
 fun listened(json: JSONObject): Listened? {
     val metrics = json.getJSONObject("metrics")

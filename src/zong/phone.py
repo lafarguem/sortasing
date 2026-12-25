@@ -36,6 +36,7 @@ import socket
 import socketserver
 import ssl
 import subprocess
+import tempfile
 import threading
 import time
 from collections.abc import Callable
@@ -60,6 +61,7 @@ if TYPE_CHECKING:
 PORT = 8765
 MAX_UPLOAD_BYTES = 1 << 30  # about 9 hours, at the bitrate the page records at
 MAX_AUDIO_BYTES = 1 << 20  # of the microphone's sound in one piece, singing along: 10 s at 48 kHz
+MAX_ORIGINAL_BYTES = 256 << 20  # of a song's original set in the app
 MAX_HEARD_BYTES = 16 << 20  # of what the app heard in a take it sorted
 _KEY_HEADER = "X-Zong-Key"
 WINDOW = "tauri://localhost"  # where the desktop app's window is from
@@ -525,6 +527,10 @@ class _Handler(BaseHTTPRequestHandler):
             return self._tune(parse_qs(url.query))
         if path in ("/takes/delete", "/library/delete"):
             return self._delete(path)
+        if path == "/library/original":
+            return self._original()
+        if path == "/library/original/delete":
+            return self._drop_original()
         if path == "/settings" and self.server.settings:
             return self._change()
         if path != "/takes":
@@ -621,6 +627,37 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(404, error="that take isn't there")
         self._json(200, ok=True)
 
+    def _original(self) -> None:
+        """A song's original, set in the phone app, for a song it may have added: what's kept of it, then the song without its
+        singer, then its singer alone (X-Parts says how long each is)."""
+        length = int(given) if (given := self.headers.get("Content-Length", "")).isascii() and given.isdigit() else 0
+        parts = [int(part) for part in self.headers.get("X-Parts", "").split(",") if part.isascii() and part.isdigit()]
+        if len(parts) != 3 or not 0 < sum(parts) == length <= MAX_ORIGINAL_BYTES:
+            _pass_over(self.rfile, min(length, MAX_ORIGINAL_BYTES))
+            return self._json(400, error="that isn't a song's original")
+        with tempfile.TemporaryDirectory() as folder:
+            files = [Path(folder) / name for name in ("original.json", "band", "voice")]
+            for file, part in zip(files, parts):
+                with file.open("wb") as to:
+                    while part and (some := self.rfile.read(min(part, 1 << 18))):
+                        to.write(some)
+                        part -= len(some)
+            try:
+                song = self.server.songs.add_song(unquote(self.headers.get("X-Song", "")), unquote(self.headers.get("X-Artist", "")) or None)
+                self.server.songs.take_reference(song, json.loads(files[0].read_text()), *files[1:])
+            except (ValueError, KeyError, TypeError, audio.AudioError) as error:
+                return self._json(422, error=str(error))
+        self.server.changed()
+        self._json(200, title=song)
+
+    def _drop_original(self) -> None:
+        asked = self._sent_json()
+        title = asked.get("title") if isinstance(asked, dict) else None
+        if title not in self.server.songs.songs() or not self.server.songs.remove_reference(title):
+            return self._json(404, error="that song has no original")
+        self.server.changed()
+        self._json(200, ok=True)
+
     def _sing_get(self, path: str, asked: dict) -> None:
         """Singing along from the phone: the songs it can pick (/sing), what its page draws of one (/sing/song),
         and its recording (/sing/audio: `part` is "band" or "voice")."""
@@ -661,7 +698,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _library(self, path: str, asked: dict) -> None:
         """Your songs (/library), the takes of the one titled `title` (/library/song), and the recording of its
         `take`th, or the one in `file` (/library/audio), as they're filed."""
-        from zong import shelf
+        from zong import references as refs, shelf
         from zong.listener import Listener
 
         songs, references = self.server.songs, self.server.references
@@ -675,8 +712,10 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(404, error="that song isn't in your library")
         if path == "/library/known":  # for the app to recognize it, and rate its takes, by itself
             reference = songs.reference(title)
-            return self._json(200, heard=songs.words_heard(title), genius_id=songs.genius_id(title),
-                              reference=reference and reference.melody and json.loads(reference.melody.to_json()))
+            return self._json(200, heard=[take.transcript for take in songs.takes_of(title) if take.transcript], genius_id=songs.genius_id(title),
+                              artist=songs.artist(title), octaves=refs.octaves(songs, title, reference) if reference else 0)
+        if path == "/library/original" and (original := songs.reference_data(title)):
+            return self._json(200, **original)
         if path == "/library/song":
             shown = shelf.song(songs, title, references(), Listener())
             return self._json(200, title=title, lines=shown["lines"], reference=shown["reference"] and {

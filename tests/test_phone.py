@@ -710,11 +710,40 @@ def test_the_app_gets_what_songs_are_recognized_by(server, tmp_path):
 
     source = recording(tmp_path, "x.wav")
     add_take(server.songs, source, "Harbor Lights", 0, 20, datetime(2026, 9, 1), ["la la", "lo"])
-    assert known("Harbor%20Lights") == {"heard": ["la la\nlo"], "genius_id": None, "reference": None}
+    assert known("Harbor%20Lights") == {"heard": ["la la\nlo"], "genius_id": None, "artist": None, "octaves": 0}
     server.songs.add_song("Gravel Road")
     server.songs.set_reference("Gravel Road", sing_of(["dust on the wheel"]), "original.mp3")
-    assert known("Gravel%20Road")["heard"] == ["dust on the wheel"]
-    assert known("Gravel%20Road")["reference"]["words"] == [["la", 1.0, 1.5, 0]]
+    assert known("Gravel%20Road")["heard"] == []  # its original's words come with it
+    original = json.loads(request(server, "GET", "/library/original?title=Gravel%20Road", headers={"X-Zong-Key": server.secret})[1])
+    assert original["file"] == "original.mp3" and original["melody"]["words"] == [["la", 1.0, 1.5, 0]]
+
+
+def test_the_app_gives_and_removes_a_songs_original(server, tmp_path):
+    key = {"X-Zong-Key": server.secret}
+    told = []
+    server.running.changed = lambda: told.append(True)
+    sound = recording(tmp_path, "part.ogg").read_bytes()
+    kept = {"file": "https://youtu.be/x", "title": "Gravel Road (Official Audio)", "added": "2026-12-25T10:00",
+            "melody": json.loads(sing_of(["dust on the wheel"]).to_json()), "contour": [None, 1.5]}
+
+    def give(data, song="Gravel%20Road", parts=None):
+        body = json.dumps(data).encode()
+        lengths = parts or f"{len(body)},{len(sound)},{len(sound)}"
+        return request(server, "POST", "/library/original", body + sound * 2, key | {"X-Song": song, "X-Artist": "The%20Larks", "X-Parts": lengths})[0]
+
+    assert request(server, "POST", "/library/original", b"x", {"X-Parts": "1,0,0"})[0] == 403
+    assert give(kept, parts="1,2") == 400
+    assert give({**kept, "melody": None}) == 422
+    assert give(kept, song="..") == 422 and not told
+    assert give(kept) == 200 and told
+    assert server.songs.reference_data("Gravel Road") == kept
+    assert server.songs.artist("Gravel Road") == "The Larks"
+    assert (server.songs.root / "Gravel Road" / ".reference-voice.mp3").stat().st_size > 1000
+
+    delete = lambda: request(server, "POST", "/library/original/delete", json.dumps({"title": "Gravel Road"}), key | {"Content-Type": "application/json"})[0]
+    assert delete() == 200
+    assert server.songs.reference_data("Gravel Road") is None
+    assert delete() == 404
 
 
 def test_the_app_and_the_mac_share_settings(server, tmp_path, monkeypatch):

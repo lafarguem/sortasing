@@ -47,8 +47,11 @@ class SortingService : Service() {
     private data class Told(val title: String, val text: String?, val percent: Int?)
 
     private fun told(app: Zong): Told {
-        if (!app.models.ready) return Told("Downloading what sorts your takes", null, (app.models.got * 100).toInt())
+        if (!app.models.ready) return Told("Downloading the models", null, (app.models.got * 100).toInt())
         val take = app.takes.all.find { it.state == State.Filing && it.macId == null }
+        app.originals.coming.find { it.stage == Stage.Getting || it.stage == Stage.Listening }?.takeIf { take == null }?.let {
+            return Told(it.title, if (it.stage == Stage.Getting) "Downloading the original" else "Listening to the original", (app.originals.progress(it) * 100).toInt())
+        }
         val waiting = app.takes.all.count { it.state == State.Kept }
         return Told(take?.song?.let { "Rating $it" } ?: "Sorting your take", if (waiting > 0) "$waiting more waiting" else null,
             take?.let(app.takes::progress)?.let { (it * 100).toInt() })

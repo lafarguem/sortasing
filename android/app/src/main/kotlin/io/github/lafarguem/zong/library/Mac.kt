@@ -97,6 +97,20 @@ class Mac(private val link: Link) {
         outputStream.use { to -> to.write(heard); file.inputStream().use { it.copyTo(to, 1 shl 18) } }
     }) { JSONObject(it.inputStream.use { from -> from.readBytes().decodeToString() }) }
 
+    /** Sends a song's original, set here: what's kept of it, then its band and its singer. */
+    fun give(title: String, artist: String?, folder: File) {
+        val parts = listOf(folder.resolve("original.json"), Original.part(folder, "band")!!, Original.part(folder, "voice")!!)
+        ask("/library/original", 300_000, {
+            requestMethod = "POST"
+            doOutput = true
+            setFixedLengthStreamingMode(parts.sumOf(File::length))
+            setRequestProperty("X-Song", Uri.encode(title))
+            if (artist != null) setRequestProperty("X-Artist", Uri.encode(artist))
+            setRequestProperty("X-Parts", parts.joinToString(",") { "${it.length()}" })
+            outputStream.use { to -> for (part in parts) part.inputStream().use { it.copyTo(to, 1 shl 18) } }
+        }) { it.inputStream.close() }
+    }
+
     private fun HttpsURLConnection.send(body: ByteArray) {
         requestMethod = "POST"
         doOutput = true

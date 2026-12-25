@@ -65,6 +65,12 @@ def save_mp3(samples: np.ndarray, rate: int, dst: Path) -> None:
         raise AudioError(e.stderr.decode(errors="replace").strip()) from None
 
 
+def to_mp3(src: Path, dst: Path) -> None:
+    """The same, of a recording."""
+    _run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(src), "-vn", "-map_metadata", "-1", "-codec:a", "libmp3lame", "-q:a", "4",
+          "-f", "mp3", str(dst)])
+
+
 def to_wav(src: Path, dst: Path) -> None:
     """Decode `src` into a 16-bit wav at `dst` (whatever its name), with its channels and sample rate."""
     _run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(src), "-vn", "-map_metadata", "-1",

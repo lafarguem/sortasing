@@ -82,7 +82,7 @@ class Singing(private val app: Application, private val microphone: Microphone, 
                 session = withContext(Dispatchers.IO) {
                     val score = songs.score(title)
                     val cache = app.cacheDir.resolve("songs")
-                    val parts = listOf(score.band, score.voice).map { async { decode(it, cache) } }.awaitAll()
+                    val parts = listOf(score.band, score.voice).map { async { decoded(it, cache) } }.awaitAll()
                     Session(score, Player(parts, listOf(band, voice)))
                 }
             } catch (_: IOException) { failed = true } catch (_: JSONException) { failed = true }

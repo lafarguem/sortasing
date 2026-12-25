@@ -11,7 +11,6 @@ import io.github.lafarguem.zong.sound.Listener
 import io.github.lafarguem.zong.sound.Models
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -27,22 +26,23 @@ import uniffi.zong_core.remarks
 import uniffi.zong_core.sameTitle
 import uniffi.zong_core.scores
 
-/** Sorts takes on this phone, one at a time: each is listened to, its song is recognized, and it's rated. When the Mac's there it's
+/** Sorts takes on this phone, one at a time, and sets songs' originals in between: each is listened to, its song is recognized, and it's rated. When the Mac's there it's
  * left to do it, being ten times as fast (Sync). A SortingService keeps the app going meanwhile. */
 class Sorter(private val app: Application, private val takes: Takes, private val songs: Songs, private val models: Models, private val listener: Listener,
-             private val shared: Shared, private val scope: CoroutineScope) {
+             private val shared: Shared, private val preparer: Preparer, private val scope: CoroutineScope) {
+    var alone: () -> Boolean = { true }  // whether the Mac isn't there to sort them
     /** Whether its models are to be downloaded, and that would be over mobile data: get() goes on. */
     var asks by mutableStateOf(false); private set
     private var agreed = false
     private var going: Job? = null
-    private var now: Pair<String, Deferred<Listened?>>? = null  // the take being listened to
+    private var now: Pair<String, Job>? = null  // the take being listened to, or the song whose original is
 
     val busy get() = going?.isActive == true
 
-    private fun next() = takes.all.lastOrNull { it.state == State.Kept }
+    private fun next() = takes.all.lastOrNull { it.state == State.Kept }.takeIf { alone() }
 
     fun soon() {
-        if (busy || next() == null) return
+        if (busy || next() == null && preparer.next() == null) return
         asks = !models.ready && !agreed && app.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
         if (asks) return
         val service = Intent(app, SortingService::class.java)
@@ -50,7 +50,7 @@ class Sorter(private val app: Application, private val takes: Takes, private val
         going = scope.launch {
             try {
                 models.all.map { it.get() }.joinAll()
-                while (models.ready) sort(next() ?: break)
+                while (models.ready) next()?.let { sort(it) } ?: preparer.next()?.let { prepare(it) } ?: break
             } finally { app.stopService(service) }
         }
     }
@@ -60,8 +60,19 @@ class Sorter(private val app: Application, private val takes: Takes, private val
     /** Stops where it is: the take is sorted another time. */
     fun stop() { going?.cancel() }
 
-    /** The take is gone. */
-    fun forget(take: Take) { now?.let { (id, listening) -> if (id == take.id) listening.cancel() } }
+    /** The take is gone, or the original that was to be `title`'s. */
+    fun forget(take: Take) = forget(take.id)
+    fun forget(title: String) { now?.let { (what, doing) -> if (what == title) doing.cancel() } }
+
+    private suspend fun prepare(coming: Coming) {
+        val preparing = scope.launch { preparer.prepare(coming) }
+        now = coming.title to preparing
+        try { preparing.join() } catch (stopped: CancellationException) {
+            preparing.cancel()
+            preparer.again(coming)
+            throw stopped
+        } finally { now = null }
+    }
 
     private suspend fun sort(take: Take) {
         takes.put(take.copy(state = State.Filing))

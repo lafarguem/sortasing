@@ -11,6 +11,7 @@ data class Change(val path: String, val what: Map<String, Any>) {
         /** A take of the library, or one sent from here (wherever it is there by now), goes in the Mac's Trash. */
         fun deleted(title: String, file: String) = Change("/library/delete", mapOf("title" to title, "file" to file))
         fun deleted(take: Take) = Change("/takes/delete", mapOf("as" to take.id))
+        fun original(title: String) = Change("/library/original/delete", mapOf("title" to title))
         fun answered(macId: String, answer: Map<String, Any>) = Change("/takes/${Uri.encode(macId)}/answer", answer)
     }
 }
@@ -25,6 +26,7 @@ class Later(private val file: File) {
     @Synchronized fun clear() = keep(emptyList())
 
     fun deletes(title: String, take: String) = Change.deleted(title, take) in all
+    fun drops(original: String) = Change.original(original) in all
     fun answers(macId: String?) = macId != null && all.any { it.path == Change.answered(macId, emptyMap()).path }
 
     private fun keep(changes: List<Change>) {

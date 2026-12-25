@@ -220,13 +220,13 @@ fn a_stereo_recording_keeps_its_sides_and_gives_its_parts_back() {
     // A network that leaves everything in the voice, but half as loud, and says nothing of the others.
     let halved: Vec<u8> = piece.chunks_exact(4).flat_map(|x| (f32::from_le_bytes(x.try_into().unwrap()) / 2.0).to_le_bytes()).collect();
     listening.separated(0, &[vec![0; 3 * piece.len()], halved].concat());
-    listening.write(true, part).unwrap();
+    listening.write(true, part, 44_100).unwrap();
     let voice: Vec<i16> = std::fs::read(part).unwrap()[44..].chunks_exact(2).map(|x| i16::from_le_bytes([x[0], x[1]])).collect();
     assert_eq!(voice.len(), long);
     let mix = |i: usize| ((i % 100 * 200) as f32 - (i % 50 * 300) as f32) / 2.0;
     let middle = (0..long).map(mix).sum::<f32>() / long as f32;
     assert!((0..long).all(|i| (f32::from(voice[i]) - (mix(i) + middle) / 2.0).abs() < 2.0));
-    assert!(listening.write(true, part).is_err(), "never over another");
+    assert!(listening.write(true, part, 44_100).is_err(), "never over another");
     for file in [path, part] {
         std::fs::remove_file(file).unwrap();
     }

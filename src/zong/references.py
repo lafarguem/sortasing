@@ -228,10 +228,15 @@ def to_sing_along(songs: Library, song: str) -> "along.Song":
     from zong import along
 
     reference = songs.reference(song)
-    sung = [t.melody for t in songs.takes_of(song, melody=True) if t.melody]
-    return along.Song(song, lines_shown(reference), reference.contour,
-                      along.octaves(reference.contour, sung),
+    return along.Song(song, lines_shown(reference), reference.contour, octaves(songs, song, reference),
                       reference.band, reference.voice, reference.tab["notes"] if reference.tab else None)
+
+
+def octaves(songs: Library, song: str, reference: lib.Reference) -> int:
+    """How many octaves from its singer your voice usually sits, in your takes of it."""
+    from zong import along
+
+    return along.octaves(reference.contour or [], [t.melody for t in songs.takes_of(song, melody=True) if t.melody])
 
 
 # Replaying a take over it

@@ -420,28 +420,52 @@ class Library:
             data["contour"] = contour
             audio.save_mp3(stems.accompaniment, stems.rate, self.root / song / _BAND)
             audio.save_mp3(stems.vocals, stems.rate, self.root / song / _VOICE)
+        self._write_reference(song, data)
+
+    def reference_data(self, song: str) -> dict | None:
+        """All that's kept of its reference but its recording, as it's written."""
+        try:
+            return json.loads((self.root / song / _REFERENCE).read_text())
+        except (FileNotFoundError, ValueError):
+            return None
+
+    def take_reference(self, song: str, data: dict, band: Path, voice: Path) -> None:
+        """A reference set in the phone app (reference_data()), with its recording: the song without its singer, and its
+        singer alone. Raises audio.AudioError if that can't be played, ValueError if it isn't one."""
+        from zong import audio
+
+        if not (isinstance(data.get("melody"), dict) and isinstance(data.get("contour"), list) and Melody.from_json(json.dumps(data["melody"]))):
+            raise ValueError("it has no melody")
+        str(data["file"]), datetime.fromisoformat(data["added"])
+        with tempfile.TemporaryDirectory() as folder:  # the ones there stay until both are ready
+            made = [Path(folder) / name for name in (_BAND, _VOICE)]
+            for part, new in zip((band, voice), made):
+                audio.to_mp3(part, new)
+            for new in made:
+                shutil.move(new, self.root / song / new.name)
+        self._write_reference(song, data)
+
+    def _write_reference(self, song: str, data: dict) -> None:
         (self.root / song / _REFERENCE).write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
 
     def set_tab(self, song: str, tab: dict | None) -> None:
         """The song's melody as a tab writes it: {"file", "track", "notes": [[start, end (in the reference
         recording), semitones from A440]…], "share", "key"} (tab.Placed); None removes it. It goes with the
         reference: setting another one drops it, as its notes are timed in that recording."""
-        path = self.root / song / _REFERENCE
-        data = json.loads(path.read_text())
+        data = self.reference_data(song)
         if tab is None:
             data.pop("tab", None)
         else:
             data["tab"] = tab
-        path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+        self._write_reference(song, data)
 
     def set_lyrics(self, song: str, lyrics: dict) -> None:
         """The song's lyrics as written, to show while singing along instead of the words heard in the recording:
         {"from": the page they're from, "lines": as along.written() times them (none: they weren't the
         recording's)}. They go with the reference, as a tab does."""
-        path = self.root / song / _REFERENCE
-        data = json.loads(path.read_text())
+        data = self.reference_data(song)
         data["lyrics"] = lyrics
-        path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+        self._write_reference(song, data)
 
     def artist(self, song: str) -> str | None:
         """Who sings the original, as far as its latest takes say, or what you said when adding the song."""

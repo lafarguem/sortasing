@@ -50,12 +50,16 @@ sealed interface Shown {
     data class Here(val id: String) : Shown
 }
 
+/** The original of a song being set or changed, in a drawer: of a new song if it has no `title`. */
+data class Adding(val title: String?)
+
 /** Where you are. */
 @Stable class Places {
     var tab by mutableStateOf(Tab.Record)
     var song by mutableStateOf<String?>(null)  // the one open in the Library
     var scanning by mutableStateOf(false)  // the Mac's code, in Settings
     var take by mutableStateOf<Shown?>(null)
+    var original by mutableStateOf<Adding?>(null)
 }
 
 val ICONS = 64.dp  // how tall the row of icons is
@@ -80,6 +84,7 @@ fun <T> quick() = spring<T>(Spring.DampingRatioNoBouncy, 700f)
 
     fun go(tab: Tab) {
         places.take = null
+        places.original = null
         places.scanning = false
         when {
             tab == Tab.Record && full -> scope.launch { open.animateTo(1f, quick()) }
@@ -103,6 +108,7 @@ fun <T> quick() = spring<T>(Spring.DampingRatioNoBouncy, 700f)
         BackHandler(places.tab != Tab.Record && !(places.tab == Tab.Library && places.song != null) && !(places.tab == Tab.Settings && places.scanning) && !(places.tab == Tab.Sing && app.singing.title != null && !app.singing.recording)) {
             places.tab = if (recording != null && places.tab == Tab.Library) Tab.Sing else Tab.Record
         }
+        places.original?.let { OriginalDrawer(app, places, it, under + ICONS + if (recording != null) STRIP else 0.dp) }
         places.take?.let { TakeDrawer(app, places, it, under + ICONS + if (recording != null) STRIP else 0.dp) }
         if (recording != null) Red(recording, open, full, under + ICONS, app.microphone, onOpen = {
             if (full) scope.launch { open.animateTo(1f, quick()) } else places.tab = Tab.Sing

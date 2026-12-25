@@ -69,8 +69,8 @@ import java.io.IOException
     }) { if (one != null) FiledTake(app, one) else if (other != null) HereTake(app, places, other) }
 }
 
-/** Deletes a take, if it's tapped again within a moment. */
-@Composable private fun Delete(delete: () -> Unit) {
+/** Deletes a take or an original, if it's tapped again within a moment. */
+@Composable fun Delete(delete: () -> Unit) {
     var sure by remember { mutableStateOf(false) }
     LaunchedEffect(sure) { if (sure) { delay(4000); sure = false } }
     Box(Modifier.height(56.dp).widthIn(min = 46.dp).tap { if (sure) delete() else sure = true }.semantics { contentDescription = "Delete" }, Alignment.Center) {
@@ -78,8 +78,8 @@ import java.io.IOException
     }
 }
 
-/** Which take it is, and `delete` at the end of the line. */
-@Composable private fun Heading(name: String, under: String, delete: @Composable () -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+/** Which take or original it is, and `delete` at the end of the line. */
+@Composable fun Heading(name: String, under: String, delete: @Composable () -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
     Column(Modifier.weight(1f)) {
         Text(name, Type.title, lines = 2)
         Text(under, Type.small, colors.dim)
@@ -108,15 +108,15 @@ import java.io.IOException
 }
 
 /** What sorts takes is being downloaded, or it's asked whether it may be, over mobile data. */
-@Composable private fun Models(app: Zong) {
+@Composable fun Models(app: Zong) {
     val all = app.models.all.sumOf { it.bytes } / 1e9
-    if (app.sorter.asks) Slab("Download %.1f GB to sort your takes".format(all * (1 - app.models.got)), Modifier.fillMaxWidth()) { app.sorter.get() }
+    if (app.sorter.asks) Slab("Download %.1f GB of models".format(all * (1 - app.models.got)), Modifier.fillMaxWidth()) { app.sorter.get() }
     else if (app.models.all.any { it.failed }) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-        Text("What sorts your takes couldn't be downloaded", Type.small, colors.dim, Modifier.weight(1f))
+        Text("The models couldn't be downloaded", Type.small, colors.dim, Modifier.weight(1f))
         Link("Try again") { app.sorter.get() }
     } else if (app.models.got > 0) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            Text("Downloading what sorts your takes", Type.small, colors.dim)
+            Text("Downloading the models", Type.small, colors.dim)
             Text("%.1f of %.1f GB".format(all * app.models.got, all), Type.small, colors.dim)
         }
         Progress(app.models.got.toFloat())

@@ -20,6 +20,10 @@ android {
     }
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.31.6" } }
     buildFeatures { compose = true }
+    packaging { jniLibs {  // yt-dlp's Python is run from its file
+        useLegacyPackaging = true
+        keepDebugSymbols += "**/libpython.zip.so"  // it isn't a library
+    } }
     buildTypes {
         release { signingConfig = signingConfigs.getByName("debug") }  // it's only ever installed from this Mac
         debug { applicationIdSuffix = ".test" }  // beside the real one, with a library of its own
@@ -78,5 +82,6 @@ dependencies {
     implementation("androidx.camera:camera-compose:1.7.0")
     implementation("com.google.zxing:core:3.6.0")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")  // runs the neural networks
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")  // yt-dlp, which gets originals from YouTube
     implementation("net.java.dev.jna:jna:5.19.1@aar")  // what the Rust core is called through
 }

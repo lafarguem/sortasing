@@ -76,7 +76,7 @@ fun Modifier.echo(colors: Colors, step: Dp, radius: Dp) = drawBehind {
         drawRoundRect(color, Offset(-n * step.toPx(), 0f), size, CornerRadius(radius.toPx()))
 }
 
-@Composable fun Loading(modifier: Modifier) = Box(modifier.clip(RoundedCornerShape(10.dp)).background(colors.soft))
+@Composable fun Loading(modifier: Modifier, color: Color = colors.soft) = Box(modifier.clip(RoundedCornerShape(10.dp)).background(color))
 
 @Composable fun Progress(share: Float, modifier: Modifier = Modifier) {
     val shown by animateFloatAsState(share, tween(600), label = "progress")
@@ -106,7 +106,7 @@ fun Modifier.echo(colors: Colors, step: Dp, radius: Dp) = drawBehind {
         }
         if (open) Popup(if (up) (if (atEnd) Alignment.BottomEnd else Alignment.BottomStart) else (if (atEnd) Alignment.TopEnd else Alignment.TopStart),
             IntOffset(0, 0), { open = false }, PopupProperties(focusable = true)) {
-            Column(Modifier.padding(vertical = 44.dp).shadow(16.dp, RoundedCornerShape(12.dp)).background(colors.soft).padding(vertical = 8.dp).widthIn(min = 210.dp).width(IntrinsicSize.Max)) {
+            Column(Modifier.padding(vertical = 44.dp).shadow(16.dp, RoundedCornerShape(12.dp)).background(colors.front).padding(vertical = 8.dp).widthIn(min = 210.dp).width(IntrinsicSize.Max)) {
                 for (option in if (up) options.reversed() else options) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).tap { open = false; onPick(option) }.padding(start = 14.dp, end = 24.dp),
                     Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Box(Modifier.size(7.dp).background(if (option == picked) colors.hot else Color.Transparent, CircleShape))
