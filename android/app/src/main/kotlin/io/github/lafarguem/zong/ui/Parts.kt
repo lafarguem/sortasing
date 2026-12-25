@@ -1,5 +1,7 @@
 package io.github.lafarguem.zong.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -77,8 +79,9 @@ fun Modifier.echo(colors: Colors, step: Dp, radius: Dp) = drawBehind {
 @Composable fun Loading(modifier: Modifier) = Box(modifier.clip(RoundedCornerShape(10.dp)).background(colors.soft))
 
 @Composable fun Progress(share: Float, modifier: Modifier = Modifier) {
+    val shown by animateFloatAsState(share, tween(600), label = "progress")
     val (track, fill) = colors.line to colors.hot
-    Canvas(modifier.fillMaxWidth().height(3.dp)) { drawRect(track); drawRect(fill, size = Size(size.width * share, size.height)) }
+    Canvas(modifier.fillMaxWidth().height(3.dp)) { drawRect(track); drawRect(fill, size = Size(size.width * shown, size.height)) }
 }
 
 @Composable fun Field(value: String, hint: String, onDone: () -> Unit = {}, onChange: (String) -> Unit) {

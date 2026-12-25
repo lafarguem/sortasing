@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import io.github.lafarguem.zong.Zong
 import io.github.lafarguem.zong.library.Filed
 import io.github.lafarguem.zong.library.Song
-import io.github.lafarguem.zong.library.State
 import io.github.lafarguem.zong.library.Take
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -84,13 +83,13 @@ import kotlinx.coroutines.launch
 }
 
 @Composable private fun Takes(app: Zong, places: Places, scroll: LazyListState) {
-    val here = app.takes.all.filter { it.state != State.Recording }
+    val here = app.takes.all.filter(Take::pending)
     val filed = remember(app.songs.all) { app.songs.all.flatMap(Song::takes).sortedByDescending(Filed::recorded) }
     LazyColumn(Modifier.fillMaxSize(), scroll) {
         if (here.isEmpty() && filed.isEmpty()) item { Box(Modifier.padding(horizontal = EDGE)) { Nothing(app, places, "No takes yet.") } }
-        items(here, Take::id) { TakeRow(it) { places.take = Shown.Here(it.id) } }
+        items(here, Take::id) { TakeRow(app, it) { places.take = Shown.Here(it.id) } }
         items(filed, { "${it.song}/${it.file}" }) { take ->
-            Row(take.song, "Take ${take.number} · ${day(take.recorded)}${if (take.sungAlong) " · sung along" else ""}", take.rating) {
+            Row(take.song, "Take ${take.number} · ${day(take.recorded)}${if (take.sungAlong) " · sung along" else ""}", take.rated.overall) {
                 places.take = Shown.Filed(take.song, take.file)
             }
         }
@@ -133,7 +132,7 @@ import kotlinx.coroutines.launch
                     append("Take ${take.number}")
                     withStyle(SpanStyle(more)) { append(" · $at${if (take.sungAlong) " · sung along" else ""}") }
                 }, Type.body, lines = 1, modifier = Modifier.weight(1f))
-                if (take.rating != null) Text(outOfTen(take.rating), Type.strong)
+                if (take.rated.overall != null) Text(outOfTen(take.rated.overall), Type.strong)
             }
         }
     } }
@@ -141,7 +140,7 @@ import kotlinx.coroutines.launch
 
 /** How the takes rated: a line, and those sung along apart from it. Touched, it says how the take nearest rated: tapping that opens it. */
 @Composable private fun Chart(takes: List<Filed>, modifier: Modifier, onOpen: (Filed) -> Unit) {
-    val rated = remember(takes) { takes.filter { it.rating != null } }
+    val rated = remember(takes) { takes.filter { it.rated.overall != null } }
     var touched by remember(rated) { mutableStateOf<Filed?>(null) }
     if (rated.size < 2) return Box(Modifier.height(20.dp))
     val lined = rated.filterNot(Filed::sungAlong).ifEmpty { rated }
@@ -155,18 +154,18 @@ import kotlinx.coroutines.launch
         Box(Modifier.fillMaxWidth().height(44.dp), Alignment.CenterStart) {
             touched?.let { take ->
                 Row(Modifier.fillMaxSize().tap { onOpen(take) }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    Text(outOfTen(take.rating!!), Type.figures)
+                    Text(outOfTen(take.rated.overall!!), Type.figures)
                     Text("Take ${take.number} · ${day(take.recorded)}${if (take.sungAlong) " · sung along" else ""}", Type.small, colors.dim, lines = 1)
                 }
             }
         }
         Canvas(Modifier.fillMaxWidth().height(96.dp).pointerInput(rated) { detectTapGestures(onPress = { touch(it.x) }) }
             .pointerInput(rated) { detectHorizontalDragGestures { event, _ -> event.consume(); touch(event.position.x) } }) {
-            val (least, most) = rated.minOf { it.rating!! } to rated.maxOf { it.rating!! }
+            val (least, most) = rated.minOf { it.rated.overall!! } to rated.maxOf { it.rated.overall!! }
             val reach = maxOf(1.5, (most - least) / 2)
             val edge = 8.dp.toPx()
             fun place(take: Filed) = Offset(edge + (size.width - 2 * edge) * rated.indexOf(take) / (rated.size - 1),
-                (size.height / 2 - (size.height / 2 - edge) * (take.rating!! - (least + most) / 2) / reach).toFloat())
+                (size.height / 2 - (size.height / 2 - edge) * (take.rated.overall!! - (least + most) / 2) / reach).toFloat())
             touched?.let { place(it).x.let { x -> drawLine(rule, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx()) } }
             val path = Path()
             lined.map(::place).forEachIndexed { i, at -> if (i == 0) path.moveTo(at.x, at.y) else path.lineTo(at.x, at.y) }

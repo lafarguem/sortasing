@@ -331,7 +331,7 @@ def test_stopping_before_the_phone_answers_leaves_the_take_waiting(zong, phone_t
 
 
 def test_a_take_that_cant_be_filed_waits_for_shed_add(zong, phone_take, monkeypatch):
-    def crash(src, start=0.0, seconds=None):
+    def crash(*_, **__):
         raise RuntimeError("Demucs ran out of memory")
 
     monkeypatch.setattr(isolate, "separate", crash)
@@ -658,3 +658,78 @@ def test_where_takes_are_on_this_mac_is_kept_from_the_phone(server):
     server.session.add(server.songs.raw_path(datetime(2026, 1, 1, 12, 0)), datetime(2026, 1, 1, 12, 0), 9, "question")
     status, answer = request(server, "GET", "/takes", headers={"X-Zong-Key": server.secret})
     assert status == 200 and str(server.songs.root) not in answer.decode()
+
+
+def heard_there(lines, **metrics):
+    """What the app sends of a take it sorted."""
+    return {"start": 1.0, "end": 21.0, "melody": json.loads(sing_of(lines).to_json()),
+            "genius_id": 7, "artist": "The Originals",
+            "metrics": {"version": 2, "pitch_cents": 20.0, "tempo_spread": 0.02, "pitch_lean_cents": -3.0, **metrics}}
+
+
+def sing_of(lines):
+    from zong.melody import Melody
+
+    return Melody(lines, [("la", 1.0, 1.5, 0)], [(1.0, 1.5, 3.0)], None)
+
+
+@pytest.mark.parametrize("named, song", [("Harbor%20Lights", "Harbor Lights"), ("Gravel%20Road", "Gravel Road"), (None, None)])
+def test_a_take_the_app_sorted_is_only_filed(server, tmp_path, monkeypatch, named, song):
+    from zong import isolate
+
+    monkeypatch.setattr(isolate, "separate", lambda *args, **kwargs: pytest.fail("it was listened to again"))
+    add_take(server.songs, recording(tmp_path, "x.wav"), "Harbor Lights", 0, 20, datetime(2026, 9, 1), ["la la"])
+    heard = json.dumps(heard_there(["la la la"])).encode()
+    more = {"X-Song": named} if named else {}
+    assert app_sends(server, heard + recording(tmp_path, "take.wav").read_bytes(), **{"X-Heard": str(len(heard))}, **more)[0] == 200
+    raw, = server.songs.waiting()
+    filing.file_sent(raw, server.songs, config.Config(), server.session, None, cli.terminal)
+
+    [take] = server.session.takes()
+    assert take["status"] == "filed", take
+    path = server.songs.songs()[song][-1] if song else server.songs.unsorted()[0]
+    filed = server.songs.take(path, song or "")
+    assert (filed.transcript, filed.sent_as, filed.metrics.pitch_cents, filed.genius_id, filed.artist) == (
+        "la la la", "a1b2", 20.0, 7, "The Originals")
+    assert abs(len(audio.load(path)) / audio.SAMPLE_RATE - 20) < 0.2  # the part played
+
+
+def test_what_the_app_heard_must_make_sense(server, tmp_path):
+    take = recording(tmp_path, "take.wav").read_bytes()
+    for size in ("x", "-1", "4", str(len(take) + 9)):
+        assert app_sends(server, b"{}  " + take, **{"X-Heard": size})[0] == 400
+    assert server.songs.waiting() == []
+
+
+def test_the_app_gets_what_songs_are_recognized_by(server, tmp_path):
+    from zong.rating import DEFAULTS
+
+    server.running.references = lambda: DEFAULTS
+
+    def known(title):
+        return json.loads(request(server, "GET", f"/library/known?title={title}", headers={"X-Zong-Key": server.secret})[1])
+
+    source = recording(tmp_path, "x.wav")
+    add_take(server.songs, source, "Harbor Lights", 0, 20, datetime(2026, 9, 1), ["la la", "lo"])
+    assert known("Harbor%20Lights") == {"heard": ["la la\nlo"], "genius_id": None, "reference": None}
+    server.songs.add_song("Gravel Road")
+    server.songs.set_reference("Gravel Road", sing_of(["dust on the wheel"]), "original.mp3")
+    assert known("Gravel%20Road")["heard"] == ["dust on the wheel"]
+    assert known("Gravel%20Road")["reference"]["words"] == [["la", 1.0, 1.5, 0]]
+
+
+def test_the_app_and_the_mac_share_settings(server, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "PATH", tmp_path / "config" / "zong" / "config.toml")
+    key = {"X-Zong-Key": server.secret}
+    assert request(server, "GET", "/settings", headers=key)[0] == 404  # nothing to share
+    server.running.settings = config.Config(library=str(tmp_path / "lib"), genius_token="abc")
+    config.save(server.running.settings)
+    shared = json.loads(request(server, "GET", "/settings", headers=key)[1])
+    assert shared["genius_token"] == "abc" and shared["pitch_weight_percent"] == 60 and "library" not in shared
+    assert request(server, "GET", "/settings")[0] == 403
+
+    assert request(server, "POST", "/settings", b'{"pitch_weight_percent": 70, "genius_token": null}', key)[0] == 200
+    assert (server.running.settings.pitch_weight_percent, config.load().pitch_weight_percent, config.load().genius_token) == (70, 70, None)
+    for wrong in (b'{"library": "/"}', b'{"pitch_weight_percent": 170}', b'{"pitch_best_cents": "x"}', b"[]", b'{"pitch_best_cents": null}'):
+        assert request(server, "POST", "/settings", wrong, key)[0] == 400
+    assert config.load().library == str(tmp_path / "lib") and config.load().pitch_weight_percent == 70

@@ -1,0 +1,121 @@
+package io.github.lafarguem.zong.library
+
+import android.app.Application
+import android.app.ForegroundServiceStartNotAllowedException
+import android.content.Intent
+import android.net.ConnectivityManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import io.github.lafarguem.zong.sound.Listener
+import io.github.lafarguem.zong.sound.Models
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import uniffi.zong_core.Guess
+import uniffi.zong_core.Listened
+import uniffi.zong_core.compare
+import uniffi.zong_core.matches
+import uniffi.zong_core.remarks
+import uniffi.zong_core.sameTitle
+import uniffi.zong_core.scores
+
+/** Sorts takes on this phone, one at a time: each is listened to, its song is recognized, and it's rated. When the Mac's there it's
+ * left to do it, being ten times as fast (Sync). A SortingService keeps the app going meanwhile. */
+class Sorter(private val app: Application, private val takes: Takes, private val songs: Songs, private val models: Models, private val listener: Listener,
+             private val shared: Shared, private val scope: CoroutineScope) {
+    /** Whether its models are to be downloaded, and that would be over mobile data: get() goes on. */
+    var asks by mutableStateOf(false); private set
+    private var agreed = false
+    private var going: Job? = null
+    private var now: Pair<String, Deferred<Listened?>>? = null  // the take being listened to
+
+    val busy get() = going?.isActive == true
+
+    private fun next() = takes.all.lastOrNull { it.state == State.Kept }
+
+    fun soon() {
+        if (busy || next() == null) return
+        asks = !models.ready && !agreed && app.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+        if (asks) return
+        val service = Intent(app, SortingService::class.java)
+        try { app.startForegroundService(service) } catch (_: ForegroundServiceStartNotAllowedException) { return }  // once the app's opened again
+        going = scope.launch {
+            try {
+                models.all.map { it.get() }.joinAll()
+                while (models.ready) sort(next() ?: break)
+            } finally { app.stopService(service) }
+        }
+    }
+
+    fun get() { agreed = true; soon() }
+
+    /** Stops where it is: the take is sorted another time. */
+    fun stop() { going?.cancel() }
+
+    /** The take is gone. */
+    fun forget(take: Take) { now?.let { (id, listening) -> if (id == take.id) listening.cancel() } }
+
+    private suspend fun sort(take: Take) {
+        takes.put(take.copy(state = State.Filing))
+        val listening = scope.async { listener.listen(takes.file(take)) { share -> scope.launch { takes.progress(take.id, share) } } }
+        now = take.id to listening
+        try {
+            val listened = listening.await() ?: return fail(take)
+            withContext(Dispatchers.IO) { takes.keep(take, listened) }
+            if (take.song != null) file(take, listened, take.song) else recognize(take, listened)
+        } catch (stopped: CancellationException) {
+            if (!busy) { listening.cancel(); takes.put(take); throw stopped }
+        } catch (_: Exception) { fail(take) } finally { now = null }
+    }
+
+    private fun fail(take: Take) = takes.put(take.copy(state = State.Failed))
+
+    /** Files it under its song, if the words are clearly those of one of yours, or of one Genius knows. If not, it's asked. */
+    private suspend fun recognize(take: Take, listened: Listened) {
+        val found = withContext(Dispatchers.IO) { matches(listened.heard.lines, songs.known()) }
+        if (found.sure) return file(take, listened, found.ranked[0].title)
+        val guess = shared.token?.let { token -> withContext(Dispatchers.IO) { runCatching { identify(listened.heard.lines, token) }.getOrNull() } }
+        if (guess?.sure == true) return file(take, listened, guess)
+        val mine = found.ranked.take(3).filter { it.score > 0.03 && (guess == null || !sameTitle(it.title, guess.title)) }.map { it.title }
+        takes.put(take.copy(state = State.Question, guess = guess, options = listOfNotNull(guess?.let { "${it.title} — ${it.artist}" }) + mine))
+    }
+
+    /** Says which song a take is: one of its options, a name, or none. */
+    fun answer(take: Take, option: Int?, name: String?) {
+        scope.launch {
+            val listened = withContext(Dispatchers.IO) { takes.listened(take) } ?: return@launch takes.put(take.copy(state = State.Kept, options = emptyList(), guess = null))
+            if (option == 0 && take.guess != null) file(take, listened, take.guess)
+            else file(take, listened, (option?.let(take.options::get) ?: name)?.let { songs.named(it) })
+        }
+    }
+
+    private suspend fun file(take: Take, listened: Listened, guess: Guess) {
+        val song = withContext(Dispatchers.IO) { takes.keep(take, listened, guess); songs.named(guess) }
+        file(take, listened, song)
+    }
+
+    /** Rates those sorted here again: what scores what has changed. */
+    fun rate() {
+        scope.launch {
+            for (take in takes.all.filter { it.state == State.Filed && it.macId == null }) withContext(Dispatchers.IO) { takes.listened(take) }?.let { file(take, it, take.song) }
+        }
+    }
+
+    private suspend fun file(take: Take, listened: Listened, song: String?) {
+        val rated = withContext(Dispatchers.Default) {
+            val comparison = song?.let(songs::reference)?.let { compare(listened.heard, it) }
+            val scores = scores(listened.pitch?.off, listened.tempo, comparison?.typical, shared.marks)
+            val (furthest, closest) = comparison?.let(::remarks) ?: listOf(emptyList(), emptyList())
+            fun lines(remarks: List<uniffi.zong_core.Remark>) = remarks.map { Line(it.time, it.text, it.off) }
+            Rated(scores.overall, scores.pitch, scores.timing, lines(furthest), lines(closest))
+        }
+        takes.put(take.copy(state = State.Filed, song = song, options = emptyList(), guess = null, rated = rated))
+    }
+}

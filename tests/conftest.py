@@ -181,9 +181,9 @@ def zong(tmp_path, monkeypatch):
     config.save(config.Config(library=str(zong.library.root)))
     monkeypatch.setattr(cli.models, "missing", lambda: [])
     hum = (0.1 * np.sin(2 * np.pi * 220 * np.arange(8000) / 8000)).astype(np.float32)  # a second of each stem
-    monkeypatch.setattr(isolate, "separate", lambda src, start=0.0, seconds=None: SimpleNamespace(
+    monkeypatch.setattr(isolate, "separate", lambda src, start=0.0, seconds=None, progress=lambda share: None: progress(0.5) or SimpleNamespace(
         vocals_16k=lambda seconds=None: np.zeros(1, np.float32), vocals=hum, accompaniment=hum / 2, rate=8000))
-    monkeypatch.setattr(transcribe, "transcribe", lambda samples, language=None: zong.transcribed.append(1) or [
+    monkeypatch.setattr(transcribe, "transcribe", lambda samples, language=None, progress=None: zong.transcribed.append(1) or [
         transcribe.Line(line, []) for line in zong.heard])
     monkeypatch.setattr(rating, "pitch_track", lambda stems: rating.Track(  # an A3 held for a second, then silence
         np.full(200, 220.0), np.repeat([0.9, 0.1], 100), 0.0, 0.01))

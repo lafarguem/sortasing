@@ -23,6 +23,9 @@ REFERENCES = ("pitch_best_cents", "pitch_worst_cents", "timing_best_percent", "t
                "pitch_weight_percent", "melody_best_cents", "melody_worst_cents")
 
 
+SHARED = ("genius_token", *REFERENCES)  # what the phone app has too, kept the same as here
+
+
 class Unreadable(SystemExit):
     """config.toml isn't valid TOML. Every command stops with this message, except `zong init`, which starts over."""
 
@@ -107,3 +110,19 @@ def save(config: Config) -> None:
     # JSON would escape them as surrogate pairs (\ud83c\udfb8), which TOML refuses.
     PATH.write_text("".join(f"{key} = {json.dumps(value, ensure_ascii=False)}\n"
                             for key, value in values.items() if value is not None))
+
+
+def change(settings: Config, given: dict) -> None:
+    """Changes some of the SHARED settings, as the phone app asks, and saves them. ValueError if they make no sense."""
+    saved = load()
+    for name, value in given.items():
+        right = value is None or isinstance(value, str) if name == "genius_token" else (
+            isinstance(value, int | float) and not isinstance(value, bool))
+        if name not in SHARED or not right:
+            raise ValueError(name)
+        setattr(saved, name, value)
+    if not saved.consistent():
+        raise ValueError("inconsistent")
+    save(saved)
+    for name in given:
+        setattr(settings, name, getattr(saved, name))

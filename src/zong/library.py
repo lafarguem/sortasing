@@ -61,6 +61,7 @@ class Note:
     song: str | None = None
     sung_along: bool = False
     sent_as: str | None = None  # see Take
+    heard: dict | None = None  # what the phone app heard in it, if it sorted it itself (filing.heard_there())
 
 
 @dataclass
@@ -277,10 +278,10 @@ class Library:
         self._note(raw).write_text(json.dumps(asdict(note), ensure_ascii=False))
 
     def noted(self, raw: Path) -> Note:
-        """What note() kept, without its song if you don't have it anymore."""
+        """What note() kept, without its song if you don't have it anymore (unless the phone app sorted it: it may be new)."""
         try:
             note = Note(**json.loads(self._note(raw).read_text()))
-            return replace(note, song=note.song and self.find_song(note.song))
+            return note if note.heard else replace(note, song=note.song and self.find_song(note.song))
         except (OSError, ValueError, TypeError):
             return Note()
 
@@ -483,16 +484,19 @@ class Library:
     def song_for_genius_id(self, genius_id: int) -> str | None:
         return next((t.song for t in self.takes() if t.genius_id == genius_id), None)
 
+    def words_heard(self, song: str) -> list[str]:
+        """What it's recognized by: what was heard in each of its takes, or in its reference if it has none yet."""
+        if heard := [take.transcript for take in self.takes_of(song) if take.transcript]:
+            return heard
+        reference = self.reference(song)
+        return [" ".join(reference.melody.lines)] if reference and reference.melody else []
+
     def match(self, lines: list[str]) -> list[tuple[str, float]]:
         """Your songs, ranked by how many of this take's lyrics they share: those of their earlier takes, or of its
-        reference for a song with none yet."""
+        reference for a song with none yet (words_heard())."""
         take = bigrams(words(" ".join(lines)))
-        references: dict[str, set] = {}
-        for t in self.takes():
-            references.setdefault(t.song, set()).update(bigrams(words(t.transcript)))
-        for song in self.songs():
-            if not references.get(song) and (reference := self.reference(song)) and reference.melody:
-                references[song] = bigrams(words(" ".join(reference.melody.lines)))
+        references = {song: set().union(*(bigrams(words(text)) for text in heard))
+                      for song in self.songs() if (heard := self.words_heard(song))}
         return sorted(((song, containment(take, ref)) for song, ref in references.items()),
                       key=lambda s: s[1], reverse=True)
 

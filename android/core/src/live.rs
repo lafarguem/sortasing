@@ -101,7 +101,7 @@ impl Live {
 }
 
 /// The likeliest pitch, in cents over 10 Hz (weighed with those around it), and how likely it is.
-fn peak(likely: &[f32]) -> (f64, f32) {
+pub fn peak(likely: &[f32]) -> (f64, f32) {
     let (top, sure) = likely.iter().copied().enumerate().fold((0, f32::MIN), |best, next| if next.1 > best.1 { next } else { best });
     let (mut sum, mut total) = (0.0, 0.0);
     for step in -4..=4 {

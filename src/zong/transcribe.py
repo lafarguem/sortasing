@@ -2,7 +2,11 @@
 
 import os
 import re
+import sys
+from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import dataclass
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -37,8 +41,40 @@ def _clean(text: str) -> str:
     return " ".join(text.split())
 
 
-def transcribe(samples: np.ndarray, language: str | None = None) -> list[Line]:
-    """The sung lines Whisper hears in 16 kHz mono samples, with when each word is sung."""
+class _Bar:
+    """What mlx_whisper moves on as it goes: a tqdm bar, which it has no other way to tell its progress than."""
+
+    def __init__(self, progress: Callable[[float], None], total: int):
+        self._progress, self._total, self._done = progress, total, 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        pass
+
+    def update(self, frames: int) -> None:
+        self._done += frames
+        self._progress(self._done / self._total)
+
+
+@contextmanager
+def _telling(progress: Callable[[float], None] | None):
+    if progress is None:
+        yield
+        return
+    module = sys.modules["mlx_whisper.transcribe"]  # not mlx_whisper.transcribe, which is the function
+    before, module.tqdm = module.tqdm, SimpleNamespace(tqdm=lambda total, **_: _Bar(progress, total))
+    try:
+        yield
+    finally:
+        module.tqdm = before
+
+
+def transcribe(samples: np.ndarray, language: str | None = None,
+               progress: Callable[[float], None] | None = None) -> list[Line]:
+    """The sung lines Whisper hears in 16 kHz mono samples, with when each word is sung. `progress` is told how much of
+    them is done, from 0 to 1, every half a minute of them."""
     import mlx.core as mx
     import mlx_whisper  # slow to import, so only when a take needs it
 
@@ -48,11 +84,12 @@ def transcribe(samples: np.ndarray, language: str | None = None) -> list[Line]:
     mx.random.seed(0)
     # No filtering on Whisper's compression ratio: a sung chorus repeats just like a
     # hallucination loop does, and repeated lines don't skew matching anyway.
-    result = mlx_whisper.transcribe(
-        samples, path_or_hf_repo=MODEL, language=language,
-        condition_on_previous_text=False,  # stops one misheard line from snowballing
-        word_timestamps=True,  # to tell which note is sung on which word (melody.py)
-    )
+    with _telling(progress):
+        result = mlx_whisper.transcribe(
+            samples, path_or_hf_repo=MODEL, language=language,
+            condition_on_previous_text=False,  # stops one misheard line from snowballing
+            word_timestamps=True,  # to tell which note is sung on which word (melody.py)
+        )
     lines = []
     for segment in result["segments"]:
         text = _clean(segment["text"])

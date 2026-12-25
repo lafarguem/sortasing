@@ -43,13 +43,18 @@ pub fn mend(path: &str) -> Result<f64, Failed> {
     lengthen(&mut OpenOptions::new().read(true).write(true).open(path)?)
 }
 
+/// A recording's samples, and how many there are in a second.
+pub fn samples(path: &str) -> Result<(Vec<f32>, usize), Failed> {
+    let bytes = std::fs::read(path)?;
+    let rate = bytes.get(24..28).map_or(0, |rate| u32::from_le_bytes([rate[0], rate[1], rate[2], rate[3]]));
+    let samples = bytes.get(HEADER as usize..).unwrap_or_default().chunks_exact(2).map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0).collect();
+    Ok((samples, rate.max(1) as usize))
+}
+
 /// How loud a recording is through its length, in `parts` (each from 0 to 1), to draw it.
 #[uniffi::export]
 pub fn outline(path: &str, parts: u32) -> Result<Vec<f32>, Failed> {
-    let mut bytes = Vec::new();
-    File::open(path)?.read_to_end(&mut bytes)?;
-    let samples: Vec<f32> = bytes.get(HEADER as usize..).unwrap_or_default().chunks_exact(2)
-        .map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0).collect();
+    let (samples, _) = samples(path)?;
     let long = samples.len().div_ceil(parts.max(1) as usize).max(1);
     let loud: Vec<f32> = samples.chunks(long).map(crate::sound::rms).collect();
     let most = loud.iter().copied().fold(1e-4, f32::max);

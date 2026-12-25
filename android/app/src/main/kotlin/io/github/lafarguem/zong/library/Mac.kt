@@ -79,18 +79,22 @@ class Mac(private val link: Link) {
         if (!whole || !part.renameTo(file)) { part.delete(); throw IOException("cut short") }
     }
 
+    fun change(settings: JSONObject) = ask("/settings", prepare = { send(settings.toString().toByteArray()) }) { it.inputStream.close() }
+
     fun tell(change: Change) = ask(change.path, prepare = { send(JSONObject(change.what).toString().toByteArray()) }) { it.inputStream.close() }
 
-    /** Sends a take: what the Mac calls it. */
-    fun send(take: Take, file: File): JSONObject = ask("/takes", 300_000, {
+    /** Sends a take, after what was `heard` in it if it's been sorted here: what the Mac calls it. */
+    fun send(take: Take, file: File, heard: ByteArray = ByteArray(0)): JSONObject = ask("/takes", 300_000, {
         requestMethod = "POST"
         doOutput = true
-        setFixedLengthStreamingMode(file.length())
+        setFixedLengthStreamingMode(heard.size + file.length())
+        if (heard.isNotEmpty()) setRequestProperty("X-Heard", "${heard.size}")
         setRequestProperty("Content-Type", "audio/wav")
         setRequestProperty("X-Recorded-At", "${take.started}")
         setRequestProperty("X-Sent-As", take.id)
-        if (take.song != null) { setRequestProperty("X-Song", Uri.encode(take.song)); setRequestProperty("X-Sung-Along", "yes") }
-        outputStream.use { to -> file.inputStream().use { it.copyTo(to, 1 shl 18) } }
+        if (take.song != null) setRequestProperty("X-Song", Uri.encode(take.song))
+        if (take.sungAlong) setRequestProperty("X-Sung-Along", "yes")
+        outputStream.use { to -> to.write(heard); file.inputStream().use { it.copyTo(to, 1 shl 18) } }
     }) { JSONObject(it.inputStream.use { from -> from.readBytes().decodeToString() }) }
 
     private fun HttpsURLConnection.send(body: ByteArray) {

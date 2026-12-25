@@ -30,3 +30,20 @@ def test_the_same_take_is_always_heard_the_same_way(monkeypatch):
     first = transcribe.transcribe(None)
     mx.random.randint(0, 10, [5])  # whatever else ran in between
     assert transcribe.transcribe(None) == first
+
+
+def test_it_tells_how_far_it_is(monkeypatch):
+    import mlx_whisper  # noqa: F401 (the bar it moves on is replaced)
+
+    module, told = sys.modules["mlx_whisper.transcribe"], []
+
+    def whisper(*args, **kwargs):
+        with module.tqdm.tqdm(total=200, unit="frames", disable=True) as bar:
+            bar.update(50)
+            bar.update(150)
+        return {"segments": []}
+
+    monkeypatch.setattr(sys.modules["mlx_whisper"], "transcribe", whisper)
+    before = module.tqdm
+    transcribe.transcribe(None, progress=told.append)
+    assert told == [0.25, 1] and module.tqdm is before

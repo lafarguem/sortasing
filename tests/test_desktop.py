@@ -74,6 +74,8 @@ def test_a_take_is_recorded_named_and_rated(app, zong, rng):
     record(app)
     app.window.wait(lambda: app.window.status() == "question")
     take = app.window.last("takes")["takes"][0]
+    assert [said["share"] for said in app.window.said if said["event"] == "progress" and said["take"] == take["id"]] == [0.15, 0.8]
+    assert "progress" not in take  # it's asked: nothing goes on
     app.do({"do": "answer", "take": take["id"], "answer": {"name": "Harbor Lights"}})
     app.window.wait(lambda: app.window.status() == "filed")
     result = app.window.last("takes")["takes"][0]["result"]

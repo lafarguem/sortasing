@@ -2,6 +2,7 @@
 A take whose song isn't clear is for the caller to ask about: song_options() gives the likeliest answers."""
 
 import fcntl
+import json
 import queue
 import threading
 from collections import deque
@@ -19,6 +20,7 @@ from zong.library import Library
 from zong.listener import Listener
 
 MIN_TAKE_SECONDS = 20
+SEPARATED, TRANSCRIBED = 0.3, 0.8  # how much of listening to a take is done by then
 AUDIO_SUFFIXES = frozenset({".aac", ".aif", ".aifc", ".aiff", ".caf", ".flac", ".m4a", ".mp3", ".ogg", ".opus", ".wav"})
 
 
@@ -124,10 +126,11 @@ def playing_seconds(samples: np.ndarray, start: float, end: float) -> float:
 def listen(src: Path, recorded: datetime, songs: Library, language: str | None, isolate_voice: bool,
            listener: Listener, take_format: str | None = None,
            keep: Callable[[np.ndarray, float, float], bool] | None = None,
-           go_on: Callable[[], None] = lambda: None) -> Heard | None:
+           go_on: Callable[[], None] = lambda: None, progress: Callable[[float], None] = lambda share: None) -> Heard | None:
     """Encode the take as it will be filed (as the library saves takes, or in `take_format`), then separate
     its voice, transcribe the lyrics and rate it. None if `keep`, given its samples and when the playing starts
-    and ends, says it isn't worth keeping. `go_on` is called between steps: it raises to stop there."""
+    and ends, says it isn't worth keeping. `go_on` is called between steps: it raises to stop there.
+    `progress` is told how much is done, from 0 to 1."""
     from zong import isolate, transcribe
 
     with listener.step("Listening to the take…"):
@@ -147,13 +150,15 @@ def listen(src: Path, recorded: datetime, songs: Library, language: str | None, 
         with models.using:
             if isolate_voice:
                 with listener.step("Separating your voice from the instrument…"):
-                    stems = isolate.separate(take)
+                    stems = isolate.separate(take, progress=lambda share: progress(SEPARATED * share))
                 voice = stems.vocals_16k()
             else:
                 voice = audio.load(take)
             go_on()
             with listener.step("Transcribing the lyrics…"):
-                lines = transcribe.transcribe(voice, language)
+                lines = transcribe.transcribe(
+                    voice, language, lambda share: progress(SEPARATED + (TRANSCRIBED - SEPARATED) * share))
+            progress(TRANSCRIBED)
             go_on()
             if isolate_voice:
                 with listener.step("Rating the take…"):
@@ -164,6 +169,16 @@ def listen(src: Path, recorded: datetime, songs: Library, language: str | None, 
         take.unlink()
         raise
     return Heard(src, take, recorded, [line.text for line in lines], metrics, sung)
+
+
+def heard_there(src: Path, recorded: datetime, heard: dict, songs: Library, take_format: str | None = None) -> Heard:
+    """The same as listen(), for a take the phone app listened to: {"start", "end" (of the playing, in seconds), "metrics",
+    "melody"}, as it measures them the same way."""
+    sung = melody.Melody.from_json(json.dumps(heard["melody"]))
+    metrics = rating.Metrics.from_json(json.dumps(heard["metrics"]))
+    if sung is None or metrics is None:
+        raise ValueError("it was sorted by another version of the app")
+    return Heard(src, songs.encode(src, float(heard["start"]), float(heard["end"]), take_format), recorded, sung.lines, metrics, sung)
 
 
 def recognize(lines: list[str], songs: Library, genius_token: str | None, listener: Listener,
@@ -342,10 +357,16 @@ def file_sent(raw: Path, songs: Library, settings: config.Config, session: phone
     try:
         recorded = raw_time(raw)
         listener.filing_sent(recorded)
-        heard = listen(filing, recorded, songs, language, True, listener, format_chosen(raw), go_on=go_on)
         note = songs.noted(filing)
-        choice, ranked, candidates = ((Choice(note.song), [], []) if note.song else
-                                      recognize(heard.lines, songs, settings.genius_token, listener))
+        if note.heard:
+            heard = heard_there(filing, recorded, note.heard, songs, format_chosen(raw))
+            choice = choice_named(note.song or "", songs)
+            choice.genius_id, choice.artist = note.heard.get("genius_id"), note.heard.get("artist")
+        else:
+            heard = listen(filing, recorded, songs, language, True, listener, format_chosen(raw), go_on=go_on,
+                           progress=lambda share: session.progress(take, share))
+            choice, ranked, candidates = ((Choice(note.song), [], []) if note.song else
+                                          recognize(heard.lines, songs, settings.genius_token, listener))
         if choice is None:
             choice = _asked(take, ranked, candidates, songs, session, listener)
         go_on()
@@ -404,7 +425,8 @@ def file_found(found: Found, songs: Library, settings: config.Config, session: p
     try:
         go_on()
         if first:
-            found.heard = listen(found.path, found.recorded, songs, language, True, listener, go_on=go_on)
+            found.heard = listen(found.path, found.recorded, songs, language, True, listener, go_on=go_on,
+                                 progress=lambda share: session.progress(found.id, share))
         choice, ranked, candidates = recognize(found.heard.lines, songs, settings.genius_token, listener,
                                                found.candidates)
         if choice is None and first:

@@ -11,12 +11,14 @@ android {
     ndkVersion = ndk
     defaultConfig {
         applicationId = "io.github.lafarguem.zong"
-        minSdk = 33
+        minSdk = 35
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
         ndk { abiFilters += "arm64-v8a" }
+        externalNativeBuild { cmake { arguments += listOf("-DCMAKE_BUILD_TYPE=Release", "-DANDROID_STL=c++_static") } }  // in a debug build too: it would take forever
     }
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.31.6" } }
     buildFeatures { compose = true }
     buildTypes {
         release { signingConfig = signingConfigs.getByName("debug") }  // it's only ever installed from this Mac
@@ -75,6 +77,6 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.7.0")
     implementation("androidx.camera:camera-compose:1.7.0")
     implementation("com.google.zxing:core:3.6.0")
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")  // runs the pitch tracker
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")  // runs the neural networks
     implementation("net.java.dev.jna:jna:5.19.1@aar")  // what the Rust core is called through
 }

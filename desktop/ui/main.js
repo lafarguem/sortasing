@@ -256,6 +256,14 @@ const asks = (take) => take.status === "question" || take.status === "short";
 const STATES = { filing: "Filing…", skipped: "Skipped", waiting: "Waiting to be filed", kept: "Waiting to be filed", failed: "Not filed",
                  short: "Keep it?", question: "Which song?", unsure: "Not sure which song" };
 
+/** How far along a take being filed is. */
+function progressOf(take) {
+  const bar = make("progress");
+  bar.dataset.take = take.id;
+  if (take.progress !== undefined) bar.value = take.progress;
+  return bar;
+}
+
 /** To the next take there's something to say about, if there's one: what's said of this one is done. */
 function goOn(take) {
   const next = session.find((one) => one.id !== take.id && asks(one));
@@ -303,7 +311,7 @@ function shownTake(take) {
     parts.push(titled(take.song || STATES[take.status] || STATES.waiting), listenTo(take));
     if (take.song) parts.push(make("p", STATES[take.status] || STATES.waiting));
     if (take.status === "failed") parts.push(make("p", take.error, "failed"));
-    if (take.status === "filing") parts.push(make("p", doing, "dim doing"));
+    if (take.status === "filing") parts.push(make("p", doing, "dim doing"), progressOf(take));
   }
   if (!asks(take)) {
     const again = button("Record again", () => { hush(); if (taking()) refuse(BUSY); else send("record"); });
@@ -329,12 +337,18 @@ function showTakes(takes) {
   showFront();
 }
 
+/** Says what's going on, unless the take shown does. */
+function sayDoing() {
+  if (ready && !recording) say($("front").querySelector(".doing") ? "" : doing);
+}
+
 function showFront() {
-  const take = ready && !recording ? session.find((one) => one.id === front) : undefined, shown = take ? JSON.stringify(take) : "";
+  const take = ready && !recording ? session.find((one) => one.id === front) : undefined, shown = take ? JSON.stringify({ ...take, progress: undefined }) : "";
   $("stage").hidden = Boolean(take);
   $("front").hidden = !take;
   if (shown !== fronted) $("front").replaceChildren(...(take ? shownTake(take) : []));  // so a name being typed isn't lost
   fronted = shown;
+  if (doing) sayDoing();
   const listed = take || recording ? [] : [...session].reverse().sort((a, b) => asks(b) - asks(a));  // those asking, then the latest
   const list = make("div", undefined, "songs small");
   for (const one of listed) {
@@ -344,6 +358,7 @@ function showFront() {
       make("span", one.status !== "filed" && (one.song || one.name) ? STATES[one.status] || STATES.waiting
         : new Date(one.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), "dim"));
     if (typeof result?.overall === "number") row.append(make("span", result.overall.toFixed(1), "score"));
+    if (one.status === "filing") row.append(progressOf(one));
     list.append(row);
   }
   $("takes").replaceChildren(...(listed.length ? [make("h2", "New takes"), list] : []));
@@ -449,11 +464,15 @@ const heard = {
     $("waiting").hidden = !count;
     $("waiting").textContent = `File ${count} take${count === 1 ? "" : "s"} recorded earlier`;
   },
+  progress({ take, share }) {
+    const one = session.find((other) => other.id === take);
+    if (one) one.progress = share;
+    for (const bar of document.querySelectorAll("progress[data-take]")) if (bar.dataset.take === take) bar.value = share;
+  },
   step(said) {
     doing = said.doing || "";
-    const places = document.querySelectorAll(".doing");
-    for (const place of places) place.textContent = doing;
-    if (ready && !recording) say($("front").querySelector(".doing") ? "" : doing);
+    for (const place of document.querySelectorAll(".doing")) place.textContent = doing;
+    sayDoing();
   },
   done({ text }) { toast(text); },
   note({ text }) { tell(text, toast); },

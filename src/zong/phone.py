@@ -17,7 +17,8 @@ It shows your library (shelf.py): each song's takes, how they rated and how they
 
 The app for Android does all that without the page: it sends its takes, whenever this Mac is there, and gets the songs
 with their reference recordings. It calls each take by an id of its own (X-Sent-As), kept with the take, so that it's
-never filed twice, and that the app can tell what became of it (/takes/sent). It reads the link's QR code too, which
+never filed twice, and that the app can tell what became of it (/takes/sent). Away from this Mac, it sorts them itself: they
+come with what it heard in them, and are only filed. It reads the link's QR code too, which
 also says which certificate is this Mac's (code()).
 
 And it can tune a guitar, as `zong tune` does (tuner.py): it gets the tunings, and sends the latest 0.4 s its
@@ -47,7 +48,8 @@ from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 import numpy as np
 
-from zong import audio, tuner
+from zong import audio, config, tuner
+from zong.config import Config
 from zong.library import UNSORTED, Library, Note
 from zong.page import page
 
@@ -59,6 +61,7 @@ if TYPE_CHECKING:
 PORT = 8765
 MAX_UPLOAD_BYTES = 1 << 30  # about 9 hours, at the bitrate the page records at
 MAX_AUDIO_BYTES = 1 << 20  # of the microphone's sound in one piece, singing along: 10 s at 48 kHz
+MAX_HEARD_BYTES = 16 << 20  # of what the app heard in a take it sorted
 _KEY_HEADER = "X-Zong-Key"
 WINDOW = "tauri://localhost"  # where the desktop app's window is from
 _SUFFIXES = {"audio/webm": ".webm", "audio/ogg": ".ogg", "audio/mp4": ".m4a", "audio/aac": ".aac",
@@ -93,11 +96,19 @@ class Session:
         """Set these fields of the take (None removes one)."""
         with self._changed:
             entry = self._takes[take]
+            if "status" in fields:
+                entry.pop("progress", None)
             for name, value in fields.items():
                 if value is None:
                     entry.pop(name, None)
                 else:
                     entry[name] = value
+
+    def progress(self, take: str, share: float) -> None:
+        """How much of filing it is done, from 0 to 1: its "progress", as long as it's "filing"."""
+        with self._changed:
+            if self.status(take) == "filing":
+                self._takes[take]["progress"] = round(share, 3)
 
     def remove(self, take: str) -> None:
         with self._changed:
@@ -262,7 +273,8 @@ class Server(ThreadingHTTPServer):
                  received: Callable[[Path, float, int], None], session: Session | None = None, filing: bool = False,
                  max_bytes: int = MAX_UPLOAD_BYTES, sing: "Singing | None" = None,
                  replay: "Replaying | None" = None, references: "Callable[[], References] | None" = None,
-                 from_app: bool = False, deleted: Callable[[], None] = lambda: None):
+                 from_app: bool = False, changed: Callable[[], None] = lambda: None,
+                 settings: Config | None = None):
         super().__init__(("0.0.0.0" if cert else "127.0.0.1", port), _Handler)
         if cert:
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -276,7 +288,8 @@ class Server(ThreadingHTTPServer):
         self.references = references  # what takes are rated by: with it, the page shows the library
         self.window = cert is None
         self.from_app = from_app  # the desktop app puts this up, not `zong serve`: the page says so
-        self.deleted = deleted  # told once a take of the library was, from the phone
+        self.changed = changed  # told once the library or the settings were, from the phone
+        self.settings = settings  # those the phone app shares
         self._sent: dict[str, tuple[str, float]] = {}  # when each take was recorded, as sent -> its id, its length
         self._naming = threading.Lock()
         self.open_seconds = 25.0  # how long a page's question whether this still runs is left unanswered (/open)
@@ -341,7 +354,7 @@ class Server(ThreadingHTTPServer):
         if path is None:
             return False
         self.session.forget(path)
-        self.deleted()
+        self.changed()
         return True
 
     def delete_sent(self, sent_as: str) -> bool:
@@ -468,6 +481,12 @@ class _Handler(BaseHTTPRequestHandler):
             if not self._allowed(self.headers.get(_KEY_HEADER)):
                 return self._json(403, error="this isn't the link `zong serve` shows")
             return self._replay(url.path, parse_qs(url.query))
+        if url.path == "/settings":
+            if not self._allowed(self.headers.get(_KEY_HEADER)):
+                return self._json(403, error="this isn't the link `zong serve` shows")
+            if self.server.settings is None:
+                return self._json(404, error="not found")
+            return self._json(200, **{name: getattr(self.server.settings, name) for name in config.SHARED})
         if url.path.startswith("/library"):
             if not self._allowed(self.headers.get(_KEY_HEADER)):
                 return self._json(403, error="this isn't the link `zong serve` shows")
@@ -507,6 +526,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._tune(parse_qs(url.query))
         if path in ("/takes/delete", "/library/delete"):
             return self._delete(path)
+        if path == "/settings" and self.server.settings:
+            return self._change()
         if path != "/takes":
             return self._json(404, error="not found")
         try:
@@ -520,7 +541,11 @@ class _Handler(BaseHTTPRequestHandler):
         if sent_as and (take := self.server.became(sent_as)):  # it only missed the answer
             _pass_over(self.rfile, length)
             return self._json(200, take=take)
-        note = Note(song or None, self.headers.get("X-Sung-Along") == "yes", sent_as)
+        try:
+            heard, length = self._heard(length)
+        except ValueError:
+            return self._json(400, error="what was heard in it can't be read")
+        note = Note(song or None, self.headers.get("X-Sung-Along") == "yes", sent_as, heard)
         if before := self.server.received_before(recorded_at, self.rfile, length):
             return self._json(200, id=before[0], seconds=before[1], waiting=len(self.server.songs.waiting()))
         try:
@@ -532,6 +557,23 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(422, error=str(e))
         self.server.sent(recorded_at, take, seconds)
         self._json(200, id=take, seconds=seconds, waiting=waiting)
+
+    def _heard(self, length: int) -> tuple[dict | None, int]:
+        """What the app heard in the take it sends, which comes first (X-Heard says how much of what's sent that is), if it
+        sorted it itself; and how much is left. ValueError if it can't be read: it's all passed over then."""
+        given = self.headers.get("X-Heard", "0")
+        size = int(given) if given.isascii() and given.isdigit() and len(given) < 10 else length
+        try:
+            if size >= min(length, MAX_HEARD_BYTES):
+                raise ValueError
+            text, length = self.rfile.read(size), length - size
+            heard = json.loads(text) if size else None
+            if heard is not None and not (isinstance(heard, dict) and {"start", "end", "metrics", "melody"} <= heard.keys()):
+                raise ValueError
+        except ValueError:
+            _pass_over(self.rfile, length)
+            raise
+        return heard, length
 
     def _body(self, limit: int) -> bytes | None:
         """What was sent, unless it's nothing or more than `limit` bytes."""
@@ -551,6 +593,18 @@ class _Handler(BaseHTTPRequestHandler):
         """Which song a take is, from the phone."""
         if not self.server.session.answer(take, self._sent_json()):
             return self._json(409, error="that take isn't waiting for an answer")
+        self._json(200, ok=True)
+
+    def _change(self) -> None:
+        """Some settings changed in the phone app."""
+        asked = self._sent_json()
+        try:
+            if not isinstance(asked, dict):
+                raise ValueError("nothing")
+            config.change(self.server.settings, asked)
+        except ValueError as error:
+            return self._json(400, error=f"these settings make no sense ({error})")
+        self.server.changed()
         self._json(200, ok=True)
 
     def _delete(self, path: str) -> None:
@@ -620,6 +674,10 @@ class _Handler(BaseHTTPRequestHandler):
         takes = songs.songs().get(title)
         if references is None or takes is None:
             return self._json(404, error="that song isn't in your library")
+        if path == "/library/known":  # for the app to recognize it, and rate its takes, by itself
+            reference = songs.reference(title)
+            return self._json(200, heard=songs.words_heard(title), genius_id=songs.genius_id(title),
+                              reference=reference and reference.melody and json.loads(reference.melody.to_json()))
         if path == "/library/song":
             shown = shelf.song(songs, title, references(), Listener())
             return self._json(200, title=title, lines=shown["lines"], reference=shown["reference"] and {

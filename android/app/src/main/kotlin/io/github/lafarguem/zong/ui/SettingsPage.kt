@@ -8,47 +8,140 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.lafarguem.zong.Zong
+import io.github.lafarguem.zong.library.fit
+import io.github.lafarguem.zong.library.works
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.zong_core.Marks
+import uniffi.zong_core.usualMarks
+import java.io.IOException
+import kotlin.math.roundToInt
 
 @Composable fun SettingsPages(app: Zong, may: May, places: Places) {
     BackHandler(places.scanning) { places.scanning = false }
     if (places.scanning) ScanPage(app) { places.scanning = false } else SettingsPage(app, may, places)
 }
 
-@Composable private fun SettingsPage(app: Zong, may: May, places: Places) = Column(Modifier.fillMaxSize()) {
+private enum class Open { Ratings, Token }
+
+@Composable private fun SettingsPage(app: Zong, may: May, places: Places) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = EDGE)) {
     val sync = app.sync
-    Column(Modifier.weight(1f).padding(horizontal = EDGE)) {
-        Text("Settings", Type.page, modifier = Modifier.padding(bottom = 16.dp))
-        Setting("Your Mac", when {
-            sync.link == null -> "Not paired"
-            sync.refused -> "It doesn't know this phone anymore"
-            sync.there -> "Connected"
-            sync.synced > 0 -> "Synced ${DateUtils.getRelativeTimeSpanString(sync.synced, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)}"
-            else -> "Out of reach"
-        }) {
-            if (sync.link == null || sync.refused) Link("Pair") { may.seeing { places.scanning = true } } else Link("Unpair", onClick = sync::unpair)
+    var open by remember { mutableStateOf<Open?>(null) }
+    fun toggle(which: Open) { open = if (open == which) null else which }
+    Text("Settings", Type.page, modifier = Modifier.padding(bottom = 16.dp))
+    Setting("Your Mac", when {
+        sync.link == null -> "Not paired"
+        sync.refused -> "It doesn't know this phone anymore"
+        sync.there -> "Connected"
+        sync.synced > 0 -> "Synced ${DateUtils.getRelativeTimeSpanString(sync.synced, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)}"
+        else -> "Out of reach"
+    }, { if (sync.link == null || sync.refused) Link("Pair") { may.seeing { places.scanning = true } } else Link("Unpair", onClick = sync::unpair) })
+    val weight = app.shared.marks.pitchWeightPercent
+    Setting("Ratings", "Pitch ${figure(weight)}%, timing ${figure(100 - weight)}%",
+        { Link(if (open == Open.Ratings) "Done" else "Adjust") { toggle(Open.Ratings) } }) { if (open == Open.Ratings) Ratings(app) }
+    Setting("Genius token", if (app.shared.token == null) "Not set" else "Saved", {
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            if (app.shared.token != null && open != Open.Token) Link("Remove") { app.shared.change(null as String?); sync.soon() }
+            Link(if (open == Open.Token) "Cancel" else if (app.shared.token == null) "Add" else "Replace") { toggle(Open.Token) }
         }
-        val bytes by produceState(0L, app.songs.all, app.tracker.got) { value = withContext(Dispatchers.IO) { app.songs.bytes + app.tracker.bytes } }
-        Setting("Storage", if (bytes >= 1_000_000_000) "%.1f GB".format(bytes / 1e9) else "${bytes / 1_000_000} MB") {}
+    }) { if (open == Open.Token) Token(app) { open = null } }
+    val bytes by produceState(0L, app.songs.all, app.models.got) { value = withContext(Dispatchers.IO) { app.songs.bytes + app.models.bytes } }
+    Setting("Storage", if (bytes >= 1_000_000_000) "%.1f GB".format(bytes / 1e9) else "${bytes / 1_000_000} MB")
+}
+
+@Composable private fun Setting(name: String, value: String, action: @Composable () -> Unit = {}, more: @Composable () -> Unit = {}) {
+    val line = colors.line
+    Column(Modifier.fillMaxWidth().drawBehind { drawRect(line, Offset(0f, size.height - 1), Size(size.width, 1f)) }.padding(vertical = 14.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text(name, Type.strong); Text(value, Type.small, colors.dim) }
+            action()
+        }
+        more()
     }
 }
 
-@Composable private fun Setting(name: String, value: String, action: @Composable () -> Unit) {
+/** What scores 10, what scores 0, and how much each part counts. */
+@Composable private fun Ratings(app: Zong) {
+    var again by remember { mutableStateOf(0) }  // the defaults were restored: the fields are written again
+    fun change(marks: Marks) { if (marks.fit) { app.shared.change(marks); app.sorter.rate(); app.sync.soon() } }
+    val marks = app.shared.marks
+    Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+            Text("", modifier = Modifier.weight(1f))
+            for (head in listOf("10/10 at", "0/10 at")) Text(head, Type.small.copy(textAlign = TextAlign.End), colors.dim, Modifier.width(76.dp))
+        }
+        androidx.compose.runtime.key(again) {
+            Line("Pitch, on the scale", "cents off", marks.pitchBestCents to { change(app.shared.marks.copy(pitchBestCents = it)) }, marks.pitchWorstCents to { change(app.shared.marks.copy(pitchWorstCents = it)) })
+            Line("Pitch, on the melody", "cents off", marks.melodyBestCents to { change(app.shared.marks.copy(melodyBestCents = it)) }, marks.melodyWorstCents to { change(app.shared.marks.copy(melodyWorstCents = it)) })
+            Line("Timing", "% tempo drift", marks.timingBestPercent to { change(app.shared.marks.copy(timingBestPercent = it)) }, marks.timingWorstPercent to { change(app.shared.marks.copy(timingWorstPercent = it)) })
+            Line("Weight of pitch", "%, the rest is timing", marks.pitchWeightPercent to { change(app.shared.marks.copy(pitchWeightPercent = it)) })
+        }
+        Link("Restore defaults") { change(usualMarks()); again++ }
+    }
+}
+
+@Composable private fun Line(name: String, unit: String, vararg values: Pair<Double, (Double) -> Unit>) =
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text(name); Text(unit, Type.small, colors.dim) }
+        for ((value, change) in values) Number(value, name, change)
+    }
+
+@Composable private fun Number(value: Double, name: String, change: (Double) -> Unit) {
+    var text by remember { mutableStateOf(figure(value)) }
     val line = colors.line
-    Row(Modifier.fillMaxWidth().drawBehind { drawRect(line, Offset(0f, size.height - 1), Size(size.width, 1f)) }.padding(vertical = 14.dp),
-        Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { Text(name, Type.strong); Text(value, Type.small, colors.dim) }
-        action()
+    BasicTextField(text, { typed -> text = typed; typed.replace(',', '.').toDoubleOrNull()?.let(change) },
+        Modifier.width(76.dp).drawBehind { drawRect(line, Offset(0f, size.height - 1.5.dp.toPx()), Size(size.width, 1.5.dp.toPx())) }.padding(vertical = 14.dp)
+            .semantics { contentDescription = name },
+        textStyle = Type.strong.copy(color = colors.fg, textAlign = TextAlign.End), singleLine = true, cursorBrush = SolidColor(colors.hot),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+}
+
+private fun figure(value: Double) = (value * 100).roundToInt().let { if (it % 100 == 0) "${it / 100}" else "${it / 100.0}" }
+
+@Composable private fun Token(app: Zong, done: () -> Unit) {
+    var typed by remember { mutableStateOf("") }
+    var said by remember { mutableStateOf("Finds songs you haven't recorded yet. It's free, from genius.com/api-clients.") }
+    val scope = rememberCoroutineScope()
+    fun save() {
+        val token = typed.trim().ifEmpty { return }
+        said = "Checking…"
+        scope.launch {
+            val right = try { withContext(Dispatchers.IO) { works(token) } } catch (_: IOException) { null }
+            if (right == false) { said = "Genius doesn't know that token."; return@launch }
+            if (right == null) { said = "Genius couldn't be reached."; return@launch }
+            app.shared.change(token)
+            app.sync.soon()
+            done()
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Field(typed, "Paste your token", ::save) { typed = it }
+        Text(said, Type.small, colors.dim)
+        if (typed.isNotBlank()) Slab("Save", Modifier.fillMaxWidth(), onClick = ::save)
     }
 }

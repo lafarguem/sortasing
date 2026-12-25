@@ -1,27 +1,36 @@
 package io.github.lafarguem.zong.library
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
+import uniffi.zong_core.Guess
+import uniffi.zong_core.Heard
+import uniffi.zong_core.Known
 import uniffi.zong_core.Melody
 import uniffi.zong_core.Note
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/** How a line went, in a take: `off` says how far from the melody it was. */
-data class Line(val time: String, val text: String, val off: String)
+private val NOTHING = Rated(null, null, null, emptyList(), emptyList())
+private val STAMP = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)  // as the Mac writes when a take was recorded
 
-/** A take in the Mac's library: `file` is its name there (an older Zong doesn't say it). */
+fun stamp(at: Long): String = STAMP.format(Date(at))
+fun stamped(recorded: String): Long? = STAMP.parse(recorded)?.time
+
+/** A take in the library: `file` is its name in the Mac's (an older Zong doesn't say it), or its id if it's only on this phone, as `here`. */
 data class Filed(
     val file: String,
-    val song: String, val number: Int, val recorded: String, val sungAlong: Boolean, val rating: Double?, val pitch: Double?, val timing: Double?,
-    val furthest: List<Line>, val closest: List<Line>)
+    val song: String, val number: Int, val recorded: String, val sungAlong: Boolean, val rated: Rated, val here: Take? = null)
 
 data class Song(val title: String, val canSing: Boolean, val takes: List<Filed>) {  // the oldest first
-    val rating get() = (takes.lastOrNull { !it.sungAlong } ?: takes.lastOrNull())?.rating
+    val rating get() = (takes.lastOrNull { !it.sungAlong } ?: takes.lastOrNull())?.rated?.overall
 }
 
 class Word(val text: String, val start: Double, val end: Double, val letters: List<Pair<Int, Double>>)  // how many are sung by when
@@ -33,9 +42,19 @@ class Score(val title: String, val lyrics: List<Lyric>, val octaves: Int, val no
     val melody = Melody(notes, hop, contour)
 }
 
-/** The library, kept the same as the Mac's: it's all there without it, recordings too, once they've come. */
-class Songs(private val folder: File, private val heard: File, private val later: Later) {
-    var all by mutableStateOf(emptyList<Song>()); private set
+/** The library: the takes sorted on this phone, and the Mac's, which is all here, recordings too, once they've come. */
+class Songs(private val folder: File, private val heard: File, private val later: Later, private val takes: Takes) {
+    private var theirs by mutableStateOf(emptyList<Song>())
+    val all by derivedStateOf {
+        val here = takes.all.filter { it.state == State.Filed && it.song != null }.groupBy { it.song!! }
+        val titles = (theirs.map(Song::title) + here.keys).distinct().sortedBy(String::lowercase)
+        titles.map { title ->
+            val song = theirs.find { it.title == title } ?: Song(title, false, emptyList())
+            val known = song.takes.map(Filed::recorded).toSet()
+            val more = here[title].orEmpty().map { Filed(it.id, title, 0, stamp(it.started), it.sungAlong, it.rated ?: NOTHING, it) }.filter { it.recorded !in known }
+            if (more.isEmpty()) song else song.copy(takes = (song.takes + more).sortedBy(Filed::recorded).mapIndexed { i, take -> take.copy(number = i + 1) })
+        }
+    }
     private val list = folder.resolve("songs.json")
     private var known = JSONArray()  // as the Mac listed them, those got here
 
@@ -43,7 +62,7 @@ class Songs(private val folder: File, private val heard: File, private val later
         folder.mkdirs()
         heard.mkdirs()
         runCatching { known = JSONArray(list.readText()) }
-        all = songs()
+        theirs = songs()
     }
 
     operator fun get(title: String) = all.find { it.title == title }
@@ -60,29 +79,44 @@ class Songs(private val folder: File, private val heard: File, private val later
         }.getOrNull()
     }
 
-    private fun take(song: String, json: JSONObject) = Filed(fileOf(json), song, json.getInt("number"), json.getString("recorded"), json.optBoolean("sung_along"),
-        json.number("overall"), json.number("pitch"), json.number("timing"), lines(json, "furthest"), lines(json, "closest"))
+    private fun take(song: String, json: JSONObject) = Filed(fileOf(json), song, json.getInt("number"), json.getString("recorded"), json.optBoolean("sung_along"), Rated.from(json))
 
     private fun fileOf(take: JSONObject) = take.text("file") ?: "${take.getString("recorded")}/${take.getInt("number")}"
 
-    private fun lines(json: JSONObject, name: String) = json.optJSONArray(name)?.objects().orEmpty().map {
-        Line(it.getString("time"), it.getString("text"), it.getString("off"))
+    /** One of your songs, however its name is typed, or a new one. */
+    fun named(name: String): String {
+        val new = name.replace(Regex("[/:\\\\]"), "-").trim { it.isWhitespace() || it == '.' }.replace(Regex("\\s+"), " ")  // it names a folder on the Mac
+        return all.find { it.title.equals(new, ignoreCase = true) }?.title ?: new
     }
+
+    /** What's been heard of each song, to recognize it by. Waits. */
+    fun known(): List<Known> = all.map { song ->
+        val lines = known(song.title)?.getJSONArray("heard")?.strings().orEmpty()
+        Known(song.title, lines + song.takes.mapNotNull { take -> take.here?.let(takes::listened)?.heard?.lines?.joinToString(" ") })
+    }
+
+    /** The one Genius knows as that, whatever you've named it. Waits. */
+    fun named(guess: Guess): String = all.find { known(it.title)?.optLong("genius_id") == guess.id }?.title ?: named(guess.title)
+
+    private fun known(title: String) = runCatching { JSONObject(place(title).resolve("known.json").readText()) }.getOrNull()
+
+    /** What its takes are compared with, if there's something. Waits. */
+    fun reference(title: String): Heard? = runCatching { heard(JSONObject(place(title).resolve("reference.json").readText())) }.getOrNull()
 
     /** Brings what's changed on the Mac here, song by song: `going` is told how many are done, of how many. Waits. */
     fun refresh(mac: Mac, going: (Int, Int) -> Unit, main: (() -> Unit) -> Unit) {
-        val theirs = mac.json("/library").getJSONArray("songs").objects()
+        val listed = mac.json("/library").getJSONArray("songs").objects()
         val before = known.objects().associateBy { it.getString("title") }
         fun as_of(entry: JSONObject?, name: String) = entry?.opt(name)?.toString()
-        val changed = theirs.filter { before[it.getString("title")]?.toString() != it.toString() }
-        if (changed.isEmpty() && before.size == theirs.size) return
+        val changed = listed.filter { !place(it.getString("title")).resolve("known.json").exists() || before[it.getString("title")]?.toString() != it.toString() }
+        if (changed.isEmpty() && before.size == listed.size) return
         val now = before.toMutableMap()
         fun keep() {
-            val entries = JSONArray(theirs.mapNotNull { now[it.getString("title")] })
+            val entries = JSONArray(listed.mapNotNull { now[it.getString("title")] })
             list.replace(entries.toString())
             known = entries
             val songs = songs()
-            main { all = songs.map { song -> song.copy(takes = song.takes.filter { !later.deletes(song.title, it.file) }) } }  // since they were read
+            main { theirs = songs.map { song -> song.copy(takes = song.takes.filter { !later.deletes(song.title, it.file) }) } }  // since they were read
         }
         for ((done, entry) in changed.withIndex()) {
             going(done, changed.size)
@@ -91,6 +125,11 @@ class Songs(private val folder: File, private val heard: File, private val later
             try {
                 val takes = mac.json("/library/song", "title" to title)
                 synchronized(this) { place.resolve("takes.json").replace(takes.but { later.deletes(title, it) }.toString()) }
+                val known = mac.json("/library/known", "title" to title)
+                val reference = place.resolve("reference.json")
+                known.optJSONObject("reference")?.let { reference.replace(it.toString()) } ?: reference.delete()
+                known.remove("reference")
+                place.resolve("known.json").replace(known.toString())
                 if (entry.getBoolean("sung") && as_of(before[title], "reference_changed") != as_of(entry, "reference_changed")) {
                     for (part in listOf("band", "voice")) mac.file(place.resolve("$part.mp3"), "/sing/audio", "title" to title, "part" to part)
                     place.resolve("score.json").replace(mac.json("/sing/song", "title" to title).toString())
@@ -100,7 +139,7 @@ class Songs(private val folder: File, private val heard: File, private val later
             now[title] = entry
             keep()
         }
-        val titles = theirs.map { name(it.getString("title")) }.toSet()
+        val titles = listed.map { name(it.getString("title")) }.toSet()
         folder.listFiles().orEmpty().filter { it.isDirectory && it.name !in titles }.forEach(File::deleteRecursively)
         keep()
     }
@@ -112,7 +151,7 @@ class Songs(private val folder: File, private val heard: File, private val later
             val file = place(take.song).resolve("takes.json")
             file.replace(JSONObject(file.readText()).but { it == take.file }.toString())
         }
-        all = all.map { song -> if (song.title == take.song) song.copy(takes = song.takes.filter { it.file != take.file }) else song }
+        theirs = theirs.map { song -> if (song.title == take.song) song.copy(takes = song.takes.filter { it.file != take.file }) else song }
         recording(take).delete()
     }
 
@@ -125,6 +164,7 @@ class Songs(private val folder: File, private val heard: File, private val later
 
     /** The recording of a take, got from the Mac if it hasn't come yet. Waits. */
     fun audio(take: Filed, mac: Mac?): File {
+        take.here?.let { return takes.file(it) }
         val file = recording(take)
         if (!file.exists()) (mac ?: throw IOException("not paired")).file(file, "/library/audio", "title" to take.song, "file" to take.file, "take" to "${take.number}")
         return file
@@ -132,7 +172,7 @@ class Songs(private val folder: File, private val heard: File, private val later
 
     /** The takes whose recording hasn't come yet, the latest first. Forgets the recordings of those there aren't any more. */
     fun unheard(): List<Filed> {
-        val takes = all.flatMap(Song::takes)
+        val takes = theirs.flatMap(Song::takes)
         val kept = takes.map(::recording).toSet()
         val old = System.currentTimeMillis() - 3_600_000  // what's younger may still be coming
         heard.listFiles().orEmpty().filter { it !in kept && it.lastModified() < old }.forEach(File::delete)
@@ -161,7 +201,7 @@ class Songs(private val folder: File, private val heard: File, private val later
     /** Forgets the Mac's library. */
     fun clear() {
         known = JSONArray()
-        all = emptyList()
+        theirs = emptyList()
         folder.deleteRecursively()
         heard.deleteRecursively()
         folder.mkdirs()

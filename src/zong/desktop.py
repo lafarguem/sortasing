@@ -144,6 +144,10 @@ class Session(phone.Session):
         super().update(take, **fields)
         self.show()
 
+    def progress(self, take: str, share: float) -> None:
+        super().progress(take, share)
+        self._say("progress", take=take, share=share)
+
     def remove(self, take: str) -> None:
         super().remove(take)
         self.show()
@@ -811,7 +815,8 @@ class App:
                                                lambda: refs.sung_along(self.songs)),
                             replay=refs.replayed(self.songs, lambda title, number: None),
                             references=self.settings.references, from_app=True,
-                            deleted=lambda: self._jobs["window"].put(("refresh", {})))
+                            settings=self.settings,
+                            changed=lambda: self._jobs["window"].put(("refresh", {})))
 
     def _stop_phone(self) -> None:
         if self._phones:

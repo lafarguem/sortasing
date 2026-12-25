@@ -60,6 +60,31 @@ pub struct Comparison {
     pub lean: f64,
 }
 
+/// A line that stands out: when it is in the take, and how far from the melody, as it's shown.
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct Remark {
+    pub time: String,
+    pub text: String,
+    pub off: String,
+}
+
+/// The lines furthest from the melody (60 cents or more), the furthest first, then those closest to it (20 or less).
+#[uniffi::export]
+pub fn remarks(comparison: &Comparison) -> Vec<Vec<Remark>> {
+    const MOST: usize = 3;
+    let mut lines: Vec<&Line> = comparison.lines.iter().collect();
+    lines.sort_by(|a, b| a.cents.abs().total_cmp(&b.cents.abs()));
+    let remark = |line: &&Line| {
+        let (seconds, cents) = (line.start as u32, line.cents.abs().round_ties_even());
+        let side = if cents == 0.0 { "" } else if line.cents < 0.0 { " under" } else { " over" };
+        Remark { time: format!("{}:{:02}", seconds / 60, seconds % 60), text: line.text.clone(), off: format!("{cents}¢{side}") }
+    };
+    vec![
+        lines.iter().rev().filter(|line| line.cents.abs() >= 60.0).take(MOST).map(remark).collect(),
+        lines.iter().filter(|line| line.cents.abs() <= 20.0).take(MOST).map(remark).collect(),
+    ]
+}
+
 /// None if too little of it is what the reference sings.
 #[uniffi::export]
 pub fn compare(take: &Heard, reference: &Heard) -> Option<Comparison> {

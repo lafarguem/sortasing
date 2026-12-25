@@ -6,6 +6,7 @@ isolated voice. The rating uses the instrument part for its tuning and tempo.
 """
 
 import functools
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -48,13 +49,15 @@ def _separator():
     return Separator(MODEL, device="mps" if torch.backends.mps.is_available() else "cpu", shifts=0)
 
 
-def separate(src: Path, start: float = 0.0, seconds: float | None = None) -> Stems:
-    """Split a section of the take (all of it by default) into voice and instrument."""
+def separate(src: Path, start: float = 0.0, seconds: float | None = None,
+             progress: Callable[[float], None] = lambda share: None) -> Stems:
+    """Split a section of the take (all of it by default) into voice and instrument. `progress` is told how much of it
+    is done, from 0 to 1."""
     return separate_samples(audio.load(src, rate=_separator().samplerate, channels=2, start=start, seconds=seconds),
-                            _separator().samplerate)
+                            _separator().samplerate, progress)
 
 
-def separate_samples(mix: np.ndarray, rate: int) -> Stems:
+def separate_samples(mix: np.ndarray, rate: int, progress: Callable[[float], None] = lambda share: None) -> Stems:
     """Split samples (mono, or channels × samples) into voice and instrument."""
     import julius
     import torch
@@ -65,6 +68,7 @@ def separate_samples(mix: np.ndarray, rate: int) -> Stems:
         mix = np.repeat(mix, 2, axis=0)
     if rate != separator.samplerate:
         mix = julius.resample_frac(torch.from_numpy(mix), rate, separator.samplerate).numpy()
+    separator.update_parameter(callback=lambda now: progress(now["segment_offset"] / now["audio_length"]))
     _, stems = separator.separate_tensor(torch.from_numpy(mix), separator.samplerate)
     vocals = stems.pop("vocals").mean(0)
     accompaniment = sum(stems.values()).mean(0)

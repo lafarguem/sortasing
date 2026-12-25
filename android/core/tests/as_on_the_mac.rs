@@ -1,7 +1,7 @@
 //! The same as on the Mac: what expected.py wrote down.
 
 use serde_json::Value;
-use zong_core::{Heard, HeardWord, Known, Live, Melody, Note, Sung, Wav, compare, held, matches, mend, outline, pitch, scores, tuned, tunings};
+use zong_core::{Heard, HeardWord, Known, Live, Melody, Note, Sung, Wav, compare, held, matches, mend, outline, pitch, scores, tuned, tunings, usual_marks};
 
 fn expected() -> Value {
     serde_json::from_str(include_str!("expected.json")).unwrap()
@@ -187,7 +187,7 @@ fn songs_are_recognized_the_same() {
 #[test]
 fn scores_are_the_same() {
     for case in rated()["scored"].as_array().unwrap() {
-        let (ours, theirs) = (scores(case[0].as_f64(), case[1].as_f64(), case[2].as_f64()), &case[3]);
+        let (ours, theirs) = (scores(case[0].as_f64(), case[1].as_f64(), case[2].as_f64(), &usual_marks()), &case[3]);
         for (score, name) in [(ours.overall, "overall"), (ours.pitch, "pitch"), (ours.timing, "timing")] {
             assert_eq!(score.is_some(), theirs[name].is_f64());
             if let Some(score) = score {

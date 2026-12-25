@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import io.github.lafarguem.zong.Zong
 import io.github.lafarguem.zong.library.State
 import io.github.lafarguem.zong.library.Take
+import io.github.lafarguem.zong.library.stamp
+import io.github.lafarguem.zong.library.stamped
 import io.github.lafarguem.zong.sound.Use
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -51,24 +53,24 @@ interface May {
 
 /** The latest take: what's become of it. */
 @Composable private fun Latest(app: Zong, places: Places) {
-    val here = app.takes.all.firstOrNull { it.state != State.Recording }
+    val here = app.takes.all.firstOrNull { it.pending }
     val filed = app.songs.all.flatMap { it.takes }.maxByOrNull { it.recorded }
-    if (here != null && (filed == null || stamp(here.started) >= filed.recorded)) TakeRow(here) { places.take = Shown.Here(here.id) }
-    else if (filed != null) Row(filed.song, "Take ${filed.number} · ${day(filed.recorded)}", filed.rating) {
+    if (here != null && (filed == null || stamp(here.started) >= filed.recorded)) TakeRow(app, here) { places.take = Shown.Here(here.id) }
+    else if (filed != null) Row(filed.song, "Take ${filed.number} · ${day(filed.recorded)}", filed.rated.overall) {
         places.take = Shown.Filed(filed.song, filed.file)
     }
 }
 
-@Composable fun TakeRow(take: Take, onClick: () -> Unit) = Row(when (take.state) {
+@Composable fun TakeRow(app: Zong, take: Take, onClick: () -> Unit) = Row(when (take.state) {
     State.Recording, State.Kept, State.Waiting -> take.song ?: "Waiting"
     State.Filing -> if (take.song == null) "Sorting…" else "Rating…"
     State.Question -> "Which song is this?"
     State.Failed -> "Couldn't be sorted"
     State.Filed -> take.song ?: "Unsorted"
-}, "${time(take.started)} · ${clock(take.seconds.toInt())}", take.rating, urgent = take.state == State.Question, onClick = onClick)
+}, "${time(take.started)} · ${clock(take.seconds.toInt())}", take.rated?.overall, urgent = take.state == State.Question, progress = if (take.state == State.Filing) app.takes.progress(take) ?: 0f else null, onClick = onClick)
 
-/** A take or a song, in a list. */
-@Composable fun Row(name: String, under: String, rating: Double?, urgent: Boolean = false, onClick: () -> Unit) =
+/** A take or a song, in a list. `progress`: how much of sorting it is done, meanwhile. */
+@Composable fun Row(name: String, under: String, rating: Double?, urgent: Boolean = false, progress: Float? = null, onClick: () -> Unit) = Box {
     Row(Modifier.fillMaxWidth().tap(onClick = onClick).padding(horizontal = EDGE, vertical = 11.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(name, Type.name, lines = 1)
@@ -76,10 +78,8 @@ interface May {
         }
         if (rating != null) Text(outOfTen(rating), Type.figures)
     }
-
-private val STAMP = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)  // as the Mac writes when a take was recorded
-
-fun stamp(at: Long): String = STAMP.format(Date(at))
+    if (progress != null) Progress(progress, Modifier.align(Alignment.BottomCenter).padding(horizontal = EDGE))
+}
 
 @Composable fun time(at: Long): String {
     val context = LocalContext.current
@@ -94,4 +94,4 @@ private fun date(at: Long): String {
 }
 
 /** When a take in the library was recorded. */
-@Composable fun day(recorded: String): String = STAMP.parse(recorded)?.time?.let { time(it) } ?: recorded
+@Composable fun day(recorded: String): String = stamped(recorded)?.let { time(it) } ?: recorded

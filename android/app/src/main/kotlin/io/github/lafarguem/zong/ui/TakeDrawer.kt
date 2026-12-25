@@ -39,8 +39,10 @@ import androidx.compose.ui.unit.sp
 import io.github.lafarguem.zong.Zong
 import io.github.lafarguem.zong.library.Filed
 import io.github.lafarguem.zong.library.Line
+import io.github.lafarguem.zong.library.Rated
 import io.github.lafarguem.zong.library.State
 import io.github.lafarguem.zong.library.Take
+import io.github.lafarguem.zong.library.stamp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -55,7 +57,7 @@ import java.io.IOException
     var was by remember { mutableStateOf(filed to here) }  // it stays in the drawer as that closes, once it's deleted
     if (filed != null || here != null) was = filed to here
     val moved = was.second?.takeIf { filed == null && here == null && it.state == State.Filed }  // to the library, from here
-        ?.let { take -> app.songs[take.song.orEmpty()]?.takes?.find { it.number == take.number } }
+        ?.let { take -> app.songs[take.song.orEmpty()]?.takes?.find { it.here?.id == take.id || it.recorded == stamp(take.started) } }
     LaunchedEffect(moved) { if (moved != null) places.take = Shown.Filed(moved.song, moved.file) }
     val (one, other) = was
     Drawer(below, filed != null || here != null || moved != null, { places.take = null }, {
@@ -86,7 +88,8 @@ import java.io.IOException
 }
 
 /** How it rated, on the line of the others' names, and what that's made of: those there are. */
-@Composable private fun Scores(rating: Double?, pitch: Double? = null, timing: Double? = null) {
+@Composable private fun Scores(rated: Rated) {
+    val (rating, pitch, timing) = rated
     if (rating == null && pitch == null && timing == null) return
     Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
         if (rating != null) Text(outOfTen(rating), Type.page.copy(fontSize = 59.sp, lineHeight = 59.sp), modifier = Modifier.alignBy(LastBaseline))  // from their top to under their names
@@ -99,12 +102,28 @@ import java.io.IOException
 
 @Composable private fun FiledTake(app: Zong, take: Filed) = Column(Modifier.padding(horizontal = EDGE).padding(bottom = 16.dp), Arrangement.spacedBy(20.dp)) {
     Heading(take.song, "Take ${take.number} · ${day(take.recorded)}${if (take.sungAlong) " · sung along" else ""}") { Delete { app.sync.delete(take) } }
-    Scores(take.rating, take.pitch, take.timing)
-    Lines("Furthest from the melody", take.furthest)
-    Lines("Closest to the melody", take.closest)
+    Scores(take.rated)
+    Lines("Furthest from the melody", take.rated.furthest)
+    Lines("Closest to the melody", take.rated.closest)
 }
 
-/** A take that's still here: on its way to the Mac, sorted there, or asking which song it is. */
+/** What sorts takes is being downloaded, or it's asked whether it may be, over mobile data. */
+@Composable private fun Models(app: Zong) {
+    val all = app.models.all.sumOf { it.bytes } / 1e9
+    if (app.sorter.asks) Slab("Download %.1f GB to sort your takes".format(all * (1 - app.models.got)), Modifier.fillMaxWidth()) { app.sorter.get() }
+    else if (app.models.all.any { it.failed }) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+        Text("What sorts your takes couldn't be downloaded", Type.small, colors.dim, Modifier.weight(1f))
+        Link("Try again") { app.sorter.get() }
+    } else if (app.models.got > 0) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            Text("Downloading what sorts your takes", Type.small, colors.dim)
+            Text("%.1f of %.1f GB".format(all * app.models.got, all), Type.small, colors.dim)
+        }
+        Progress(app.models.got.toFloat())
+    }
+}
+
+/** A take that's still here: waiting to be sorted, being sorted, or asking which song it is. */
 @Composable private fun HereTake(app: Zong, places: Places, take: Take) {
     var name by remember { mutableStateOf("") }
     Column(Modifier.padding(horizontal = EDGE).padding(bottom = 16.dp), Arrangement.spacedBy(16.dp)) {
@@ -114,13 +133,12 @@ import java.io.IOException
             State.Failed -> "Couldn't be sorted"
             State.Filing -> if (take.song == null) "Sorting…" else "Rating…"
             else -> take.song ?: "Waiting"
-        }, "${time(take.started)}${if (take.song != null && take.state != State.Filed) " · sung along" else ""}") {
+        }, "${time(take.started)}${if (take.sungAlong) " · sung along" else ""}") {
             Delete { app.sync.delete(take) }
         }
-        Scores(take.rating)
-        if (take.state in setOf(State.Kept, State.Waiting) && !app.sync.there) {
-            if (app.sync.link == null) Nothing(app, places, "Your Mac sorts your takes.") else Text("Your Mac sorts it once they're on the same Wi-Fi.", color = colors.dim)
-        }
+        take.rated?.let { Scores(it) }
+        if (take.macId == null && take.state in setOf(State.Kept, State.Filing) && !app.models.ready) Models(app)
+        else if (take.state == State.Filing) Progress(app.takes.progress(take) ?: 0f)
         if (take.state == State.Question) {
             for ((i, option) in take.options.withIndex()) Box(Modifier.fillMaxWidth().tap { app.sync.answer(take, option = i) }.padding(vertical = 6.dp)) { Text(option, Type.name) }
             Field(name, "Another song", { if (name.isNotBlank()) app.sync.answer(take, name = name.trim()) }) { name = it }

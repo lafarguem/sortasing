@@ -5,10 +5,6 @@ const STEADY: f64 = 1500.0; // cents a second: slides between notes are faster, 
 const HELD: f64 = 0.2; // seconds a note is held for its pitch to be rated
 const FEWEST_NOTES: usize = 10;
 const MAJOR: [f64; 7] = [0.0, 2.0, 4.0, 5.0, 7.0, 9.0, 11.0];
-const PITCH: (f64, f64) = (12.0, 38.0); // what scores 10, and 0
-const TEMPO: (f64, f64) = (0.01, 0.06);
-const MELODY: (f64, f64) = (15.0, 100.0);
-const PITCH_WEIGHT: f64 = 0.6;
 
 pub fn median(values: &[f64]) -> f64 {
     let mut sorted = values.to_vec();
@@ -111,6 +107,31 @@ pub fn own_tuning(notes: &[f64]) -> f64 {
     sine.atan2(cosine) / turn
 }
 
+/// What measures score 10, and 0, and how much pitch counts for in the total, timing being the rest: as in the Mac's settings.
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct Marks {
+    pub pitch_best_cents: f64,
+    pub pitch_worst_cents: f64,
+    pub timing_best_percent: f64,
+    pub timing_worst_percent: f64,
+    pub melody_best_cents: f64,
+    pub melody_worst_cents: f64,
+    pub pitch_weight_percent: f64,
+}
+
+#[uniffi::export]
+pub fn usual_marks() -> Marks {
+    Marks {
+        pitch_best_cents: 12.0,
+        pitch_worst_cents: 38.0,
+        timing_best_percent: 1.0,
+        timing_worst_percent: 6.0,
+        melody_best_cents: 15.0,
+        melody_worst_cents: 100.0,
+        pitch_weight_percent: 60.0,
+    }
+}
+
 /// Out of 10.
 #[derive(Clone, Debug, uniffi::Record)]
 pub struct Scores {
@@ -121,13 +142,15 @@ pub struct Scores {
 
 /// `melody` is how far it typically is from the song's melody, when it could be compared: it's then what its pitch is rated on.
 #[uniffi::export]
-pub fn scores(pitch: Option<f64>, tempo: Option<f64>, melody: Option<f64>) -> Scores {
-    let score = |value: f64, (best, worst): (f64, f64)| (10.0 * (worst - value) / (worst - best)).clamp(0.0, 10.0);
-    let pitch = melody.map(|x| score(x, MELODY)).or(pitch.map(|x| score(x, PITCH)));
-    let timing = tempo.map(|x| score(x, TEMPO));
-    let overall = match (pitch, timing) {
-        (Some(pitch), Some(timing)) => Some(PITCH_WEIGHT * pitch + (1.0 - PITCH_WEIGHT) * timing),
-        _ => pitch.or(timing),
+pub fn scores(pitch: Option<f64>, tempo: Option<f64>, melody: Option<f64>, marks: &Marks) -> Scores {
+    let score = |value: f64, best: f64, worst: f64| (10.0 * (worst - value) / (worst - best)).clamp(0.0, 10.0);
+    let pitch = match melody {
+        Some(off) => Some(score(off, marks.melody_best_cents, marks.melody_worst_cents)),
+        None => pitch.map(|off| score(off, marks.pitch_best_cents, marks.pitch_worst_cents)),
     };
-    Scores { overall, pitch, timing }
+    let timing = tempo.map(|spread| score(100.0 * spread, marks.timing_best_percent, marks.timing_worst_percent));
+    let weight = marks.pitch_weight_percent / 100.0;
+    let counted = [(pitch, weight), (timing, 1.0 - weight)].into_iter().filter_map(|(score, weight)| Some((score?, weight)).filter(|_| weight > 0.0));
+    let (sum, total) = counted.fold((0.0, 0.0), |(sum, total), (score, weight)| (sum + score * weight, total + weight));
+    Scores { overall: (total > 0.0).then(|| sum / total), pitch, timing }
 }

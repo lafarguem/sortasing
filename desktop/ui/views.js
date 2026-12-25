@@ -57,7 +57,7 @@ function showSung() {
     return place.replaceChildren(make("span", `Keep these ${Math.round(take.seconds)} seconds?`), button("Keep", answer("keep")), button("Discard", answer("discard")));
   }
   if (take.status === "failed") return place.replaceChildren(make("span", take.error, "failed"));
-  if (take.status !== "filed") return place.replaceChildren(make("span", "Rating…"));
+  if (take.status !== "filed") return place.replaceChildren(make("span", "Rating…"), ...(take.status === "filing" ? [progressOf(take)] : []));
   const { song, take: number, overall } = take.result, rated = typeof overall === "number" ? ` · ${overall.toFixed(1)}` : "";
   place.replaceChildren(button(`Take ${number}${rated}`, () => { show("library"); openSong(song); }));
 }

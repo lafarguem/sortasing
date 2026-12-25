@@ -41,14 +41,14 @@ import kotlin.math.roundToInt
 @Composable private fun SongsToSing(app: Zong, places: Places) {
     var asked by rememberSaveable { mutableStateOf("") }
     val songs = app.songs.all.filter { it.canSing }
-    LaunchedEffect(songs.isNotEmpty()) { if (songs.isNotEmpty()) app.tracker.get() }
+    LaunchedEffect(songs.isNotEmpty()) { if (songs.isNotEmpty()) app.models.pitch.get() }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Column(Modifier.padding(start = EDGE, end = EDGE, top = 12.dp, bottom = 12.dp)) {
                 Text("Sing along", Type.page)
                 if (songs.isEmpty()) Nothing(app, places, "No song has a reference yet.")
                 else Field(asked, "Find a song") { asked = it }
-                if (songs.isNotEmpty() && app.tracker.got < 1f) GettingTracker(app)
+                if (songs.isNotEmpty() && app.models.pitch.got < 1f) GettingTracker(app)
             }
         }
         items(songs.filter { it.title.contains(asked.trim(), ignoreCase = true) }, { it.title }) { song ->
@@ -60,10 +60,10 @@ import kotlin.math.roundToInt
 /** The pitch tracker is on its way: you can sing meanwhile, but not see how. */
 @Composable private fun GettingTracker(app: Zong) = Column(Modifier.padding(top = 16.dp)) {
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text(if (app.tracker.failed) "Pitch tracking couldn't be downloaded" else "Downloading pitch tracking", Type.small, colors.dim)
-        if (app.tracker.failed) Link("Try again") { app.tracker.get() } else Text("${(app.tracker.got * 345).roundToInt()} of 345 MB", Type.small, colors.dim)
+        Text(if (app.models.pitch.failed) "Pitch tracking couldn't be downloaded" else "Downloading pitch tracking", Type.small, colors.dim)
+        if (app.models.pitch.failed) Link("Try again") { app.models.pitch.get() } else Text("${(app.models.pitch.got * 345).roundToInt()} of 345 MB", Type.small, colors.dim)
     }
-    if (!app.tracker.failed) Progress(app.tracker.got, Modifier.padding(top = 8.dp))
+    if (!app.models.pitch.failed) Progress(app.models.pitch.got, Modifier.padding(top = 8.dp))
 }
 
 @Composable private fun SingPage(app: Zong, may: May, places: Places) {
@@ -112,9 +112,10 @@ import kotlin.math.roundToInt
     val take = app.takes.all.firstOrNull { it.song == singing.title && it.state != State.Recording }
     Column(Modifier.padding(horizontal = EDGE)) {
         if (!started && take != null) Row(Modifier.fillMaxWidth().tap { places.take = Shown.Here(take.id) }.padding(bottom = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Text(when (take.state) { State.Filed -> "Take ${take.number}"; State.Filing -> "Rating…"; State.Failed -> "Couldn't be rated"; else -> "Waiting" }, Type.name)
-            if (take.rating != null) Text(outOfTen(take.rating), Type.figures)
+            Text(when (take.state) { State.Filed -> "Take ${app.songs[take.song!!]?.takes?.find { it.here?.id == take.id }?.number ?: ""}"; State.Filing -> "Rating…"; State.Failed -> "Couldn't be rated"; else -> "Waiting" }, Type.name)
+            take.rated?.overall?.let { Text(outOfTen(it), Type.figures) }
         }
+        if (!started && take?.state == State.Filing) Progress(app.takes.progress(take) ?: 0f)
         if (started) Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Box(Modifier.height(60.dp).tap { singing.skip(-10.0) }, Alignment.Center) { Text("−10 s", Type.strong) }
             Slab(if (singing.playing) "Pause" else "Play", Modifier.width(170.dp)) { if (singing.playing) singing.pause() else may.listening { singing.play() } }

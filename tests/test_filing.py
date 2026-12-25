@@ -142,7 +142,7 @@ def test_a_recording_that_couldnt_be_filed_waits_until_shed_add_files_it(zong, m
     assert list(zong.library.incoming.glob("filing-*")) == []  # the take encoded for filing is gone
     assert "1 take waiting to be filed. File it with: zong add" in text(zong("songs"))
 
-    monkeypatch.setattr(transcribe, "transcribe", lambda samples, language=None: [])
+    monkeypatch.setattr(transcribe, "transcribe", lambda samples, language=None, progress=None: [])
     memo = recording(tmp_path, "memo.m4a")
     result = zong("add", str(raw), str(memo), input="\n\n")  # Enter twice: both to Unsorted
 
@@ -325,7 +325,7 @@ def test_whats_analyzed_is_the_take_as_filed(zong, tone, monkeypatch):
     # update, say), a take then reads the same.
     analyzed = []
 
-    def separate(src, start=0.0, seconds=None):
+    def separate(src, **_):
         analyzed.append(audio.load(src))
         return SimpleNamespace(vocals_16k=lambda seconds=None: np.zeros(1, np.float32))
 
