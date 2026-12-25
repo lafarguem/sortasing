@@ -16,10 +16,16 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.concurrent.thread
 
 const val RATE = 48_000
+
+/** As the core takes sound. */
+fun FloatArray.bytes(size: Int = this.size): ByteArray =
+    ByteBuffer.allocate(size * Float.SIZE_BYTES).order(ByteOrder.LITTLE_ENDIAN).also { it.asFloatBuffer().put(this, 0, size) }.array()
 
 /** What a microphone is used for: each remembers the one you picked. */
 enum class Use { Record, Sing, Tune }

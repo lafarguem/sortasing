@@ -1,6 +1,6 @@
 import pytest
 
-from zong import genius
+from zong import genius, zong_core
 
 
 def hit(title, artist, id):
@@ -103,6 +103,6 @@ Oh, the tide (The tide)</div>
 
 
 def test_a_songs_lyrics_are_read_from_its_page_without_its_headings():
-    assert genius.lyrics_in(PAGE) == ["The harbor lights are low", "And I'm going home", "Oh, the tide (The tide)",
+    assert zong_core.lyrics_in(PAGE) == ["The harbor lights are low", "And I'm going home", "Oh, the tide (The tide)",
                                       "Carry me"]
-    assert genius.lyrics_in("<html><body><p>Lyrics for this song have yet to be released.</p></body></html>") == []
+    assert zong_core.lyrics_in("<html><body><p>Lyrics for this song have yet to be released.</p></body></html>") == []

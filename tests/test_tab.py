@@ -59,6 +59,11 @@ def gp(path, tracks, tempo="120 2", repeats=None, time="4/4", alternate=False):
     return path
 
 
+def notes(track):
+    """A tab's track's, or those laid over a recording: (start, end, pitch)."""
+    return [(note.start, note.end, note.pitch) for note in track.notes]
+
+
 def song(bars=12, shift=0):
     """A voice singing TUNE over and over, a bass on one note, and drums."""
     voice = [[(TUNE[(4 * bar + beat) % len(TUNE)] + shift, "Quarter") for beat in range(4)] for bar in range(bars)]
@@ -80,7 +85,7 @@ def test_notes_come_with_their_times_at_the_tabs_tempo(tmp_path):
             [(67, "Quarter", "triplet")] * 3 + [(69, "Half")]]
     [track] = tab.tracks(gp(tmp_path / "song.gp", {"Voice": bars}, tempo="120 2"))
     assert track.name == "Voice"
-    assert [(round(a, 3), round(b, 3), p) for a, b, p in track.notes] == [
+    assert [(round(a, 3), round(b, 3), p) for a, b, p in notes(track)] == [
         (0.0, 0.5, 60), (0.75, 1.0, 62), (1.0, 1.25, 64), (1.25, 2.0, 65),  # a dotted quarter is 3 eighths
         (2.0, 2.333, 67), (2.333, 2.667, 67), (2.667, 3.0, 67), (3.0, 4.0, 69)]  # 3 triplet quarters make a half
 
@@ -88,14 +93,14 @@ def test_notes_come_with_their_times_at_the_tabs_tempo(tmp_path):
 def test_a_tied_note_carries_on_and_a_tempo_counts_its_own_beat(tmp_path):
     bars = [[(60, "Half"), (62, "Half")], [(62, "Half", "tie"), (62, "Half")]]
     [track] = tab.tracks(gp(tmp_path / "song.gp", {"Voice": bars}, tempo="60 3"))  # 60 dotted quarters a minute
-    assert [(round(a, 2), round(b, 2), p) for a, b, p in track.notes] == [(0, 1.33, 60), (1.33, 4.0, 62), (4.0, 5.33, 62)]
+    assert [(round(a, 2), round(b, 2), p) for a, b, p in notes(track)] == [(0, 1.33, 60), (1.33, 4.0, 62), (4.0, 5.33, 62)]
 
 
 def test_a_repeated_section_is_played_the_times_it_says(tmp_path):
     bars = [[(60, "Whole")], [(62, "Whole")], [(64, "Whole")]]
     [track] = tab.tracks(gp(tmp_path / "song.gp", {"Voice": bars}, repeats={0: (True, False, 0), 1: (False, True, 3)}))
-    assert [p for _, _, p in track.notes] == [60, 62, 60, 62, 60, 62, 64]
-    assert track.notes[-1][:2] == (12.0, 14.0)
+    assert [p for _, _, p in notes(track)] == [60, 62, 60, 62, 60, 62, 64]
+    assert notes(track)[-1][:2] == (12.0, 14.0)
 
 
 def test_what_isnt_a_readable_tab_is_refused(tmp_path):
@@ -108,20 +113,20 @@ def test_what_isnt_a_readable_tab_is_refused(tmp_path):
 
 def test_the_voice_is_found_and_laid_over_the_recording(tmp_path):
     tracks = tab.tracks(gp(tmp_path / "song.gp", song()))
-    sung = [(a * 1.02 + 3.2, b * 1.02 + 3.2, p - 69 - 12) for a, b, p in tracks[1].notes]  # slower, later, lower
-    placed = tab.place(tracks, heard(sung, 32), along.CONTOUR_HOP)
-    assert placed.track.name == "Singer" and placed.key == 0 and placed.share > 0.6
+    sung = [(a * 1.02 + 3.2, b * 1.02 + 3.2, p - 69 - 12) for a, b, p in notes(tracks[1])]  # slower, later, lower
+    placed = tab.place(tracks, heard(sung, 32))
+    assert placed.track == "Singer" and placed.key == 0 and placed.share > 0.6
     assert len(placed.notes) == len(sung)
-    for (start, end, pitch), (a, b, p) in zip(placed.notes, sung):
+    for (start, end, pitch), (a, b, p) in zip(notes(placed), sung):
         assert start == pytest.approx(a, abs=0.08) and end == pytest.approx(b, abs=0.08)
         assert pitch == p  # the written note, in the singer's octave: not what was heard, 30 cents off it
 
 
 def test_a_tab_written_as_fingered_under_a_capo_is_moved_to_the_recordings_key(tmp_path):
     tracks = tab.tracks(gp(tmp_path / "song.gp", song(shift=-3)))
-    sung = [(a + 1.0, b + 1.0, p - 69 + 3) for a, b, p in tracks[1].notes]
-    placed = tab.place(tracks, heard(sung, 30), along.CONTOUR_HOP)
-    assert placed.key == 3 and [p for _, _, p in placed.notes] == [p for _, _, p in sung]
+    sung = [(a + 1.0, b + 1.0, p - 69 + 3) for a, b, p in notes(tracks[1])]
+    placed = tab.place(tracks, heard(sung, 30))
+    assert placed.key == 3 and [p for _, _, p in notes(placed)] == [p for _, _, p in sung]
 
 
 def test_a_voice_is_found_where_the_tab_writes_the_upper_of_two_stacked_voices(tmp_path, rng):
@@ -130,9 +135,9 @@ def test_a_voice_is_found_where_the_tab_writes_the_upper_of_two_stacked_voices(t
     # that is: not over a few bars of a tune going round.
     voice, sung = stacked(rng)
     tracks = tab.tracks(gp(tmp_path / "song.gp", {**song(40), "Singer": voice}))
-    placed = tab.place(tracks, sung(tracks[1].notes), along.CONTOUR_HOP)
-    assert placed.track.name == "Singer" and placed.key == 0 and tab.MIN_SHARE < placed.share < 0.35
-    assert placed.notes[0][:2] == pytest.approx((1.5, 2.0), abs=0.08)
+    placed = tab.place(tracks, sung(notes(tracks[1])))
+    assert placed.track == "Singer" and placed.key == 0 and 0.2 < placed.share < 0.35
+    assert notes(placed)[0][:2] == pytest.approx((1.5, 2.0), abs=0.08)
 
 
 def stacked(rng, bars=40):
@@ -150,8 +155,8 @@ def test_the_voice_is_chosen_over_a_backing_voice_that_sings_a_few_of_its_notes(
     voice, sung = stacked(rng)
     backing = [voice[bar] if bar % 3 == 0 and bar < 24 else [(None, "Whole")] for bar in range(40)]
     tracks = tab.tracks(gp(tmp_path / "song.gp", {**song(40), "Singer": voice, "Backing": backing}))
-    placed = tab.place(tracks, sung(tracks[1].notes), along.CONTOUR_HOP)
-    assert placed.track.name == "Singer" and placed.key == 0 and placed.close is None
+    placed = tab.place(tracks, sung(notes(tracks[1])))
+    assert placed.track == "Singer" and placed.key == 0 and placed.close is None
 
 
 def test_of_two_voices_that_fit_as_well_the_names_say_which_leads_or_you_do(tmp_path, rng):
@@ -160,26 +165,26 @@ def test_of_two_voices_that_fit_as_well_the_names_say_which_leads_or_you_do(tmp_
     band = {name: bars for name, bars in song(40).items() if name != "Singer"}
     names = {"Bea | Backing Vocals": doubled, "Ann | Lead Vocals": voice}
     tracks = tab.tracks(gp(tmp_path / "song.gp", {**band, **names}))
-    contour = sung(next(t for t in tracks if t.name == "Ann | Lead Vocals").notes)
-    placed = tab.place(tracks, contour, along.CONTOUR_HOP)
-    assert placed.track.name == "Ann | Lead Vocals" and placed.close == "Bea | Backing Vocals"
+    contour = sung(notes(next(t for t in tracks if t.name == "Ann | Lead Vocals")))
+    placed = tab.place(tracks, contour)
+    assert placed.track == "Ann | Lead Vocals" and placed.close == "Bea | Backing Vocals"
 
     tracks = tab.tracks(gp(tmp_path / "song.gp", {**band, "Bea": voice, "Ann": doubled}))  # names say nothing
-    assert tab.place(tracks, contour, along.CONTOUR_HOP).track.name == "Bea"  # the longest
+    assert tab.place(tracks, contour).track == "Bea"  # the longest
 
     tracks = tab.tracks(gp(tmp_path / "song.gp", {**band, **names}))
-    placed = tab.place(tracks, contour, along.CONTOUR_HOP, named="bea")
-    assert placed.track.name == "Bea | Backing Vocals" and placed.close is None
-    assert tab.place(tracks, contour, along.CONTOUR_HOP, named="bass") is None  # it doesn't follow the singer
+    placed = tab.place(tracks, contour, named="bea")
+    assert placed.track == "Bea | Backing Vocals" and placed.close is None
+    assert tab.place(tracks, contour, named="bass") is None  # it doesn't follow the singer
     with pytest.raises(tab.TabError, match="none of its tracks is named “piano”; they are “Bass”"):
-        tab.place(tracks, contour, along.CONTOUR_HOP, named="piano")
+        tab.place(tracks, contour, named="piano")
 
 
 def test_a_tab_of_another_song_isnt_laid(tmp_path, rng):
     tracks = tab.tracks(gp(tmp_path / "song.gp", song()))
     other = [(k * 0.4, k * 0.4 + 0.4, rng.choice([-12, -10, -7, -5, -3])) for k in range(70)]
-    assert tab.place(tracks, heard(other, 30), along.CONTOUR_HOP) is None
-    assert tab.place(tracks, [None] * 1000, along.CONTOUR_HOP) is None
+    assert tab.place(tracks, heard(other, 30)) is None
+    assert tab.place(tracks, [None] * 1000) is None
 
 
 def test_shed_reference_takes_a_tab_and_singing_along_goes_by_its_notes(harbor, tmp_path):
@@ -190,7 +195,7 @@ def test_shed_reference_takes_a_tab_and_singing_along_goes_by_its_notes(harbor, 
     tracks = tab.tracks(file)
     folder = harbor.library.root / "Harbor Lights"
     kept = json.loads((folder / ".reference.json").read_text())
-    kept["contour"] = heard([(a + 2.0, b + 2.0, p - 69) for a, b, p in tracks[1].notes], 28)
+    kept["contour"] = heard([(a + 2.0, b + 2.0, p - 69) for a, b, p in notes(tracks[1])], 28)
     (folder / ".reference.json").write_text(json.dumps(kept))
 
     result = harbor("reference", "harbor", "--tab", str(file))
@@ -232,7 +237,7 @@ def test_shed_reference_takes_the_track_you_name(harbor, tmp_path, rng):
     file = gp(tmp_path / "harbor.gp", {**band, "Bea | Backing Vocals": doubled, "Ann | Lead Vocals": voice})
     folder = harbor.library.root / "Harbor Lights"
     kept = json.loads((folder / ".reference.json").read_text())
-    kept["contour"] = sung(tab.tracks(file)[3].notes)
+    kept["contour"] = sung(notes(tab.tracks(file)[3]))
     (folder / ".reference.json").write_text(json.dumps(kept))
 
     shown = text(harbor("reference", "harbor", "--tab", str(file)))

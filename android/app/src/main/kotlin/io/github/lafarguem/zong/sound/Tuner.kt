@@ -45,7 +45,7 @@ class Tuner(private val microphone: Microphone, private val settings: SharedPref
             unread += size
             if (count >= LISTEN && unread >= EVERY) {
                 unread = 0
-                val found = tuned(latest.asList(), RATE.toUInt(), tuning, only?.toUInt())
+                val found = tuned(latest.bytes(), RATE.toUInt(), tuning, only?.toUInt())
                 val now = System.nanoTime()
                 if (found != null) readAt = now
                 if (found != null || now - readAt > KEEP_NS) main.post { if (listening != null) reading = found }

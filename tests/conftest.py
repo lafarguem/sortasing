@@ -13,6 +13,16 @@ from zong.lyrics import words
 from zong.rating import Metrics
 
 
+def hearing(window, note: float, sure: float) -> bytes:
+    """What the pitch tracker answers (rmvpe.salience()) when it hears this note all along (semitones from A440), as sure as
+    that: it's between two of the pitches it knows, 20 cents apart, and the core reads it from how likely each is."""
+    at = (note * 100 + 1200 * np.log2(44) - 1997.3794084376191) / 20
+    under, share = int(at), at - int(at)
+    likely = np.zeros((window.moments, 360), "<f4")
+    likely[:, under], likely[:, under + 1] = sure * min(1, (1 - share) / share), sure * min(1, share / (1 - share))
+    return likely.tobytes()
+
+
 @pytest.fixture(autouse=True)
 def own_settings(tmp_path, monkeypatch):
     """Keep every test off your own config.toml and ZONG_* variables, so how you set up

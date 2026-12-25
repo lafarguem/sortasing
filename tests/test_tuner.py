@@ -11,7 +11,19 @@ import pytest
 from rich.console import Console
 from typer.testing import CliRunner
 
-from zong import cli, terminal, tuner
+from zong import cli, terminal, tuner, zong_core
+
+STANDARD = tuner.TUNINGS[0]
+
+
+def heard(samples: np.ndarray, rate: int) -> float | None:
+    """In semitones from A440."""
+    reading = tuner.read(samples, rate, STANDARD)
+    return reading and STANDARD.notes[reading.string] + reading.cents / 100
+
+
+def reading(string: int, cents: float) -> zong_core.Tuned:
+    return zong_core.Tuned(string=string, cents=cents, nearest="")
 
 
 def pluck(note: float, rate: int = 48_000, seconds: float = 0.6, fundamental: float = 1.0, noise: float = 0.0,
@@ -25,7 +37,6 @@ def pluck(note: float, rate: int = 48_000, seconds: float = 0.6, fundamental: fl
 
 
 def test_notes_are_counted_from_a440():
-    assert [tuner.semitones(note) for note in ("A4", "E2", "C4", "F♯3", "B♭3", "Eb2")] == [0, -29, -9, -15, -11, -30]
     assert tuner.TUNINGS[0].name == "Standard" and tuner.TUNINGS[0].notes == [-29, -24, -19, -14, -10, -5]
 
 
@@ -56,7 +67,7 @@ def test_a_name_that_could_be_several_tunings_or_none_says_which():
 def test_every_string_is_read_to_a_few_cents(tuning, rate):
     for note in tuning.notes:
         for off in (-0.4, 0.03):
-            assert tuner.heard(pluck(note + off, rate), rate) == pytest.approx(note + off, abs=0.03)
+            assert heard(pluck(note + off, rate), rate) == pytest.approx(note + off, abs=0.03)
 
 
 def test_a_string_is_read_through_a_small_microphone_and_a_rooms_noise():
@@ -64,7 +75,7 @@ def test_a_string_is_read_through_a_small_microphone_and_a_rooms_noise():
     # of their fundamental, and mustn't be read an octave up; nor, with noise over them, an octave down.
     for note in tuner.TUNINGS[0].notes + [-33]:  # and Drop C's lowest
         for seed in range(3):
-            read = tuner.heard(pluck(note, fundamental=0.05, noise=0.01, seed=seed), 48_000)
+            read = heard(pluck(note, fundamental=0.05, noise=0.01, seed=seed), 48_000)
             assert read == pytest.approx(note, abs=0.04)
 
 
@@ -79,40 +90,33 @@ def bright(note: float, odd: float = 1.0, rate: int = 48_000, seconds: float = 0
 
 def test_a_string_with_faint_odd_partials_isnt_read_an_octave_up():
     for note in tuner.TUNINGS[0].notes:
-        assert tuner.heard(bright(note, odd=0.15), 48_000) == pytest.approx(note, abs=0.1)
+        assert heard(bright(note, odd=0.15), 48_000) == pytest.approx(note, abs=0.1)
 
 
 def test_a_string_is_read_while_the_one_plucked_before_still_rings():
     notes = tuner.TUNINGS[0].notes
     for note, before in zip(notes[1:], notes):  # going up the strings, the one below a quarter as loud
-        assert tuner.heard(bright(note) + 0.25 * bright(before), 48_000) == pytest.approx(note, abs=0.1)
+        assert heard(bright(note) + 0.25 * bright(before), 48_000) == pytest.approx(note, abs=0.1)
     for note, before in zip(notes, notes[1:]):  # and going down them
-        assert tuner.heard(bright(note) + 0.25 * bright(before), 48_000) == pytest.approx(note, abs=0.1)
+        assert heard(bright(note) + 0.25 * bright(before), 48_000) == pytest.approx(note, abs=0.1)
 
 
 def test_silence_noise_and_a_strummed_chord_arent_read_as_a_string():
     rate = 48_000
-    assert tuner.heard(np.zeros(rate, np.float32), rate) is None
-    assert tuner.heard(0.05 * np.random.default_rng(1).standard_normal(rate).astype(np.float32), rate) is None
-    assert tuner.heard(sum(pluck(note) for note in tuner.TUNINGS[0].notes), rate) is None
-    assert tuner.heard(pluck(-29)[:4_000], rate) is None  # too little heard yet
-
-
-def test_one_misreading_doesnt_move_the_needle(monkeypatch):
-    read = iter([110.0, 220.0, 110.0, None, None, 110.0])
-    monkeypatch.setattr(tuner, "pitch", lambda samples, rate: next(read))
-    assert tuner.heard(np.zeros(48_000, np.float32), 48_000) == pytest.approx(-24)  # A2, not the A3 read once
-    assert tuner.heard(np.zeros(48_000, np.float32), 48_000) is None  # read once in three: not enough
+    assert heard(np.zeros(rate, np.float32), rate) is None
+    assert heard(0.05 * np.random.default_rng(1).standard_normal(rate).astype(np.float32), rate) is None
+    assert heard(sum(pluck(note) for note in tuner.TUNINGS[0].notes), rate) is None
+    assert heard(pluck(-29)[:4_000], rate) is None  # too little heard yet
 
 
 def test_whats_heard_is_set_against_the_nearest_string_or_the_one_picked():
-    standard, drop_d = tuner.find("standard"), tuner.find("drop d")
-    reading = tuner.read(standard, -24.12)
-    assert reading.string == 1 and reading.cents == pytest.approx(-12)
-    assert tuner.read(standard, -30.9).string == 0  # a low E on its way down to D: still the 6th string
-    assert tuner.read(drop_d, -30.9) == tuner.Reading(0, pytest.approx(10))
-    picked = tuner.read(standard, -21.0, string=1)  # nearer the D string, but it's the A string being wound up
-    assert picked.string == 1 and picked.cents == pytest.approx(300)
+    drop_d = tuner.find("drop d")
+    read = lambda note, tuning=STANDARD, string=None: tuner.read(pluck(note), 48_000, tuning, string)  # noqa: E731
+    assert read(-24.12).string == 1 and read(-24.12).cents == pytest.approx(-12, abs=3)
+    assert read(-30.9).string == 0  # a low E on its way down to D: still the 6th string
+    assert read(-30.9, drop_d).string == 0 and read(-30.9, drop_d).cents == pytest.approx(10, abs=3)
+    picked = read(-21.0, string=1)  # nearer the D string, but it's the A string being wound up
+    assert picked.string == 1 and picked.cents == pytest.approx(300, abs=3)
 
 
 def test_the_tuner_says_which_way_to_turn():
@@ -129,13 +133,13 @@ def plain(rows) -> list[str]:
 
 def test_the_terminal_shows_the_strings_and_where_you_are_on_a_bar():
     drop_d = tuner.find("drop d")
-    shown = plain(tuner.rows(drop_d, tuner.Reading(1, -25)))
+    shown = plain(tuner.rows(drop_d, reading(1, -25)))
     assert shown[0] == "Tuner  Drop D"
     assert shown[2].split() == ["6", "D2", "5", "A2", "4", "D3", "3", "G3", "2", "B3", "1", "E4"]
     bar = shown[4].strip("♭♯ ")
     assert len(bar) == 41 and bar.index("●") == 10 and bar[20] == "┼"  # halfway to 50¢ flat
     assert shown[5].split(maxsplit=1) == ["A2", "tune up ↑ (25¢ flat)"]
-    assert plain(tuner.rows(drop_d, tuner.Reading(0, 400)))[4].strip("♭♯ ").index("●") == 40  # off the bar's end
+    assert plain(tuner.rows(drop_d, reading(0, 400)))[4].strip("♭♯ ").index("●") == 40  # off the bar's end
 
     waiting = tuner.rows(drop_d, None)
     assert "●" not in waiting[4].plain and waiting[5].plain.strip() == "Pluck a string…"
@@ -199,17 +203,17 @@ def test_a_microphone_that_cant_be_listened_to_is_passed_over(monkeypatch):
 
 def test_the_string_you_are_on_is_colored_by_how_far_off_it_is():
     def color(cents):
-        strings = tuner.rows(tuner.TUNINGS[0], tuner.Reading(2, cents))[2]
+        strings = tuner.rows(tuner.TUNINGS[0], reading(2, cents))[2]
         return next(str(span.style) for span in strings.spans if strings.plain[span.start:span.end] == "D3")
 
     assert [color(cents) for cents in (-4, 12, -30)] == ["bold green", "bold yellow", "bold red"]
 
 
 def test_the_phone_is_told_the_string_and_which_way_to_go():
-    assert tuner.state(tuner.find("standard"), None) is None
-    assert tuner.state(tuner.find("standard"), -24.12) == {"string": 1, "cents": -12.0, "heard": "A2",
-                                                           "advice": "tune up ↑ (12¢ flat)"}
-    assert tuner.state(tuner.find("standard"), -21.0, 1)["heard"] == "C3"
+    assert tuner.state(None) is None
+    assert tuner.state(zong_core.Tuned(string=1, cents=-12.04, nearest="A2")) == {
+        "string": 1, "cents": -12.0, "heard": "A2", "advice": "tune up ↑ (12¢ flat)"}
+    assert tuner.state(tuner.read(pluck(-21), 48_000, STANDARD, 1))["heard"] == "C3"  # the string picked is far from it
 
 
 def tuned(monkeypatch, *args, interactive=True):

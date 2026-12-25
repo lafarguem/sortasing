@@ -116,10 +116,10 @@ def test_no_singing_means_no_pitch_rating():
 
 @needs_rmvpe
 def test_singing_is_told_from_talking_and_from_an_instrument_alone():
-    import librosa
+    from scipy.signal import resample_poly
 
     rng, guitar = random.Random(3), strums(40, bpm=100)
-    at_16k = lambda samples: librosa.resample(samples, orig_sr=SR, target_sr=16_000)
+    at_16k = lambda samples: resample_poly(samples, 16_000, SR).astype(np.float32)
     assert rating.sings(at_16k(sung_notes(40, 3, rng) + guitar))
     assert not rating.sings(at_16k(spoken(40, rng) + guitar))
     assert not rating.sings(at_16k(spoken(40, rng)))

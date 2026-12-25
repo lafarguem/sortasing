@@ -5,23 +5,23 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from conftest import hearing
 from test_melody import LINES, sing
 
-from zong import along, rating, rmvpe
+from zong import along, melody, rating, rmvpe
 
 
 @pytest.fixture
 def voice(monkeypatch):
-    """What the pitch tracker hears: `note` (semitones from A440), `sure` of it, in windows whose lengths are
-    kept in `heard`."""
+    """What the pitch tracker hears: `note` (semitones from A440), `sure` of it, in windows as many moments long
+    as kept in `heard`."""
     voice = SimpleNamespace(note=0.0, sure=0.9, heard=[])
 
-    def pitch(samples, device=None):
-        voice.heard.append(len(samples))
-        frames = len(samples) // 160 + 1
-        return np.full(frames, 440 * 2 ** (voice.note / 12)), np.full(frames, voice.sure)
+    def salience(window, device=None):
+        voice.heard.append(window.moments)
+        return hearing(window, voice.note, voice.sure)
 
-    monkeypatch.setattr(rmvpe, "pitch", pitch)
+    monkeypatch.setattr(rmvpe, "salience", salience)
     return voice
 
 
@@ -50,21 +50,21 @@ def test_only_the_latest_half_second_is_listened_to(voice):
     live = along.Live(48_000)
     for _ in range(20):
         live.feed(hum(0.06))
-    assert max(voice.heard) <= 0.52 * 16_000 + 1
+    assert max(voice.heard) <= 64  # 0.52 s, lengthened to what the tracker takes
 
 
 def test_a_voice_its_unsure_of_is_told_apart_and_none_isnt_read(voice):
     live = along.Live(44_100)
     voice.sure = 0.3
     assert {(pitch, sure) for _, pitch, sure in live.feed(hum(0.3, 44_100))} == {(0.0, 0.3)}
-    assert along.FAINT <= 0.3 < along.SURE
+    assert 0.3 < along.SURE
     voice.sure = 0.1
     assert {pitch for _, pitch, _ in live.feed(hum(0.3, 44_100))} == {None}
 
 
 def test_a_silent_microphone_isnt_given_to_the_tracker(voice):
     live = along.Live(48_000)
-    assert {pitch for _, pitch, _ in live.feed(np.zeros(24_000, np.float32))} == {None}
+    assert {pitch for _, pitch, _ in live.feed(np.zeros(24_000, np.float32))} == set()
     assert voice.heard == []
 
 
@@ -77,10 +77,11 @@ def test_the_lines_come_with_when_theyre_sung():
 
 
 def test_the_melody_moves_to_the_octave_your_voice_sits_in():
-    assert along.octaves([0.0, 2.0, None, 4.0], register=-11.0) == -1
-    assert along.octaves([0.0, 2.0, None, 4.0], register=3.0) == 0
-    assert along.octaves([0.0, 2.0], register=None) == 0
-    assert along.octaves([None], register=5.0) == 0
+    take = lambda *pitches: melody.Melody([], [], [(i, i + 1, pitch) for i, pitch in enumerate(pitches)], None)  # noqa: E731
+    assert along.octaves([0.0, 2.0, None, 4.0], [take(-14.0, -11.0), take(-8.0)]) == -1
+    assert along.octaves([0.0, 2.0, None, 4.0], [take(3.0)]) == 0
+    assert along.octaves([0.0, 2.0], []) == 0
+    assert along.octaves([None], [take(5.0)]) == 0
 
 
 def test_a_session_gives_the_page_a_song_and_reads_what_it_hears(voice, tmp_path):

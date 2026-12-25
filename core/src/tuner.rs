@@ -1,6 +1,7 @@
-//! Tuning a guitar, as tuner.py does it on the Mac, which says how and why: which string of the tuning is ringing, and how
+//! Tuning a guitar (tuner.py says how and why): which string of the tuning is ringing, and how
 //! far from it.
 
+use crate::sound::floats;
 use realfft::{RealFftPlanner, num_complex::Complex};
 
 const LOWEST_HZ: f64 = 55.0;
@@ -13,6 +14,9 @@ const UNCLEAR: f64 = 0.3; // how unlike itself the sound may be a period later, 
 const AS_CLEAR: f64 = 0.15; // the period is the first lag this near the one it's most like itself at…
 const CLEARER: f64 = 0.03; // …unless it's this much more like itself at twice that lag
 const SILENCE: f64 = 1e-4;
+const IN_TUNE_CENTS: f64 = 5.0;
+const NEAR_CENTS: f64 = 15.0;
+const NOTES: [&str; 12] = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 
 const TUNINGS: [(&str, &str); 12] = [
     ("Standard", "E2 A2 D3 G3 B3 E4"),
@@ -34,32 +38,57 @@ pub struct Tuning {
     pub name: String,
     /// The notes of the open strings, from the lowest.
     pub strings: Vec<String>,
+    /// The same, in semitones from A440.
+    pub notes: Vec<i32>,
+}
+
+#[derive(Clone, Copy, uniffi::Record)]
+pub struct TunerLimits {
+    /// How much of the latest sound tuned() is to be given.
+    pub seconds: f64,
+    pub in_tune_cents: f64,
+    pub near_cents: f64,
 }
 
 /// What's heard, against a tuning.
-#[derive(Clone, Copy, Debug, uniffi::Record)]
+#[derive(Clone, Debug, uniffi::Record)]
 pub struct Tuned {
     /// Which of the tuning's strings, from 0: the lowest.
     pub string: u32,
     /// How far over its note you are (sharp); under it (flat) if negative.
     pub cents: f64,
+    /// The nearest note to what's heard.
+    pub nearest: String,
+}
+
+#[uniffi::export]
+pub fn tuner_limits() -> TunerLimits {
+    TunerLimits { seconds: LISTEN_SECONDS, in_tune_cents: IN_TUNE_CENTS, near_cents: NEAR_CENTS }
 }
 
 #[uniffi::export]
 pub fn tunings() -> Vec<Tuning> {
-    TUNINGS.map(|(name, strings)| Tuning { name: name.into(), strings: strings.split(' ').map(Into::into).collect() }).into()
+    TUNINGS.map(|(name, strings)| {
+        let strings: Vec<String> = strings.split(' ').map(Into::into).collect();
+        Tuning { name: name.into(), notes: strings.iter().map(|note| semitones(note)).collect(), strings }
+    }).into()
 }
 
-/// The string ringing at the end of these samples: `only` that one, or the tuning's nearest. None if none is clear.
+/// The string ringing at the end of these samples (32-bit floats, as bytes): `only` that one, or the tuning's nearest. None if none is clear.
 #[uniffi::export]
-pub fn tuned(samples: &[f32], rate: u32, tuning: &Tuning, only: Option<u32>) -> Option<Tuned> {
-    let sounding = heard(samples, f64::from(rate))?;
-    let away = |note: &String| sounding - f64::from(semitones(note));
+pub fn tuned(samples: &[u8], rate: u32, tuning: &Tuning, only: Option<u32>) -> Option<Tuned> {
+    let sounding = heard(&floats(samples), f64::from(rate))?;
+    let away = |note: &i32| sounding - f64::from(*note);
     let string = match only {
         Some(string) => string as usize,
-        None => (0..tuning.strings.len()).min_by(|&a, &b| away(&tuning.strings[a]).abs().total_cmp(&away(&tuning.strings[b]).abs()))?,
+        None => (0..tuning.notes.len()).min_by(|&a, &b| away(&tuning.notes[a]).abs().total_cmp(&away(&tuning.notes[b]).abs()))?,
     };
-    Some(Tuned { string: string as u32, cents: 100.0 * away(tuning.strings.get(string)?) })
+    Some(Tuned { string: string as u32, cents: 100.0 * away(tuning.notes.get(string)?), nearest: name(sounding) })
+}
+
+fn name(sounding: f64) -> String {
+    let from_c0 = sounding.round() as i32 + 57;
+    format!("{}{}", NOTES[from_c0.rem_euclid(12) as usize], from_c0.div_euclid(12))
 }
 
 /// A note written like "E2", "F♯3" or "B♭3", in semitones from A440.
@@ -81,8 +110,12 @@ fn heard(samples: &[f32], rate: f64) -> Option<f64> {
         .filter_map(|end| pitch(&samples[end - window..end], rate))
         .collect();
     read.sort_by(f64::total_cmp);
-    let middle = match read.len() { 3 => read[1], 2 => (read[0] + read[1]) / 2.0, _ => return None };
-    Some(12.0 * (middle / 440.0).log2())
+    middle(&read).map(|hz| 12.0 * (hz / 440.0).log2())
+}
+
+/// One misreading, as a string is plucked, doesn't make the needle jump.
+fn middle(read: &[f64]) -> Option<f64> {
+    match *read { [_, middle, _] => Some(middle), [one, other] => Some((one + other) / 2.0), _ => None }
 }
 
 /// The pitch of a string ringing through these samples, in Hz.
@@ -190,4 +223,21 @@ fn bottom(even: &[f64], lag: usize, longest: usize) -> f64 {
     let bend = (t2 * (s2 * s0 - s1 * s1) - s3 * (t1 * s0 - s1 * t0) + s2 * (t1 * s1 - s2 * t0)) / whole;
     let slope = (s4 * (t1 * s0 - t0 * s1) - t2 * (s3 * s0 - s1 * s2) + s2 * (s3 * t0 - t1 * s2)) / whole;
     if bend > 0.0 { (-slope / (2.0 * bend)).clamp(-(reach as f64), reach as f64) } else { 0.0 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notes_are_counted_from_a440() {
+        assert_eq!(["A4", "E2", "C4", "F♯3", "B♭3", "E♭2"].map(semitones), [0, -29, -9, -15, -11, -30]);
+        assert_eq!([0.2, -29.4, -9.0, -30.0].map(name), ["A4", "E2", "C4", "D♯2"]);
+    }
+
+    #[test]
+    fn one_misreading_doesnt_move_the_needle() {
+        assert_eq!(middle(&[110.0, 110.0, 220.0]), Some(110.0));
+        assert_eq!(middle(&[110.0]), None, "read once in three: not enough");
+    }
 }

@@ -11,9 +11,9 @@ from urllib.parse import unquote
 
 import pytest
 from test_reference import harbor, set_reference, text  # noqa: F401 (a fixture)
-from test_tab import heard
+from test_tab import heard, notes
 
-from zong import references, songsterr, tab
+from zong import references, songsterr, tab, zong_core
 
 GUITAR = [64, 59, 55, 50, 45, 40]  # the highest string first, as Songsterr lists them
 SENT = {"songId": 27, "revisionId": 5184162, "image": "v5-2-1-GEwclkOmjsFXZOxQ", "title": "Harbor Lights",
@@ -41,8 +41,16 @@ def track(bars, name="Singer", tempo=120, **measures):
             "automations": {"tempo": [{"measure": 0, "position": 0, "bpm": tempo, "type": 4}]}}
 
 
+def voice_track(part, name=""):
+    return zong_core.SongsterrTrack(part=part, name=name, tuning=GUITAR, drums=False)
+
+
+def said(track):
+    return [(word.text, word.start, word.end, [(part.text, part.start) for part in word.syllables]) for word in track.words]
+
+
 def read(*payloads):
-    return tab.timed(songsterr.score([(songsterr.Track(k, "", GUITAR, False), p) for k, p in enumerate(payloads)]))
+    return songsterr.tracks([(voice_track(k), p) for k, p in enumerate(payloads)])
 
 
 def test_beats_are_timed_and_notes_read_off_the_strings():
@@ -52,7 +60,7 @@ def test_beats_are_timed_and_notes_read_off_the_strings():
             [beat((1, 12), note(67)), beat((1, 32), note(70), graceNote="beforeBeat"), beat((1, 12), note(67)),
              beat((1, 12), note(69)), beat((3, 4), note(69, tie=True))]]  # triplets; the last carries on the one before
     [voice] = read(track(bars))
-    assert [(round(a, 3), round(b, 3), p) for a, b, p in voice.notes] == [
+    assert [(round(a, 3), round(b, 3), p) for a, b, p in notes(voice)] == [
         (0.0, 0.5, 60), (0.75, 1.0, 62), (1.0, 1.25, 64), (1.25, 2.0, 65),
         (4.0, 4.167, 67), (4.167, 4.333, 67), (4.333, 6.0, 69)]
 
@@ -63,12 +71,12 @@ def test_repeats_play_their_alternate_endings_and_tempo_changes_in_a_bar():
                     m2={"alternateEnding": [3]})
     [voice] = read(payload)
     # Three times through the section: bar 1 (with the repeat sign) on the first two, bar 2 on the third.
-    assert [p for _, _, p in voice.notes] == [60, 62, 60, 62, 60, 64, 65, 67]
+    assert [p for _, _, p in notes(voice)] == [60, 62, 60, 62, 60, 64, 65, 67]
 
     payload = track([[beat((1, 2), note(60)), beat((1, 2), note(62))]] * 2, tempo=60)
     payload["automations"]["tempo"].append({"measure": 1, "position": 2, "bpm": 120, "type": 4})
     [voice] = read(payload)
-    assert [(a, b) for a, b, _ in voice.notes] == [(0, 2), (2, 4), (4, 6), (6, 7)]  # twice as fast halfway in bar 1
+    assert [(a, b) for a, b, _ in notes(voice)] == [(0, 2), (2, 4), (4, 6), (6, 7)]  # twice as fast halfway in bar 1
 
 
 def test_the_bars_are_laid_out_by_the_longest_track():
@@ -76,7 +84,7 @@ def test_the_bars_are_laid_out_by_the_longest_track():
     long = track([[beat((1, 1), note(62))], [beat((1, 2), note(62))], [beat((1, 2), note(64))]], name="Singer",
                  m1={"signature": [2, 4]})
     intro, singer = read(short, long)
-    assert intro.notes == [(0, 2, 60)] and [(a, b) for a, b, _ in singer.notes] == [(0, 2), (2, 3), (3, 4)]
+    assert notes(intro) == [(0, 2, 60)] and [(a, b) for a, b, _ in notes(singer)] == [(0, 2), (2, 3), (3, 4)]
 
 
 def test_what_the_bookmark_sends_is_checked():
@@ -212,7 +220,7 @@ def test_shed_reference_gets_a_tab_from_songsterr(harbor, monkeypatch):
     [_, voice] = read(bass, singer)
     folder = harbor.library.root / "Harbor Lights"
     kept = json.loads((folder / ".reference.json").read_text())
-    kept["contour"] = heard([(a + 2.0, b + 2.0, p - 69) for a, b, p in voice.notes], 28)
+    kept["contour"] = heard([(a + 2.0, b + 2.0, p - 69) for a, b, p in notes(voice)], 28)
     (folder / ".reference.json").write_text(json.dumps(kept))
 
     said = []
@@ -232,8 +240,8 @@ def test_shed_reference_gets_a_tab_from_songsterr(harbor, monkeypatch):
         def server_close(self):
             pass
 
-    sent = iter([[(songsterr.Track(0, "Bass", GUITAR, False), bass)],
-                 [(songsterr.Track(0, "Bass", GUITAR, False), bass), (songsterr.Track(2, "Singer", GUITAR, False), singer)]])
+    sent = iter([[(voice_track(0, "Bass"), bass)],
+                 [(voice_track(0, "Bass"), bass), (voice_track(2, "Singer"), singer)]])
     monkeypatch.setattr(songsterr, "Waiting", Waiting)
     monkeypatch.setattr(songsterr, "download", lambda tab: next(sent))
     monkeypatch.setattr("webbrowser.open", lambda url: True)
@@ -270,11 +278,11 @@ def sung_track():
 
 def test_the_words_under_a_voices_notes_are_read_syllable_by_syllable():
     [voice] = read(sung_track())
-    assert [(word, a, b) for word, a, b, _ in voice.words] == [
+    assert [(word, a, b) for word, a, b, _ in said(voice)] == [
         ("Harbor", 2.0, 3.0), ("lights", 3.5, 4.0), ("are", 4.0, 5.0), ("low now", 5.0, 5.5), ("and", 5.5, 6.0),
         ("I'm", 6.0, 6.5), ("going", 6.5, 7.5), ("home", 7.5, 8.0), ("tonight", 8.0, 10.0)]  # the rest has no note
-    assert voice.words[0][3] == [("Har", 2.0), ("bor", 2.5)] and voice.words[1][3] == []
-    assert voice.words[-1][3] == [("to", 8.0), ("night", 9.0)]
+    assert said(voice)[0][3] == [("Har", 2.0), ("bor", 2.5)] and said(voice)[1][3] == []
+    assert said(voice)[-1][3] == [("to", 8.0), ("night", 9.0)]
     [plain] = read(track([[beat((1, 1), note(60, 1))]]))
     assert plain.words is None
 
@@ -320,15 +328,15 @@ def test_shed_reference_asks_songsterr_before_the_bookmark_and_times_the_lyrics_
     [voice] = read(singer)
     # In the recording, the song starts 2 s in, and each word was heard a fifth of a second before its note.
     line_of = [n for n, line in enumerate(LINES) for _ in words(line)]
-    set_reference(harbor, Melody(LINES, [(w, a + 1.8, b + 1.8, n) for (w, a, b, _), n in zip(voice.words, line_of)],
-                                 [(a + 2.0, b + 2.0, p - 69) for a, b, p in voice.notes], None))
+    set_reference(harbor, Melody(LINES, [(w, a + 1.8, b + 1.8, n) for (w, a, b, _), n in zip(said(voice), line_of)],
+                                 [(a + 2.0, b + 2.0, p - 69) for a, b, p in notes(voice)], None))
     folder = harbor.library.root / "Harbor Lights"
     kept = json.loads((folder / ".reference.json").read_text())
-    kept["contour"] = heard([(a + 2.0, b + 2.0, p - 69) for a, b, p in voice.notes], voice.notes[-1][1] + 4)
+    kept["contour"] = heard([(a + 2.0, b + 2.0, p - 69) for a, b, p in notes(voice)], notes(voice)[-1][1] + 4)
     (folder / ".reference.json").write_text(json.dumps(kept))
     monkeypatch.setattr(songsterr, "find", lambda title, artist=None: [27])
     monkeypatch.setattr(songsterr, "fetch", lambda song_id: songsterr.song(SENT))
-    monkeypatch.setattr(songsterr, "download", lambda tab: [(songsterr.Track(0, "Singer", GUITAR, False), singer)])
+    monkeypatch.setattr(songsterr, "download", lambda tab: [(voice_track(0, "Singer"), singer)])
     monkeypatch.setattr(songsterr, "Waiting", None)  # the bookmark isn't waited for
 
     result = harbor("reference", "harbor", "--songsterr")

@@ -117,14 +117,14 @@ def not_the_melody(tab: str, song: str, track: str | None = None) -> str:
 def keep_tab(songs: Library, song: str, placed, source: str, shown: str, name: str | None = None) -> str:
     """Keeps a tab laid over the song's recording (tab.Placed), from `source` (a file, a link), with the `name` it has
     there: what to say."""
-    songs.set_tab(song, {"file": source, "name": name, "track": placed.track.name, "notes": [list(n) for n in placed.notes],
-                         "share": round(placed.share, 3), "key": placed.key, "tracks": placed.tracks or [],
-                         "words": placed.words or []})
+    words = [[word.text, word.start, word.end, [[part.text, part.start] for part in word.syllables]] for word in placed.words or []]
+    songs.set_tab(song, {"file": source, "name": name, "track": placed.track, "notes": [[n.start, n.end, n.pitch] for n in placed.notes],
+                         "share": round(placed.share, 3), "key": placed.key, "tracks": placed.tracks, "words": words})
     time_lyrics(songs, song)  # by the words under the tab's notes, if it writes them
     key = "" if not placed.key else (f", written {abs(placed.key)} semitone{'' if abs(placed.key) == 1 else 's'} "
                                      f"{'under' if placed.key > 0 else 'over'} the recording (a capo?)")
     close = "" if not placed.close else (f" “{placed.close}” is nearly as close{TRACK_HINT}.")
-    return (f"Singing along to “{song}” now follows “{placed.track.name}” in "
+    return (f"Singing along to “{song}” now follows “{placed.track}” in "
             f"{shown}{key}.{close}")
 
 
@@ -148,7 +148,7 @@ def lay_songsterr(songs: Library, song: str, tab: "songsterr.Song", contour: lis
                   listener: Listener) -> tuple[str | None, str]:
     """Downloads a tab from Songsterr and lays it over the song's recording: what to say if it was kept (else
     None), and why not. Raises tab.TabError."""
-    from zong import along, songsterr
+    from zong import songsterr
     from zong import tab as tabs
 
     shown = f"Songsterr's tab of “{tab.title}”" + (f" by {tab.artist}" if tab.artist else "")
@@ -156,7 +156,7 @@ def lay_songsterr(songs: Library, song: str, tab: "songsterr.Song", contour: lis
     with listener.step("Downloading its tracks from Songsterr…"):
         found = songsterr.download(tab)
     with listener.step("Finding the melody in the tab…"):
-        placed = tabs.place(tabs.timed(songsterr.score(found)), contour, along.CONTOUR_HOP, track)
+        placed = tabs.place(songsterr.tracks(found), contour, track)
     if placed is None:
         return None, not_the_melody(shown, song, track)
     name = f"{tab.title} by {tab.artist}" if tab.artist else tab.title
@@ -194,7 +194,7 @@ def sings_something_else(songs: Library, song: str, sung: melody.Melody) -> tupl
 
 def refresh_tabs(songs: Library, listener: Listener) -> None:
     """Gets again the tabs from Songsterr that were kept before Zong read the words under their notes."""
-    from zong import along, songsterr
+    from zong import songsterr
     from zong import tab as tabs
 
     for song in sung_along(songs):
@@ -206,9 +206,9 @@ def refresh_tabs(songs: Library, listener: Listener) -> None:
         try:
             with listener.step(f"Getting the lyrics from Songsterr's tab of “{song}”…"):
                 tab = songsterr.fetch(song_id)
-                found = tabs.timed(songsterr.score(songsterr.download(tab)))
+                found = songsterr.tracks(songsterr.download(tab))
                 named = kept.get("track") if any(t.name == kept.get("track") for t in found) else None
-                placed = tabs.place(found, reference.contour, along.CONTOUR_HOP, named)
+                placed = tabs.place(found, reference.contour, named)
         except tabs.TabError as e:
             listener.tab_words_failed(song, str(e))
             continue
@@ -233,7 +233,7 @@ def to_sing_along(songs: Library, song: str) -> "along.Song":
     reference = songs.reference(song)
     sung = [t.melody for t in songs.takes_of(song, melody=True) if t.melody]
     return along.Song(song, lines_shown(reference), reference.contour,
-                      along.octaves(reference.contour, along.register(sung[-RECENT_REGISTER:])),
+                      along.octaves(reference.contour, sung[-RECENT_REGISTER:]),
                       reference.band, reference.voice, reference.tab["notes"] if reference.tab else None)
 
 

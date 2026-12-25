@@ -500,7 +500,7 @@ class _Handler(BaseHTTPRequestHandler):
         if url.path == "/tune":
             if not self._allowed(self.headers.get(_KEY_HEADER)):
                 return self._json(403, error="this isn't the link `zong serve` shows")
-            return self._json(200, tunings=[{"name": t.name, "strings": list(t.strings)} for t in tuner.TUNINGS],
+            return self._json(200, tunings=[{"name": t.name, "strings": t.strings} for t in tuner.TUNINGS],
                               seconds=tuner.LISTEN_SECONDS, inTune=tuner.IN_TUNE_CENTS, near=tuner.NEAR_CENTS)
         if url.path != "/":
             return self._reply(404, "text/plain", b"Not found")
@@ -743,5 +743,5 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(400, error="that tuning has no such string")
         if body is None or len(body) % 2:
             return self._json(400, error="that isn't the page's audio")
-        sounding = tuner.heard(np.frombuffer(body, "<i2").astype(np.float32) / 32768, rate)
-        self._json(200, reading=tuner.state(tuning, sounding, string))
+        sound = np.frombuffer(body, "<i2").astype(np.float32) / 32768
+        self._json(200, reading=tuner.state(tuner.read(sound, rate, tuning, string)))

@@ -1,4 +1,4 @@
-//! Which song it is, by what Genius finds for its words The apps do the searching.
+//! Which song it is, by what Genius finds for its words, and its lyrics, in Genius's page of it. The apps do the asking.
 
 use crate::lyrics::words;
 
@@ -100,6 +100,109 @@ fn plain(title: &str) -> String {
         rest = &rest[end + 1..];
     }
     (kept + rest).split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The lyrics in a song's page, line by line, without the headings ("[Chorus]"): the text of the elements marked
+/// `data-lyrics-container`, a line ending at each <br>, but for a header and ads marked `data-exclude-from-selection`. None if it has
+/// none (an instrumental, or a page written another way).
+#[uniffi::export]
+pub fn lyrics_in(page: &str) -> Vec<String> {
+    #[derive(PartialEq)]
+    enum In { Lyrics, LeftOut, Other }
+
+    let mut open = Vec::new(); // each element we're in
+    let mut text = String::new();
+    let mut rest = page;
+    while !rest.is_empty() {
+        let reading = open.contains(&In::Lyrics) && !open.contains(&In::LeftOut);
+        let Some(tag) = rest.strip_prefix('<').filter(|tag| tag.starts_with(|c: char| c.is_ascii_alphabetic() || matches!(c, '/' | '!' | '?'))) else {
+            let first = rest.chars().next().map_or(0, char::len_utf8); // a "<" that opens nothing
+            let end = rest[first..].find('<').map_or(rest.len(), |end| first + end);
+            if reading {
+                text.push_str(&unescaped(&rest[..end]));
+            }
+            rest = &rest[end..];
+            continue;
+        };
+        if let Some(comment) = tag.strip_prefix("!--") {
+            rest = comment.split_once("-->").map_or("", |(_, after)| after);
+            continue;
+        }
+        let end = tag_end(tag);
+        let (inside, after) = (&tag[..end], tag.get(end + 1..).unwrap_or_default());
+        rest = after;
+        let name: String = inside.trim_start_matches('/').chars().take_while(|c| c.is_ascii_alphanumeric()).collect::<String>().to_lowercase();
+        if inside.starts_with('/') {
+            if !VOID.contains(&name.as_str()) && open.pop() == Some(In::Lyrics) {
+                text.push('\n'); // a line doesn't run on into the next container
+            }
+        } else if name == "br" {
+            if reading {
+                text.push('\n');
+            }
+        } else if matches!(name.as_str(), "script" | "style") {
+            let closing = format!("</{name}");
+            rest = after.find(&closing).map_or("", |at| after[at..].split_once('>').map_or("", |(_, after)| after));
+        } else if !inside.starts_with(['!', '?']) && !inside.ends_with('/') && !VOID.contains(&name.as_str()) {
+            let marked = |mark: &str| attributes(inside).split_whitespace().any(|name| name.split('=').next() == Some(mark));
+            open.push(if marked("data-exclude-from-selection") { In::LeftOut } else if marked("data-lyrics-container") { In::Lyrics } else { In::Other });
+        }
+    }
+    let lines = text.split('\n').map(|line| line.replace('\u{200b}', "").split_whitespace().collect::<Vec<_>>().join(" "));
+    let heading = |line: &str| line.strip_prefix('[').and_then(|line| line.strip_suffix(']')).is_some_and(|line| !line.contains(']'));
+    lines.filter(|line| !line.is_empty() && !heading(line)).collect()
+}
+
+/// Tags that aren't closed.
+const VOID: [&str; 14] = ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr", "param"];
+
+/// Where a tag's ">" is: not one in quotes.
+fn tag_end(tag: &str) -> usize {
+    let mut quote = None;
+    for (i, c) in tag.char_indices() {
+        match (quote, c) {
+            (None, '>') => return i,
+            (None, '"' | '\'') => quote = Some(c),
+            (Some(open), c) if c == open => quote = None,
+            _ => {}
+        }
+    }
+    tag.len()
+}
+
+/// A tag, without what's in quotes in it.
+fn attributes(tag: &str) -> String {
+    let mut quote = None;
+    tag.chars().filter(|&c| match quote {
+        Some(open) => { if c == open { quote = None; } false }
+        None if matches!(c, '"' | '\'') => { quote = Some(c); false }
+        None => true,
+    }).collect()
+}
+
+/// A page's text, its characters written out ("&amp;" is "&").
+fn unescaped(text: &str) -> String {
+    let (mut plain, mut rest) = (String::new(), text);
+    while let Some(start) = rest.find('&') {
+        plain.push_str(&rest[..start]);
+        rest = &rest[start..];
+        let known = rest.find(';').and_then(|end| Some((character(&rest[1..end])?, end)));
+        plain.push(known.map_or('&', |(c, _)| c));
+        rest = &rest[known.map_or(1, |(_, end)| end + 1)..];
+    }
+    plain + rest
+}
+
+fn character(name: &str) -> Option<char> {
+    if let Some(number) = name.strip_prefix('#') {
+        let code = number.strip_prefix(['x', 'X']).map_or_else(|| number.parse().ok(), |hex| u32::from_str_radix(hex, 16).ok());
+        return code.and_then(char::from_u32);
+    }
+    Some(match name {
+        "amp" => '&', "lt" => '<', "gt" => '>', "quot" => '"', "apos" => '\'', "nbsp" => '\u{a0}',
+        "lsquo" => '‘', "rsquo" => '’', "ldquo" => '“', "rdquo" => '”', "hellip" => '…', "ndash" => '–', "mdash" => '—',
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

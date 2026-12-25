@@ -1,5 +1,5 @@
-//! The same as zong's Python: what expected.py wrote down (your pitch as you sing, and strings), and what the rating and the
-//! recognition gave before they were done here (rated.json).
+//! The same as zong's Python gave for all this before it was done here: your pitch as you sing and strings (expected.json), the
+//! rating and the recognition (rated.json).
 
 use serde_json::Value;
 use zong_core::{Heard, HeardWord, Known, Live, Melody, Note, Sung, Wav, compare, held, matches, mend, outline, pitch, scores, tuned, tunings, usual_marks};
@@ -12,6 +12,10 @@ fn floats(value: &Value) -> Vec<f32> {
     value.as_array().unwrap().iter().map(|x| x.as_f64().unwrap() as f32).collect()
 }
 
+fn bytes(value: &Value) -> Vec<u8> {
+    floats(value).iter().flat_map(|x| x.to_le_bytes()).collect()
+}
+
 fn furthest(a: &[f32], b: &[f32]) -> f32 {
     assert_eq!(a.len(), b.len());
     a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max)
@@ -22,10 +26,10 @@ fn a_voice_is_read_the_same() {
     let expected = expected();
     let live = Live::new(48_000);
     assert!(live.look().is_none());
-    live.hear(&floats(&expected["voice"]));
+    live.hear(&bytes(&expected["voice"]));
     let window = live.look().unwrap();
-    assert!(furthest(&window.picture, &floats(&expected["mel"])) < 0.02);
-    let read = live.read(&floats(&expected["salience"]));
+    assert!(furthest(&window.picture.chunks_exact(4).map(|x| f32::from_le_bytes(x.try_into().unwrap())).collect::<Vec<_>>(), &floats(&expected["mel"])) < 0.02);
+    let read = live.read(&bytes(&expected["salience"]));
     let theirs = expected["read"].as_array().unwrap();
     assert_eq!(read.len(), theirs.len());
     for (ours, theirs) in read.iter().zip(theirs) {
@@ -38,11 +42,11 @@ fn a_voice_is_read_the_same() {
 #[test]
 fn strings_are_heard_the_same() {
     for string in expected()["strings"].as_array().unwrap() {
-        let heard = tuned(&floats(&string["sound"]), 16_000, &tunings()[0], None).unwrap();
+        let heard = tuned(&bytes(&string["sound"]), 16_000, &tunings()[0], None).unwrap();
         assert_eq!(u64::from(heard.string), string["string"].as_u64().unwrap());
         assert!((heard.cents - string["cents"].as_f64().unwrap()).abs() < 0.11, "{heard:?} {}", string["cents"]);
     }
-    assert!(tuned(&[0.0; 24_000], 48_000, &tunings()[0], None).is_none());
+    assert!(tuned(&[0; 96_000], 48_000, &tunings()[0], None).is_none());
 }
 
 /// A melody whose notes last from 0.3 to 0.7 s.

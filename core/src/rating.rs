@@ -13,6 +13,11 @@ pub fn median(values: &[f64]) -> f64 {
     if sorted.len() % 2 == 1 { sorted[half] } else { (sorted[half - 1] + sorted[half]) / 2.0 }
 }
 
+/// To the hundredth, as times are kept: the nearest to what it is, not to what it is times a hundred.
+pub fn hundredths(value: f64) -> f64 {
+    format!("{value:.2}").parse().unwrap_or(value)
+}
+
 /// Where notes are held for that long: the first moment, and the one after the last, of each.
 #[uniffi::export]
 pub fn held(cents: &[f64], voiced: &[bool], seconds: f64) -> Vec<Vec<u32>> {

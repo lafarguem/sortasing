@@ -944,7 +944,6 @@ def _set_tab(songs: Library, song: str, file: Path | Literal["songsterr"] | None
     """Lays a tab's melody over the song's reference recording, to sing along to its notes: a Guitar Pro file's, or
     one from Songsterr; None goes back to the melody heard in the recording. `track`: only its tracks with that in
     their name."""
-    from zong import along
     from zong import tab as tabs
 
     current = songs.reference(song)
@@ -965,7 +964,7 @@ def _set_tab(songs: Library, song: str, file: Path | Literal["songsterr"] | None
         return
     try:
         with console.status("Finding the melody in the tab…"):
-            placed = tabs.place(tabs.tracks(file), current.contour, along.CONTOUR_HOP, track)
+            placed = tabs.place(tabs.tracks(file), current.contour, track)
     except tabs.TabError as e:
         console.print(f"[red]Can't read {escape(file.name)}: {escape(str(e))}.[/red]")
         raise typer.Exit(1)

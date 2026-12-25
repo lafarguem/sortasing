@@ -1,7 +1,7 @@
-//! Your pitch as you sing (along.Live and rmvpe.pitch() on the Mac): each hundredth of a second is read once, a little
-//! after it. The tracker itself is a neural network the app runs, between look() and read().
+//! Your pitch as you sing (along.py says how it was chosen): each hundredth of a second is read once, a little after it. The
+//! tracker itself is a neural network the app runs, between look() and read().
 
-use crate::{mel::{Mel, RATE}, sound::{Resampler, floats, level}};
+use crate::{mel::{Mel, RATE}, sound::{Resampler, bytes, floats, level}};
 use std::{collections::VecDeque, sync::Mutex};
 
 const WINDOW_SECONDS: f64 = 0.5; // of the latest sound given to the tracker each time
@@ -11,10 +11,10 @@ const FAINT: f32 = 0.2; // how sure the tracker must be of a voice
 const PITCHES: usize = 360; // it tells apart, 20 cents from one to the next…
 const LOWEST_CENTS: f64 = 1997.3794084376191; // …from this far over 10 Hz
 
-/// What the tracker is to be given: 128 bands, each `moments` long.
+/// What the tracker is to be given: 128 bands, each `moments` long, in 32-bit floats, as bytes.
 #[derive(uniffi::Record)]
 pub struct Window {
-    pub picture: Vec<f32>,
+    pub picture: Vec<u8>,
     pub moments: u32,
 }
 
@@ -53,8 +53,9 @@ impl Live {
         Self { rate, resampler: Resampler::new(rate, RATE), mel: Mel::new(), heard: Mutex::default() }
     }
 
-    /// Takes in what was just heard.
-    pub fn hear(&self, samples: &[f32]) {
+    /// Takes in what was just heard: samples in 32-bit floats, as bytes.
+    pub fn hear(&self, samples: &[u8]) {
+        let samples = floats(samples);
         let mut heard = self.heard.lock().unwrap();
         heard.count += samples.len();
         heard.latest.extend(samples);
@@ -82,15 +83,16 @@ impl Live {
         let mut sound = self.resampler.apply(&window);
         level(&mut sound);
         let (picture, moments) = self.mel.of(&sound);
-        Some(Window { picture, moments: moments as u32 })
+        Some(Window { picture: bytes(&picture), moments: moments as u32 })
     }
 
-    /// The moments now read, from the tracker's answer: how likely each pitch is, moment by moment.
-    pub fn read(&self, salience: &[f32]) -> Vec<Reading> {
+    /// The moments now read, from the tracker's answer: as peaks() takes it.
+    pub fn read(&self, salience: &[u8]) -> Vec<Reading> {
         let mut heard = self.heard.lock().unwrap();
         let Some((first, last)) = heard.looked.take() else { return Vec::new() };
         let from = heard.next.max(first);
         heard.next = last + 1;
+        let salience = floats(salience);
         let moments = salience.chunks_exact(PITCHES).skip(from - first);
         (from..=last).zip(moments).map(|(moment, likely)| {
             let (cents, sure) = peak(likely);
@@ -98,6 +100,13 @@ impl Live {
             Reading { at: moment as f64 / 100.0, pitch, sure }
         }).collect()
     }
+}
+
+/// What the tracker is to be given to read a whole sound: samples at 16 kHz, in 32-bit floats, as bytes.
+#[uniffi::export]
+pub fn picture(samples: &[u8]) -> Window {
+    let (picture, moments) = Mel::new().of(&floats(samples));
+    Window { picture: bytes(&picture), moments: moments as u32 }
 }
 
 /// The pitch, moment by moment: in cents from A440, and how sure the tracker is of it, from 0 to 1.

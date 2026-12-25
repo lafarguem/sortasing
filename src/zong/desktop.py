@@ -644,7 +644,6 @@ class App:
         self._set(title, " ".join(listener.notes))
 
     def _tab(self, title: str, file: str | None = None, track: str | None = None) -> None:
-        from zong import along
         from zong import tab as tabs
 
         listener = Referring(self.say, title)
@@ -660,7 +659,7 @@ class App:
             elif file or source:
                 path = Path(file or source).expanduser()
                 with listener.step("Looking for the melody in the tab…"):
-                    placed = tabs.place(tabs.tracks(path), reference.contour, along.CONTOUR_HOP, track)
+                    placed = tabs.place(tabs.tracks(path), reference.contour, track)
                 said = placed and refs.keep_tab(self.songs, title, placed, lib.tilde(path), path.name)
                 why = refs.not_the_melody(path.name, title, track)
             else:

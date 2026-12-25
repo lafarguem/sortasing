@@ -16,7 +16,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from conftest import SONGS, add_take, mishear, recording
+from conftest import SONGS, add_take, hearing, mishear, recording
 from test_melody import LINES, sing
 
 from zong import along, audio, cli, config, filing, isolate, phone, rmvpe
@@ -401,8 +401,7 @@ def test_the_phone_is_shown_the_lines_closest_to_the_melody_too(zong, phone_take
 @pytest.fixture
 def singing(tmp_path, monkeypatch):
     """`zong serve`'s server, with Harbor Lights to sing along to; the pitch tracker hears an A4, surely."""
-    monkeypatch.setattr(rmvpe, "pitch", lambda samples, device=None: (np.full(len(samples) // 160 + 1, 440.0),
-                                                                      np.full(len(samples) // 160 + 1, 0.9)))
+    monkeypatch.setattr(rmvpe, "salience", lambda window, device=None: hearing(window, 0.0, 0.9))
     songs = Library(tmp_path / "lib")
     cert, key, secret = phone.credentials(tmp_path / "phone")
     (tmp_path / "band.mp3").write_bytes(b"the band")

@@ -37,6 +37,7 @@ jobs:
           uv sync --frozen
           uv run --frozen python -c "from huggingface_hub import hf_hub_download; from zong import rmvpe; hf_hub_download(rmvpe.HF_REPO, rmvpe.WEIGHTS)"
           uv run --frozen pytest
+          cargo test --release --manifest-path core/Cargo.toml
 
   app:
     runs-on: macos-latest

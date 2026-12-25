@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from conftest import SONGS, add_take, mishear, recording
+from conftest import SONGS, add_take, hearing, mishear, recording
 from test_melody import LINES, sing
 
 from zong import config, desktop, filing, isolate, library, models, recorder, references, rmvpe, shelf, songsterr, youtube
@@ -561,20 +561,20 @@ def test_a_newer_version_is_told_of(app, monkeypatch, version, assets, told):
 @pytest.fixture
 def tabbed(harbor, zong, monkeypatch):
     """Harbor Lights with a reference, and Songsterr's tab of it: two singers on the same notes, and a bass."""
-    from test_songsterr import GUITAR, SENT, beat, heard, note, read, track
+    from test_songsterr import SENT, beat, heard, note, notes, read, track, voice_track
 
     tune = [57, 60, 62, 64, 60, 57, 55, 57]
     singer = track([[beat((1, 4), note(tune[(4 * bar + k) % 8], 1)) for k in range(4)] for bar in range(12)])
     bass = track([[beat((1, 2), note(45, 4)), beat((1, 2), note(45, 4))]] * 12)
     [voice] = read(singer)
-    contour = heard([(a + 2.0, b + 2.0, p - 69) for a, b, p in voice.notes], 28)
+    contour = heard([(a + 2.0, b + 2.0, p - 69) for a, b, p in notes(voice)], 28)
     follow = desktop.refs.follow
     monkeypatch.setattr(desktop.refs, "follow", lambda *args: (follow(*args)[0], contour, follow(*args)[2]))
     monkeypatch.setattr(songsterr, "find", lambda title, artist=None: [27])
     monkeypatch.setattr(songsterr, "fetch", lambda song_id: songsterr.song(SENT))
     monkeypatch.setattr(songsterr, "download", lambda tab: [
-        (songsterr.Track(n, name, GUITAR, False), {**notes, "name": name})
-        for n, (name, notes) in enumerate([("Singer", singer), ("Singer 2", singer), ("Bass", bass)])])
+        (voice_track(n, name), {**written, "name": name})
+        for n, (name, written) in enumerate([("Singer", singer), ("Singer 2", singer), ("Bass", bass)])])
     harbor.sent = SENT
     return harbor
 
@@ -741,8 +741,7 @@ def test_a_song_is_added_then_removed_before_any_take(harbor, zong):
 @pytest.fixture
 def singer(app, zong, monkeypatch):
     """The app, with Harbor Lights to sing along to: `sing(seconds)` is what the window sends as you do."""
-    monkeypatch.setattr(rmvpe, "pitch", lambda samples, device=None: (np.full(len(samples) // 160 + 1, 440.0),
-                                                                      np.full(len(samples) // 160 + 1, 0.9)))
+    monkeypatch.setattr(rmvpe, "salience", lambda window, device=None: hearing(window, 0.0, 0.9))
     monkeypatch.setattr(references, "sung_along", lambda songs: ["Harbor Lights"])
     add_take(zong.library, app.mic, "Harbor Lights", 0, 20, datetime(2026, 9, 1, 10, 0), ["something else"], metrics=Metrics(20, 0.02))
     app.window.wait(lambda: app._server)

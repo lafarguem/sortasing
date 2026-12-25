@@ -183,7 +183,7 @@ pub fn compare(take: &Heard, reference: &Heard) -> Option<Comparison> {
 }
 
 /// As it's kept: to the thousandth of a semitone.
-fn pitch(note: &Note) -> f64 {
+pub fn pitch(note: &Note) -> f64 {
     (f64::from(note.pitch) * 1000.0).round() / 1000.0
 }
 
@@ -231,7 +231,7 @@ fn align(take: &[HeardWord], reference: &[HeardWord]) -> Vec<(usize, usize)> {
 }
 
 /// How alike two words are, from 0 to 1, as Python's difflib has it. 0 if their lengths alone tell they aren't the same.
-fn likeness(one: &str, other: &str) -> f64 {
+pub fn likeness(one: &str, other: &str) -> f64 {
     let (a, b): (Vec<char>, Vec<char>) = (one.chars().collect(), other.chars().collect());
     let both = (a.len() + b.len()) as f64;
     if (2 * a.len().min(b.len())) as f64 >= SAME_WORD * both { (2 * shared(&a, &b)) as f64 / both } else { 0.0 }

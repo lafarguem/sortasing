@@ -158,7 +158,7 @@ class Singing(private val app: Application, private val microphone: Microphone, 
         val latest = AtomicReference(0L to 0L)  // how many samples were heard, and when the last one was
         var count = 0L
         listening = microphone.listen(Use.Sing) { samples, size, at ->
-            live.hear(samples.asList().subList(0, size))
+            live.hear(samples.bytes(size))
             count += size
             latest.set(count to at + size * 1_000_000_000L / RATE)
         }
@@ -170,7 +170,7 @@ class Singing(private val app: Application, private val microphone: Microphone, 
                 }
             }
             while (isActive) {
-                val read = withContext(Dispatchers.Default) { live.look()?.let { window -> tracker.read(window)?.let { live.read(it.asList()) } } }
+                val read = withContext(Dispatchers.Default) { live.look()?.let { window -> tracker.read(window)?.let(live::read) } }
                 if (read == null) { delay(15); continue }
                 val (heard, until) = latest.get()
                 for (moment in read) sung(session, moment, until - ((heard.toDouble() / RATE - moment.at) * 1e9).toLong())

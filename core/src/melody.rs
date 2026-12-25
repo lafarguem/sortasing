@@ -11,7 +11,7 @@ const PLAIN: f64 = 0.45; // this much of them must then be on the melody…
 const CLEARER: f64 = 0.12; // …and this much more than at the usual delay (the middle one of all)
 
 /// A note of a melody written in a tab.
-#[derive(Clone, Copy, uniffi::Record)]
+#[derive(Clone, Copy, Debug, uniffi::Record)]
 pub struct Note {
     pub start: f64,
     pub end: f64,
