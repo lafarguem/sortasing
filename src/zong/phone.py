@@ -43,6 +43,7 @@ import numpy as np
 
 from zong import audio, tuner
 from zong.library import Library
+from zong.page import page
 
 if TYPE_CHECKING:
     from zong.along import Session as Singing
@@ -53,6 +54,7 @@ PORT = 8765
 MAX_UPLOAD_BYTES = 1 << 30  # about 9 hours, at the bitrate the page records at
 MAX_AUDIO_BYTES = 1 << 20  # of the microphone's sound in one piece, singing along: 10 s at 48 kHz
 _KEY_HEADER = "X-Zong-Key"
+WINDOW = "tauri://localhost"  # where the desktop app's window is from
 _SUFFIXES = {"audio/webm": ".webm", "audio/ogg": ".ogg", "audio/mp4": ".m4a", "audio/aac": ".aac",
              "audio/mpeg": ".mp3", "audio/wav": ".wav", "audio/x-wav": ".wav"}
 
@@ -188,7 +190,7 @@ def credentials(folder: Path) -> tuple[Path, Path, str]:
 class Server(ThreadingHTTPServer):
     """The page, and the takes it sends: `received(raw, seconds, waiting)` is told of each one kept. With `sing`,
     the page can sing along to a song too; with `replay`, replay a take over its song's melody. Without a certificate,
-    it's for this Mac alone (the desktop app's window), over plain HTTP."""
+    it's for this Mac alone, over plain HTTP: it answers the desktop app's window, which has those as views of its own."""
 
     daemon_threads = True
 
@@ -208,6 +210,7 @@ class Server(ThreadingHTTPServer):
         self.session, self.filing = session or Session(), filing  # filing: they're filed here as they come
         self.sing, self.replay = sing, replay
         self.references = references  # what takes are rated by: with it, the page shows the library
+        self.window = cert is None
         self.from_app = from_app  # the desktop app puts this up, not `zong serve`: the page says so
         self._sent: dict[str, tuple[str, float]] = {}  # when each take was recorded, as sent -> its id, its length
         self._naming = threading.Lock()
@@ -316,6 +319,10 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        if self.server.window:
+            self.send_header("Access-Control-Allow-Origin", WINDOW)
+            self.send_header("Access-Control-Allow-Headers", f"{_KEY_HEADER}, Content-Type")
+            self.send_header("Access-Control-Max-Age", "86400")
         if status >= 400:  # what was sent with the request may not have been read: the next one starts afresh
             self.send_header("Connection", "close")
             self.close_connection = True
@@ -359,10 +366,11 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._allowed(parse_qs(url.query).get("key", [None])[0]):
             return self._reply(403, "text/plain; charset=utf-8",
                                "Open the link `zong serve` shows (or scan its QR code).".encode())
-        page = resources.files("zong").joinpath("phone.html").read_bytes()
-        if self.server.from_app:
-            page = page.replace(b"<body>", b'<body data-from="app">', 1)
-        self._reply(200, "text/html; charset=utf-8", page)
+        self._reply(200, "text/html; charset=utf-8", page('data-from="app"' if self.server.from_app else ""))
+
+    def do_OPTIONS(self) -> None:
+        """A browser asks first whether a page that's from elsewhere may: only the desktop app's window may."""
+        self._reply(204, "text/plain", b"")
 
     def do_POST(self) -> None:
         url = urlsplit(self.path)

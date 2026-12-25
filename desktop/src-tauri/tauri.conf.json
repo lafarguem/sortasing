@@ -29,7 +29,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; media-src asset: http://asset.localhost; frame-src http://127.0.0.1:*",
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' blob:; connect-src ipc: http://ipc.localhost http://127.0.0.1:*; media-src asset: http://asset.localhost",
       "assetProtocol": {
         "enable": true,
         "scope": []
@@ -61,6 +61,7 @@
       "../../src/zong/*.py": "python/zong/",
       "../../src/zong/*.html": "python/zong/",
       "../../src/zong/*.png": "python/zong/",
+      "../../src/zong/shared/*": "python/zong/shared/",
       "../../pyproject.toml": "python/pyproject.toml",
       "../../uv.lock": "python/uv.lock",
       "../programs.txt": "python/programs.txt"

@@ -8,14 +8,23 @@ from zong.listener import Listener
 
 
 _rated: dict[Path, tuple[tuple, feedback.Rated | None]] = {}  # a take -> as of when, and how it rated
+_sung_along: dict[tuple[Path, str], tuple[int | None, bool]] = {}  # a song -> as of when, and whether it can be
 
 
 def songs(library: Library, references: rating.References, at_once: bool = False) -> list[dict]:
     """Every song, with how many takes it has, when the latest was recorded and how it rated (None if it hasn't been
-    yet), and whether it has a reference. `at_once`: only with the ratings already known, reading no take."""
+    yet), whether it has a reference, and whether it can be sung along to. `at_once`: only with the ratings already known, reading no take."""
     return [{"title": title, "takes": len(paths), "latest": feedback.when(paths[-1]) if paths else None,
              "rating": _rating(library, title, paths[-1], references, at_once) if paths else None,
-             "reference": library.has_reference(title)} for title, paths in library.songs().items()]
+             "reference": library.has_reference(title), "sung": _sung(library, title)} for title, paths in library.songs().items()]
+
+
+def _sung(library: Library, title: str) -> bool:
+    as_of, key = library.reference_changed(title), (library.root, title)
+    if key not in _sung_along or _sung_along[key][0] != as_of:
+        reference = library.reference(title)
+        _sung_along[key] = as_of, bool(reference and reference.sung_along)
+    return _sung_along[key][1]
 
 
 def _rating(library: Library, title: str, path: Path, references: rating.References, at_once: bool = False) -> float | None:

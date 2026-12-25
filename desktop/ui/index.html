@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zong</title>
+<link rel="stylesheet" href="shared/shared.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -38,12 +39,31 @@
 <main id="library-view" class="view" hidden></main>
 <main id="phone-view" class="view" hidden></main>
 <main id="settings-view" class="view" hidden></main>
-<div id="page-view" class="away"></div>
+<main id="sing-view" class="view" hidden>
+  <div id="sing-list">
+    <header class="titled"><h1>Sing along</h1><div id="sing-mic"></div></header>
+    <div id="sing-find"></div>
+    <div id="sing-songs" class="songs"></div>
+  </div>
+  <div id="sing" hidden></div>
+</main>
+<main id="replay-view" class="view" hidden><div id="replay"></div></main>
+<main id="tune-view" class="view" hidden>
+  <header class="titled"><div id="tunings"></div><div id="tune-mic"></div></header>
+  <div id="tuner"></div>
+</main>
 <p id="toast" role="status" hidden></p>
 <script src="opening.js"></script>
+<script src="shared/common.js"></script>
+<script src="shared/microphone.js"></script>
+<script src="shared/picture.js"></script>
+<script src="shared/sing.js"></script>
+<script src="shared/replay.js"></script>
+<script src="shared/tune.js"></script>
 <script src="main.js"></script>
 <script src="library.js"></script>
 <script src="phone.js"></script>
 <script src="settings.js"></script>
+<script src="views.js"></script>
 </body>
 </html>

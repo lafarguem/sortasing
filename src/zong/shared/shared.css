@@ -1,0 +1,79 @@
+/* Singing along, replaying a take, and the tuner: what the window (desktop/ui/style.css) and the phone's page (phone.html)
+   draw alike. Each has the colours, and what's particular to it (all of this gives way to that, thanks to :where()). */
+:where(.stage) .sung-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px 24px; flex-wrap: wrap; }
+:where(.stage) .song-name { font-weight: 700; font-size: 34px; line-height: 1.15; letter-spacing: -.035em; overflow-wrap: anywhere; }
+:where(.stage) .tuner { display: flex; gap: 14px; align-items: center; min-height: 40px; }
+:where(.stage) .note { font-weight: 700; font-size: 34px; line-height: 1; letter-spacing: -.03em; min-width: 1.9em; text-align: right; }
+:where(.stage) .cents { font-variant-numeric: tabular-nums; min-width: 3em; }
+:where(.stage) .meter { position: relative; width: 130px; height: 20px; }
+:where(.stage) .meter::before { content: ""; position: absolute; left: 0; right: 0; top: 9px; height: 2px; background: var(--line); }
+:where(.stage) .meter::after { content: ""; position: absolute; left: 50%; top: 0; width: 2px; height: 20px; margin-left: -1px; background: var(--dim); }
+:where(.stage) .needle { position: absolute; top: 0; width: 6px; height: 20px; margin-left: -3px; border-radius: 2px; z-index: 1; }
+:where(.stage) .roll { display: block; width: 100%; height: 320px; margin: 18px 0 14px; border-radius: 6px; touch-action: none; }
+:where(.stage) .phone-only { display: none; }
+#r-whole { display: block; width: 100%; height: 26px; margin: 0 0 16px; border-radius: 4px; background: var(--soft); touch-action: none; cursor: pointer; }
+:where(.stage) .line { font-weight: 700; font-size: 30px; line-height: 1.2; letter-spacing: -.03em; min-height: 1.2em; }
+:where(.stage) .line .to-come { color: var(--dim); }
+:where(.stage) .next { min-height: 1.45em; margin-top: 4px; }
+:where(.stage) .judged { font-size: 14px; min-height: 1.45em; margin-top: 8px; }
+:where(.stage) .playing { margin-top: 18px; }
+:where(.stage) .playing button { font-variant-numeric: tabular-nums; }
+#r-sits { display: inline-flex; gap: 10px; align-items: center; margin-top: 22px; }
+#r-sits input { accent-color: var(--hot); width: 17px; height: 17px; flex: none; margin: 0; }
+:where(.stage) .sliders { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; align-items: center; margin-top: 24px; max-width: 460px; }
+/* Drawn here, as WebKit doesn't fill a slider up to its handle. --at: where that is, from 0 to 1 (fill). */
+:where(.stage) .sliders input { -webkit-appearance: none; appearance: none; width: 100%; height: 26px; margin: 0; background: none;
+                 --thumb: 16px; --to: calc(var(--thumb) / 2 + var(--at, 0) * (100% - var(--thumb))); }
+:where(.stage) .sliders input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
+  background: linear-gradient(to right, var(--fg) var(--to), var(--line) var(--to)); }
+:where(.stage) .sliders input::-webkit-slider-thumb { -webkit-appearance: none; width: var(--thumb); height: var(--thumb); margin-top: calc(2px - var(--thumb) / 2); border: 0; border-radius: 50%;
+  background: var(--fg); }
+:where(.stage) .sliders input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
+:where(.stage) .sliders input::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--fg); }
+:where(.stage) .sliders input::-moz-range-thumb { width: var(--thumb); height: var(--thumb); border: 0; border-radius: 50%; background: var(--fg); }
+#s-under { margin-top: 24px; justify-content: space-between; }
+#s-sync { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+
+#tuner { max-width: 880px; }
+:where(.stage) .plucked { display: flex; align-items: flex-end; gap: 22px; margin: clamp(24px, 9vh, 80px) 0 clamp(24px, 7vh, 60px); min-height: 170px; }
+#t-note { font-weight: 800; font-size: 210px; line-height: .8; letter-spacing: -.06em; min-height: .8em; }
+#t-note:empty { display: none; }
+#t-state { font-weight: 700; font-size: 30px; line-height: 1.15; letter-spacing: -.035em; }
+#t-state::first-letter, #r-take::first-letter { text-transform: uppercase; }
+#r-take { display: inline-block; }
+#t-meter { position: relative; height: 44px; }
+#t-meter::before { content: ""; position: absolute; left: 0; right: 0; top: 21px; height: 2px; background: var(--line); }
+#t-meter::after { content: ""; position: absolute; left: 50%; top: 0; width: 4px; height: 44px; margin-left: -2px; background: var(--fg); }
+#t-needle { position: absolute; top: 0; width: 14px; height: 44px; margin-left: -7px; border-radius: 4px; z-index: 1; transition: left .1s linear; }
+#t-ends { display: flex; justify-content: space-between; color: var(--dim); margin-top: 6px; }
+#t-strings { display: flex; gap: 14px; margin: clamp(24px, 7vh, 60px) 0 0 15px; }
+#t-strings button { flex: 1; min-width: 0; border: 0; border-radius: 9px; padding: 12px 0; text-align: center; font-size: 26px; line-height: 1;
+                    font-weight: 700; color: var(--dim); }
+#t-strings button.on-it { color: var(--ok); }  #t-strings button.near { color: var(--near); }  #t-strings button.far { color: var(--far); }
+#t-strings button.only { background: var(--fg); box-shadow: -5px 0 var(--hot), -10px 0 var(--echo2), -15px 0 var(--echo3); }
+#t-strings button.only { color: var(--bg); }
+#tuner .on-it { color: var(--ok); }  #tuner .near { color: var(--near); }  #tuner .far { color: var(--far); }
+:where(.stage) .faded { opacity: .45; }
+:where(.stage) .playing { flex-wrap: wrap; }
+:where(.stage) #s-under { flex-wrap: wrap; }
+
+@media (max-width: 560px) { #t-note { font-size: 150px; } :where(.stage) .plucked { min-height: 122px; } #t-strings { gap: 6px; }
+                            #t-strings button { font-size: 21px; } #t-state { font-size: 23px; } }
+
+/* What's still to come has its place, drawn as a bare shape. It shows after a moment only: what comes at once doesn't blink. */
+@keyframes coming { from { opacity: 0; } }
+@keyframes breathing { 50% { opacity: .5; } }
+.bone, .stage[data-state=loading] .roll, .stage[data-state=loading] .line::before, .stage[data-state=loading] .next::before { animation: coming .2s .12s both, breathing 1.8s .5s ease-in-out infinite; }
+.bone { height: 20px; border-radius: 8px; background: var(--soft); }
+.bone.song { height: 26px; width: 46%; margin: 14px 0; }
+.bone.song:nth-child(3n + 2) { width: 62%; }
+.bone.song:nth-child(3n) { width: 38%; }
+.stage[data-state=loading] .line::before, .stage[data-state=loading] .next::before { content: ""; display: block; width: min(68%, 460px); height: .8em; border-radius: 8px; background: var(--soft); }
+.stage[data-state=loading] .next::before { width: min(44%, 300px); }
+.stage[data-state=loading] .roll { --note: linear-gradient(var(--line), var(--line)); background: no-repeat var(--soft);
+  background-image: var(--note), var(--note), var(--note), var(--note), var(--note), var(--note), var(--note);
+  background-size: 9% 6%, 6% 6%, 13% 6%, 5% 6%, 8% 6%, 11% 6%, 7% 6%;
+  background-position: 6% 62%, 18% 48%, 30% 40%, 47% 55%, 58% 34%, 74% 48%, 92% 62%; }
+.stage[data-state=failed] .roll { background: var(--soft); }
+.stage[data-state=failed] #r-whole, .stage[data-state=failed] .line { display: none; }
+@media (prefers-reduced-motion: reduce) { .bone, .stage[data-state=loading] .roll, .stage[data-state=loading] .line::before, .stage[data-state=loading] .next::before { animation: none; } }

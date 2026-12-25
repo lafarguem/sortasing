@@ -9,7 +9,6 @@ It's told {"do": …}:
   download                 the models, after "models"
   songs                    list them
   song  (title)            show one, first rating its takes that aren't
-  page  (tab, song, take)  open the phone's page on Sing, Replay or Tune (the song and take only for Replay)
   add   (paths)            file recordings you already have, and those of songs in folders
   search  (title, artist)  look for a song's original on YouTube
   reference  (title, link or file, artist, tab)   rate a song against that recording (its artist is kept); with
@@ -36,7 +35,7 @@ It says {"event": …}:
   waiting  (count)                 takes recorded before, not filed
   step  (doing)                    what's going on, null when it's done
   songs  (songs) / song  (title, takes, lines, reference, unrated): see shelf.py; again as takes get rated
-  page  (url)                      where the page asked for is
+  server  (url, key)               where Sing, Replay and Tune ask for what they show, and play and send (phone.py)
   videos  (title, artist, videos)  what YouTube has for it
   reference  (title, and one of…)  doing: what's going on; said: it's done; why: it failed; unlike: its words aren't
                                    those of your takes, but maybe those of the song `unlike` names (or ""): use it?
@@ -69,7 +68,6 @@ from contextlib import contextmanager
 from dataclasses import asdict, fields
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import urlencode
 
 from zong import audio, config, feedback, filing, genius, library as lib, microphones, models, phone, shelf, songsterr, youtube, ytdlp
 from zong import references as refs
@@ -77,7 +75,6 @@ from zong.library import Library
 from zong.listener import Listener
 
 LEVELS_PER_SECOND = 20
-PAGE_PORT = 8767  # where the page is served, if it's free: it remembers its settings by its address
 DOWNLOAD_EVERY = 0.5  # seconds between two looks at how far the models' download is
 
 
@@ -99,7 +96,7 @@ def _suggested_microphone() -> str | None:
 
 
 # What's done apart from what the window waits for, and by which thread: what one is asked is done in turn.
-_JOBS = {"songs": "window", "song": "window", "page": "page", "ready-pages": "page", "prepare": "window", "compare": "ahead", "settings": "window", "save": "window",
+_JOBS = {"songs": "window", "song": "window", "serve": "serve", "prepare": "window", "compare": "ahead", "settings": "window", "save": "window",
          "microphones": "sound", "microphone": "sound",
          "phone": "window",
          "add-song": "window", "remove-song": "window", "remove-reference": "window", "remove-tab": "window", "drop-reference": "window",
@@ -211,7 +208,7 @@ class App:
         self._download: subprocess.Popen | None = None
         self._closing = threading.Event()
         self._open: str | None = None  # the song shown
-        self._pages: phone.Server | None = None
+        self._server: phone.Server | None = None  # for the window's Sing, Replay and Tune
         self._phones: phone.Server | None = None  # the page for your phone
         self._moving = False  # the library, to another folder: nothing else is to be done
         self._referring: set[str] = set()  # the songs whose reference is being set
@@ -247,7 +244,7 @@ class App:
                                   Window(self.say))
         self.hello()
         self._jobs["online"].put(("news", {}))
-        self._jobs["page"].put(("ready-pages", {}))
+        self._jobs["serve"].put(("serve", {}))
         self._jobs["window"].put(("prepare", {}))
         self._jobs["window"].put(("phone", {}))
         self._jobs["ahead"].put(("compare", {}))
@@ -301,6 +298,7 @@ class App:
                  recordings=sorted(suffix[1:] for suffix in filing.AUDIO_SUFFIXES))
         self.session.show()
         self.count_waiting()
+        self._say_server()
         if self._recording and self._recording.is_alive():
             self.say("recording")
 
@@ -743,31 +741,19 @@ class App:
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass  # offline, say: the next time
 
-    def _page(self, tab: str, song: str | None = None, take: int | None = None, ahead: bool = False) -> None:
-        """`ahead`: to be loaded before it's opened."""
-        self._ready_pages()
-        asked = {"in": "app", "key": self._pages.secret, "tab": tab, "mic": self.microphone, "song": song, "take": take}
-        self.say("page", ahead=ahead, url=f"http://127.0.0.1:{self._pages.server_port}/?"
-                                          + urlencode({key: value for key, value in asked.items() if value is not None}))
-
-    def _ready_pages(self) -> None:
-        """Puts up the pages of Sing, Replay and Tune, before the first is asked for."""
-        if self._pages is None:
-            self._pages = self._serve_pages()
-            threading.Thread(target=self._pages.serve_forever, daemon=True).start()
-
-    def _serve_pages(self) -> phone.Server:
+    def _serve(self) -> None:
         from zong import along
 
-        def serve(port: int) -> phone.Server:
-            return phone.Server(self.songs, secrets.token_urlsafe(16), None, None, port, lambda *take: None,
-                                sing=along.Session(lambda title: refs.to_sing_along(self.songs, title),
-                                                  lambda: refs.sung_along(self.songs)),
-                                replay=refs.replayed(self.songs, lambda title, number: None))
-        try:
-            return serve(PAGE_PORT)
-        except OSError:
-            return serve(0)
+        self._server = phone.Server(self.songs, secrets.token_urlsafe(16), None, None, 0, lambda *take: None,
+                                    sing=along.Session(lambda title: refs.to_sing_along(self.songs, title),
+                                                       lambda: refs.sung_along(self.songs)),
+                                    replay=refs.replayed(self.songs, lambda title, number: None))
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+        self._say_server()
+
+    def _say_server(self) -> None:
+        if self._server:
+            self.say("server", url=f"http://127.0.0.1:{self._server.server_port}/", key=self._server.secret)
 
     def _phone(self, on: bool | None = None) -> None:
         if on is not None:
@@ -923,11 +909,10 @@ class App:
             self._waiting[1].shutdown()
         for jobs in self._jobs.values():
             jobs.put(None)
-        if "page" in self._workers:
-            self._workers["page"].join()  # they may be being put up
-        if self._pages:
-            self._pages.shutdown()
-            self._pages.server_close()
+        self._workers["serve"].join()  # it may be being put up
+        if self._server:
+            self._server.shutdown()
+            self._server.server_close()
         if self._download:
             self._download.terminate()  # it goes on from there the next time
         self._stop.set()

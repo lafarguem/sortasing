@@ -58,7 +58,7 @@ _SLOWEST = 1.5  # …and whole lines nobody heard are only kept where there's fr
 _FASTEST = 0.15
 _LINE_REST = 1.5  # a rest this long (s) between a tab's words ends a line (from_tab())
 _I_REST = 0.15  # …and one this long before an "I" does, a few words in
-_SPAN = r"[^\W_]+(?:['’][^\W_]+)*"  # a word, as the page counts them in a line (phone.html)
+_SPAN = r"[^\W_]+(?:['’][^\W_]+)*"  # a word, as the page counts them in a line (shared/picture.js)
 
 
 def contour(track) -> list[float | None]:

@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Zong">
 <meta name="theme-color" content="#f7f4ee" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#151412" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="shared/shared.css">
 <style>
   /* The same look as the desktop app's window (desktop/ui/style.css): heavy type, no boxes, and the logo's echo behind
      whatever's picked. Its red is for that, and for marks; how in tune you are is green, yellow or red. */
@@ -20,16 +21,14 @@
             --ok: #4fb87b; --near: #d9b23c; --far: #ff6a55; }
   }
   * { box-sizing: border-box; }
-  [hidden], .unused { display: none !important; }
+  [hidden] { display: none !important; }
   body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--fg); -webkit-font-smoothing: antialiased;
          font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
          padding: max(22px, env(safe-area-inset-top)) 22px max(28px, env(safe-area-inset-bottom)) 30px; }
-  body.app { font-size: 15px; cursor: default; padding: 34px max(48px, calc(50vw - 440px)) 40px; }
   p { margin: 0; }
   .dim { color: var(--dim); }
   h1, h2, .song-name, .song, .line, .songs button, #record, #clock, .note, #t-note, #t-strings, #t-state, .score { font-family: var(--heavy); }
   h1 { font-size: 40px; line-height: 1; font-weight: 800; margin: 0 0 14px; letter-spacing: -.045em; }
-  .app h1 { font-size: 58px; margin: 0; }
   h2 { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -.04em; margin: 0 0 20px; overflow-wrap: anywhere; }
   .hint { color: var(--dim); font-size: 15px; margin: 0 0 24px; max-width: 36em; }
   .row { display: flex; gap: 10px 22px; align-items: center; flex-wrap: wrap; }
@@ -38,9 +37,7 @@
   button, select, input:not([type=range], [type=checkbox]), .actions a {
     font: inherit; font-weight: 600; color: var(--fg); background: none; border: 0; border-bottom: 2px solid var(--line); border-radius: 0;
     padding: 5px 0; text-decoration: none; text-align: left; }
-  .app button, .app select { padding: 3px 0; }
   button, select, .actions a { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-  .app button { cursor: default; }
   button:disabled { opacity: .45; cursor: default; }
   :focus-visible { outline: 2px solid var(--hot); outline-offset: 3px; }
   input::placeholder { color: var(--dim); font-weight: 400; opacity: 1; }
@@ -57,10 +54,10 @@
   .tabs { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 0 26px; }
   .tabs button { border: 0; color: var(--dim); }
   .tabs button.on { color: var(--fg); box-shadow: 0 3px 0 var(--hot); }
-  #top { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px 28px; flex-wrap: wrap; margin-bottom: 18px; }
-  #top:not(:has(> :not([hidden], .unused, :empty))) { display: none; }
-  #mics { max-width: 100%; min-width: 0; }
-  #mic { max-width: min(100%, 300px); }
+  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px 28px; }
+  .top:not(:has(select:not([hidden]))) { display: none; }
+  .top > *, #s-mic { min-width: 0; }
+  .mic { max-width: min(100%, 300px); }
 
   #record { --step: 10px; display: block; width: min(470px, calc(100% - 30px)); height: 132px; margin: 6px 0 0 30px; border: 0;
             border-radius: 14px; background: var(--fg); color: var(--bg); font-size: 50px; font-weight: 800; letter-spacing: -.045em;
@@ -90,7 +87,6 @@
   input:not([type=range], [type=checkbox]):focus { outline: 0; border-color: var(--hot); }
   .songs button { position: relative; isolation: isolate; display: flex; justify-content: space-between; align-items: center; gap: 16px; width: 100%;
                   border: 0; padding: 10px 0 !important; font-weight: 700; font-size: 30px; line-height: 1.15; letter-spacing: -.035em; }
-  .app .songs button { font-size: 34px; padding: 12px 0 !important; }
   .songs.small button { font-size: 20px !important; letter-spacing: -.02em; }
   .songs button > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .songs button .dim { font: 15px/1.4 -apple-system, sans-serif; letter-spacing: 0; }
@@ -109,68 +105,14 @@
   .songs button.back::before { content: none; }
   .score { font-weight: 700; font-variant-numeric: tabular-nums; }
 
-  .sung-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px 24px; flex-wrap: wrap; }
-  .song-name { font-weight: 700; font-size: 34px; line-height: 1.15; letter-spacing: -.035em; overflow-wrap: anywhere; }
-  .tuner { display: flex; gap: 14px; align-items: center; min-height: 40px; }
-  .note { font-weight: 700; font-size: 34px; line-height: 1; letter-spacing: -.03em; min-width: 1.9em; text-align: right; }
-  .cents { font-variant-numeric: tabular-nums; min-width: 3em; }
-  .meter { position: relative; width: 130px; height: 20px; }
-  .meter::before { content: ""; position: absolute; left: 0; right: 0; top: 9px; height: 2px; background: var(--line); }
-  .meter::after { content: ""; position: absolute; left: 50%; top: 0; width: 2px; height: 20px; margin-left: -1px; background: var(--dim); }
-  .needle { position: absolute; top: 0; width: 6px; height: 20px; margin-left: -3px; border-radius: 2px; z-index: 1; }
-  .roll { display: block; width: 100%; height: 320px; margin: 18px 0 14px; border-radius: 6px; touch-action: none; }
-  .phone-only { display: none; }
-  #r-whole { display: block; width: 100%; height: 26px; margin: 0 0 16px; border-radius: 4px; background: var(--soft); touch-action: none; cursor: pointer; }
-  .line { font-weight: 700; font-size: 30px; line-height: 1.2; letter-spacing: -.03em; min-height: 1.2em; }
-  .line .to-come { color: var(--dim); }
-  .next { min-height: 1.45em; margin-top: 4px; }
-  .judged { font-size: 14px; min-height: 1.45em; margin-top: 8px; }
-  .playing { margin-top: 18px; }
-  .playing button { font-variant-numeric: tabular-nums; }
-  #r-sits { display: inline-flex; gap: 10px; align-items: center; margin-top: 22px; }
-  #r-sits input { accent-color: var(--hot); width: 17px; height: 17px; flex: none; margin: 0; }
-  .sliders { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; align-items: center; margin-top: 24px; max-width: 460px; }
-  .app .sliders { grid-template-columns: auto 1fr auto 1fr; max-width: none; }
-  /* Drawn here, as WebKit doesn't fill a slider up to its handle. --at: where that is, from 0 to 1 (fill). */
-  .sliders input { -webkit-appearance: none; appearance: none; width: 100%; height: 26px; margin: 0; background: none;
-                   --thumb: 16px; --to: calc(var(--thumb) / 2 + var(--at, 0) * (100% - var(--thumb))); }
-  .sliders input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
-    background: linear-gradient(to right, var(--fg) var(--to), var(--line) var(--to)); }
-  .sliders input::-webkit-slider-thumb { -webkit-appearance: none; width: var(--thumb); height: var(--thumb); margin-top: calc(2px - var(--thumb) / 2); border: 0; border-radius: 50%;
-    background: var(--fg); }
-  .sliders input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
-  .sliders input::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--fg); }
-  .sliders input::-moz-range-thumb { width: var(--thumb); height: var(--thumb); border: 0; border-radius: 50%; background: var(--fg); }
-  #s-under { margin-top: 24px; justify-content: space-between; }
-  #s-sync { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
-
-  #tuner { max-width: 880px; }
-  .plucked { display: flex; align-items: flex-end; gap: 22px; margin: clamp(24px, 9vh, 80px) 0 clamp(24px, 7vh, 60px); min-height: 170px; }
-  #t-note { font-weight: 800; font-size: 210px; line-height: .8; letter-spacing: -.06em; min-height: .8em; }
-  #t-note:empty { display: none; }
-  #t-state { font-weight: 700; font-size: 30px; line-height: 1.15; letter-spacing: -.035em; }
-  #t-state::first-letter, #r-take::first-letter { text-transform: uppercase; }
-  #r-take { display: inline-block; }
-  #t-meter { position: relative; height: 44px; }
-  #t-meter::before { content: ""; position: absolute; left: 0; right: 0; top: 21px; height: 2px; background: var(--line); }
-  #t-meter::after { content: ""; position: absolute; left: 50%; top: 0; width: 4px; height: 44px; margin-left: -2px; background: var(--fg); }
-  #t-needle { position: absolute; top: 0; width: 14px; height: 44px; margin-left: -7px; border-radius: 4px; z-index: 1; transition: left .1s linear; }
-  #t-ends { display: flex; justify-content: space-between; color: var(--dim); margin-top: 6px; }
-  #t-strings { display: flex; gap: 14px; margin: clamp(24px, 7vh, 60px) 0 0 15px; }
-  #t-strings button { flex: 1; min-width: 0; border: 0; border-radius: 9px; padding: 12px 0; text-align: center; font-size: 26px; line-height: 1;
-                      font-weight: 700; color: var(--dim); }
-  #t-strings button.on-it { color: var(--ok); }  #t-strings button.near { color: var(--near); }  #t-strings button.far { color: var(--far); }
-  #t-strings button.only { background: var(--fg); box-shadow: -5px 0 var(--hot), -10px 0 var(--echo2), -15px 0 var(--echo3); }
-  #t-strings button.only { color: var(--bg); }
-  #tuner .on-it { color: var(--ok); }  #tuner .near { color: var(--near); }  #tuner .far { color: var(--far); }
-  .faded { opacity: .45; }
-
   #library summary { display: flex; justify-content: space-between; gap: 10px; list-style: none; cursor: pointer; font-weight: 600; }
   #library summary::-webkit-details-marker { display: none; }
   #library audio { width: 100%; margin-top: 12px; }
   #library .take button { margin: 12px 22px 6px 0; }
   #library #l-back { margin-bottom: 18px; }
   #library > p { margin-top: 18px; }
+  .chart-bone { height: auto; max-width: 560px; aspect-ratio: 36 / 13; margin: 0 0 10px; }
+  .take-bone { height: 20px; margin: 37px 0; }  /* a take's row is 57px */
   #l-chart { display: block; width: 100%; max-width: 560px; margin: 0 0 10px; }
   #l-chart text { font-size: 12px; fill: var(--dim); }
   #l-chart .value { fill: var(--fg); font-weight: 700; }
@@ -179,20 +121,6 @@
   #l-chart circle { fill: var(--bg); stroke: var(--dim); stroke-width: 2; }
   #l-chart circle:last-of-type { fill: var(--hot); stroke: none; }
 
-  /* In the app, a list opened by a button, as its other views have (asMenu()) */
-  .menu { position: relative; display: inline-block; max-width: 100%; }
-  .menu > button { padding-right: 20px; background: no-repeat right 1px center / 11px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23898378' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 4l4 4 4-4'/%3E%3C/svg%3E"); }
-  .menu .list { position: absolute; z-index: 3; top: calc(100% + 8px); left: -14px; padding: 6px; border-radius: 10px; background: var(--soft);
-                box-shadow: 0 10px 30px rgba(0, 0, 0, .28); max-height: 300px; overflow-y: auto; }
-  .menu.up .list { top: auto; bottom: calc(100% + 8px); }
-  .menu.right .list { left: auto; right: -14px; }
-  .menu .list button { display: block; width: 100%; border: 0; border-radius: 6px; padding: 8px 14px; white-space: nowrap; }
-  .menu .list button:is(:hover, :focus-visible) { background: var(--fg); color: var(--bg); outline: 0; }
-  .menu .list button::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 10px; border-radius: 50%; vertical-align: 1px; }
-  .menu .list [aria-checked=true]::before { background: var(--hot); }
-
-  @media (max-width: 560px) { .app .sliders { grid-template-columns: auto 1fr; } #t-note { font-size: 150px; } .plucked { min-height: 122px; }
-                              #t-strings { gap: 6px; } #t-strings button { font-size: 21px; } #t-state { font-size: 23px; } }
   /* On a phone: held in one hand, so what's tapped is at the bottom, where the thumb is, and stays there. The page is as
      tall as the screen, and only what's between its edges scrolls. --tall: less, while the keyboard is up (fitKeyboard()). */
   .phone { position: fixed; inset: 0 0 auto; height: var(--tall, 100vh); min-height: 0; display: flex; flex-direction: column;
@@ -200,9 +128,8 @@
   @supports (height: 100dvh) { .phone { height: var(--tall, 100dvh); } }
   .phone main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden auto; overscroll-behavior: contain;
                 padding: 0 max(20px, 50vw - 300px) 0 max(28px, 50vw - 300px); }
-  .phone main > div:not(#top) { flex: 1 0 auto; display: flex; flex-direction: column; padding: 14px 0 18px; }
-  .phone #top { margin: 0; padding-top: 10px; flex: none; flex-wrap: nowrap; }
-  .phone #top > * { min-width: 0; }
+  .phone main > div { flex: 1 0 auto; display: flex; flex-direction: column; padding: 14px 0 18px; }
+  .phone .top { margin: -4px 0 14px; }
   .phone button, .phone select, .phone .actions a { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .phone button, .phone .actions a { position: relative; }
   .phone button::after, .phone .actions a::after { content: ""; position: absolute; inset: -8px -9px; }  /* a finger is wider than a word */
@@ -316,7 +243,8 @@
     .phone .tabs button { flex: 0 1 58px; }
     .phone .tabs button.on::before { top: 20%; bottom: 20%; left: auto; right: -1px; width: 3px; height: auto; }
     .phone main { padding: 0 20px 0 28px; }
-    .phone main > div:not(#top) { padding: 10px 0 12px; }
+    .phone main > div { padding: 10px 0 12px; }
+    .phone .top { margin: 0 0 10px; }
     .phone main > div#record-view { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: end; padding: 0; }
     .phone #takes { align-self: start; padding: 10px 0; }
     .phone #dock { padding-bottom: 14px; }
@@ -350,8 +278,6 @@
     id="tab-library">Library</button><button type="button" id="tab-sing">Sing</button><button type="button" id="tab-replay">Replay</button><button type="button"
     id="tab-tune">Tune</button></div>
   <main id="main">
-  <div id="top"><h1 id="heading" hidden></h1><span id="tunings" hidden><select id="t-tuning" aria-label="Tuning"></select></span><div
-    id="mics" hidden><select id="mic" aria-label="Microphone"></select></div></div>
   <div id="record-view">
   <div id="takes"></div>
   <div id="dock">
@@ -366,105 +292,67 @@
     <button id="record" type="button">Record</button>
   </div>
   </div>
-  <div id="library-view" hidden><div id="library"></div></div>
+  <div id="library-view" hidden>
+    <div id="library-songs" class="songs"></div>
+    <div id="library" hidden></div>
+  </div>
   <div id="sing-view" hidden>
-    <div id="sing-songs" class="songs"></div>
-    <div id="sing" hidden>
-      <div class="sung-top"><div><div id="s-song" class="song-name"></div><span id="s-clock" class="dim"></span></div>
-        <div class="tuner"><span id="s-note" class="note"></span><div class="meter"><div id="s-needle" class="needle"
-          hidden></div></div><span id="s-cents" class="cents dim"></span></div></div>
-      <div class="picture"><canvas id="s-roll" class="roll"></canvas></div>
-      <div class="words"><div id="s-line" class="line"></div>
-        <div id="s-next" class="next dim"></div>
-        <div id="s-score" class="judged dim"></div></div>
-      <div class="row playing">
-        <button type="button" id="s-play" class="main">Play</button>
-        <button type="button" id="s-back" class="skip on-left">−10 s</button>
-        <button type="button" id="s-forward" class="skip on-right">+10 s</button>
-        <button type="button" id="s-start" class="under again">Start over</button>
-        <span class="grow"></span>
-        <button type="button" id="s-stop" class="under leave">Another song</button>
-        <button type="button" id="s-more" class="under more phone-only" aria-expanded="false" aria-controls="s-sound">Sound</button>
-      </div>
-      <div id="s-sound" class="sound">
-      <div class="sliders">
-        <label for="s-band" class="dim">Band</label><input type="range" id="s-band" min="0" max="1" step="0.05">
-        <label for="s-voice" class="dim">Singer</label><input type="range" id="s-voice" min="0" max="1" step="0.05">
-      </div>
-      <div class="row" id="s-under"><span id="s-mic"></span>
-        <div id="s-sync" class="dim"><span>Shift your notes</span>
-          <button type="button" id="s-earlier">Earlier</button><span id="s-shift"></span><button type="button" id="s-later">Later</button>
-        </div></div>
-      </div>
-      <p class="dim" id="s-wait"></p>
+    <div id="sing-list">
+      <div class="top"><span id="sing-mic"></span></div>
+      <div id="sing-songs" class="songs"></div>
     </div>
+    <div id="sing" hidden></div>
   </div>
   <div id="replay-view" hidden>
     <div id="replay-songs" class="songs"></div>
-    <div id="replay" hidden>
-      <div class="sung-top"><div><div id="r-song" class="song-name"></div><span class="dim"><span id="r-take"></span><span class="between"> · </span><span id="r-clock"></span></span></div>
-        <div class="tuner"><span id="r-note" class="note"></span><div class="meter"><div id="r-needle" class="needle"
-          hidden></div></div><span id="r-cents" class="cents dim"></span></div></div>
-      <div class="picture"><canvas id="r-roll" class="roll"></canvas></div>
-      <canvas id="r-whole" title="Click to jump"></canvas>
-      <div class="words"><div id="r-line" class="line"></div>
-        <div id="r-next" class="next dim"></div>
-        <div id="r-score" class="judged dim"></div></div>
-      <div class="row playing">
-        <button type="button" id="r-play" class="main">Play</button>
-        <button type="button" id="r-back" class="skip on-left">−10 s</button>
-        <button type="button" id="r-forward" class="skip on-right">+10 s</button>
-        <button type="button" id="r-start" class="under again">Start over</button>
-        <span class="grow"></span>
-        <button type="button" id="r-stop" class="under leave">Another take</button>
-      </div>
-      <label id="r-sits" class="dim" hidden><input type="checkbox" id="r-moved"><span id="r-sits-text"></span></label>
-    </div>
+    <div id="replay-takes" class="songs small" hidden></div>
+    <div id="replay" hidden></div>
   </div>
   <div id="tune-view" hidden>
-    <div id="tuner" hidden>
-      <div class="plucked"><div id="t-note"></div><div id="t-state"></div></div>
-      <div id="t-meter"><div id="t-needle" hidden></div></div>
-      <div id="t-ends"><span>Flat</span><span>Sharp</span></div>
-      <div id="t-strings"></div>
-    </div>
-    <p class="dim" id="t-wait"></p>
+    <div class="top"><span id="tunings"><select id="t-tuning" aria-label="Tuning"></select></span><span id="tune-mic"></span></div>
+    <div id="tuner"></div>
   </div>
   </main>
+<script src="shared/common.js"></script>
+<script src="shared/microphone.js"></script>
+<script src="shared/picture.js"></script>
+<script src="shared/sing.js"></script>
+<script src="shared/replay.js"></script>
+<script src="shared/tune.js"></script>
 <script>
 "use strict";
 const asked = new URLSearchParams(location.search), key = asked.get("key");
-// In the desktop app's window, which has tabs of its own: it says which of this page's to show.
-const APP = asked.get("in") === "app";
 // Served by the desktop app to your phone, rather than by `zong serve`.
 const FROM_APP = document.body.dataset.from === "app";
-const GONE = APP ? "Zong isn't responding. Close it and open it again." : FROM_APP ? "Can't reach your Mac. Is Zong open?"
-  : "Can't reach your Mac. Is zong serve still running?";
-const GONE_MEANWHILE = APP ? GONE : FROM_APP ? "Can't reach your Mac. Check that Zong is open and your phone is on the same Wi-Fi."
-  : "Can't reach your Mac. Check that zong serve is running and your phone is on the same Wi-Fi.";
-const ALLOW = APP ? "Zong can't use the microphone. Allow it in System Settings → Privacy & Security → Microphone, then "
-  : "This page can't use the microphone. Allow it from the icon next to the address, then ";
-const SET_REFERENCE = APP || FROM_APP ? (APP ? "Open" : "In Zong on your Mac, open") + " a song in the Library and set its reference."
-  : "Set a song's reference on your Mac with zong reference (again, if it was set before Zong 0.9).";
-const STOPPED = FROM_APP ? "Zong was closed on your Mac, or its phone page was turned off." : "zong serve was stopped on your Mac.";
 const ONLY = document.body.dataset.only === "replay";  // zong replay's page: the take it was asked for, and nothing else
-const PHONE = !APP && !ONLY;
+const GONE = ONLY ? "Can't reach your Mac. Is zong replay still running?" : FROM_APP ? "Can't reach your Mac. Is Zong open?"
+  : "Can't reach your Mac. Is zong serve still running?";
+const GONE_MEANWHILE = FROM_APP ? "Can't reach your Mac. Check that Zong is open and your phone is on the same Wi-Fi."
+  : "Can't reach your Mac. Check that zong serve is running and your phone is on the same Wi-Fi.";
+const SET_REFERENCE = FROM_APP ? "In Zong on your Mac, open a song in the Library and set its reference."
+  : "Set a song's reference on your Mac with zong reference (again, if it was set before Zong 0.9).";
+const mac = Mac({ at: () => ({ url: "", key }), gone: GONE, goneMeanwhile: GONE_MEANWHILE,
+                  allow: "This page can't use the microphone. Allow it from the icon next to the address" });
+const STOPPED = FROM_APP ? "Zong was closed on your Mac, or its phone page was turned off." : "zong serve was stopped on your Mac.";
+const PHONE = !ONLY;
 const $ = (id) => document.getElementById(id);
 
 // On the phone, what's opened within a tab (a song, a take) is left by swiping back too, rather than the page itself.
-const behind = [];  // how to leave each, the one shown last
+const behind = [];  // how to leave each, and how far down the page was before it, the one shown last
 let depth = window.history?.state?.depth ?? 0;
-function opened(leave) {
+function opened(leave) {  // called before it's shown
   if (!PHONE) return;
-  behind.push(leave);
+  behind.push({ leave, top: $("main").scrollTop });
   history.pushState({ depth: ++depth }, "");
 }
-const goBack = (otherwise) => { if (behind.length) history.back(); else otherwise(); };
+const goBack = () => { if (behind.length) history.back(); };
 window.addEventListener("popstate", (event) => {
   const to = event.state?.depth ?? 0, back = to < depth;
   depth = to;
-  const leave = back && behind.pop();
-  if (leave) leave();
+  const last = back && behind.pop();
+  if (!last) return;
+  last.leave();
+  $("main").scrollTop = last.top;
 });
 
 // The keyboard covers the bottom of the page rather than making it shorter: the page is fitted above it.
@@ -483,140 +371,16 @@ let sending = false, retrying = 0;
 let polling = 0;
 const answering = new Set();  // takes whose question was just answered, until the Mac takes it in
 
-const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 const say = (text) => { status.textContent = text; };
-const kept = (name) => { try { return localStorage.getItem(name); } catch (_) { return null; } };
-// Music, not a phone call: no noise suppression, echo cancellation or automatic gain, which smear notes.
-const MUSIC = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
-const FIND = "find";  // the picker's choice that asks to use the microphone, for the browser to name them all
-
-// Recording, singing along and tuning each have their own microphone, kept for next time. Until one is picked there, it's
-// the one picked before each had its own.
-let listening = "record";  // the tab whose microphone it is
-const wantedMicrophone = () => kept(`zong-mic-${listening}`) ?? kept("zong-mic");
-function keepMicrophone(id, name) {
-  store(`zong-mic-${listening}`, id);
-  store(`zong-mic-${listening}-name`, name);
-}
-
-// The one picked for this tab, or the usual one if it's gone (a headset put away): it's gone back to once it's there again.
-async function microphone() {
-  const wanted = wantedMicrophone(), name = kept(`zong-mic-${listening}-name`);
-  const open = (id) => navigator.mediaDevices.getUserMedia({ audio: id ? { ...MUSIC, deviceId: { exact: id } } : MUSIC });
-  let found;
-  try {
-    found = await open(wanted);
-  } catch (error) {
-    if (!wanted || !["OverconstrainedError", "NotFoundError"].includes(error.name)) throw error;
-    found = await open(null);
-    // The browser may have given it another id since.
-    const same = name && (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === "audioinput" && d.label === name);
-    if (same) {
-      found.getTracks().forEach((track) => track.stop());
-      found = await open(same.deviceId);
-      keepMicrophone(same.deviceId, name);
-    }
-  }
-  if (APP && wanted === null) found = await theOneRecorded(found);
-  showMicrophones(found);
-  return found;
-}
-
-// In the app, the first time: the microphone it records from, which it gives the name of. It's kept: picking another to
-// record from doesn't change this one.
-async function theOneRecorded(found) {
-  const name = asked.get("mic");
-  if (!name) return found;
-  const same = (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === "audioinput" && d.label === name);
-  if (!same) return found;
-  keepMicrophone(same.deviceId, name);
-  if (found.getAudioTracks()[0].label === name) return found;
-  found.getTracks().forEach((track) => track.stop());
-  return navigator.mediaDevices.getUserMedia({ audio: { ...MUSIC, deviceId: { exact: same.deviceId } } });
-}
-
-// The microphones the phone has (its own, a headset's, an audio interface's), to pick the one listened to. A browser
-// only names them once the microphone is allowed: until then, a choice asks for it.
-async function showMicrophones(listening) {
-  let inputs = [];
-  try {
-    inputs = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === "audioinput");
-  } catch (_) { /* none to pick from */ }
-  const select = $("mic"), named = inputs.filter((input) => input.deviceId && input.label);
-  const track = listening && listening.getAudioTracks()[0];
-  const used = [track && track.getSettings ? track.getSettings().deviceId : null, wantedMicrophone()].find(
-    (id) => named.some((input) => input.deviceId === id));
-  const first = wantedMicrophone() === null && named.find((input) => input.label === asked.get("mic"));  // theOneRecorded()
-  const option = (text, value) => { const choice = element("option", text); choice.value = value; return choice; };
-  if (named.length) {
-    select.replaceChildren(...named.map((input) => option(input.label, input.deviceId)));
-    if (used || first) select.value = used || first.deviceId;
-  } else select.replaceChildren(option("Default microphone", ""), option("Others…", FIND));
-  $("mics").hidden = !inputs.length || (named.length === 1 && !APP);
-  select.shown?.();
-}
-
-// In the app, a list is opened by a button, as in its other views, rather than by what the system draws for a <select>,
-// which stays, unseen, as what's picked. `shown()`: says what is, after it was changed from here.
-function asMenu(select, side) {
-  const box = element("div", undefined, `menu ${side}`), press = element("button"), list = element("div", undefined, "list");
-  const away = (event) => { if (!box.contains(event.target)) close(); };
-  const close = () => { list.hidden = true; press.setAttribute("aria-expanded", "false"); document.removeEventListener("pointerdown", away); };
-  press.type = "button";
-  press.setAttribute("aria-haspopup", "menu");
-  list.setAttribute("role", "menu");
-  select.shown = () => {
-    press.textContent = select.selectedIndex < 0 ? "" : select.options[select.selectedIndex].textContent;
-    press.setAttribute("aria-label", `${select.getAttribute("aria-label")}: ${press.textContent}`);
-    press.disabled = select.disabled;
-  };
-  press.addEventListener("click", () => {
-    if (!list.hidden) return close();
-    list.replaceChildren(...[...select.options].map((option, i) => {
-      const one = element("button", option.textContent);
-      one.type = "button";
-      one.setAttribute("role", "menuitemradio");
-      one.setAttribute("aria-checked", String(i === select.selectedIndex));
-      one.addEventListener("click", () => {
-        close();
-        press.focus();
-        select.selectedIndex = i;
-        select.shown();
-        select.dispatchEvent(new Event("change"));
-      });
-      return one;
-    }));
-    list.hidden = false;
-    box.classList.toggle("up", press.getBoundingClientRect().bottom + list.offsetHeight + 12 > innerHeight);
-    press.setAttribute("aria-expanded", "true");
-    document.addEventListener("pointerdown", away);
-    (list.querySelector("[aria-checked=true]") || list.firstChild).focus();
-  });
-  box.addEventListener("keydown", (event) => {
-    if (list.hidden) return;
-    const all = [...list.children], step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (step) all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
-    else if (event.key === "Escape") { close(); press.focus(); } else return;
-    event.preventDefault();
-  });
-  close();
-  box.append(press, list);
-  select.hidden = true;
-  select.after(box);
-  select.shown();
-}
-
 async function start() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
     say("This browser won't let the page use the microphone. Open the https:// link shown on your Mac.");
     return;
   }
   try {
-    stream = await microphone();
+    stream = await listening.record.open();
   } catch (error) {
-    say(error.name === "NotAllowedError"
-      ? ALLOW + "try again."
-      : `Can't use the microphone: ${error.message}`);
+    say(mac.whyNoMicrophone(error, "try again."));
     return;
   }
   const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg"].find(
@@ -626,7 +390,6 @@ async function start() {
   recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
   recorder.onstop = finish;
   recorder.start(1000);
-  $("mic").disabled = true;  // a take keeps its microphone
   started = Date.now();
   button.textContent = "Stop";
   button.classList.add("on");
@@ -663,7 +426,6 @@ function stop() {
 
 function finish() {
   clearInterval(ticker);
-  $("mic").disabled = false;
   stream.getTracks().forEach((track) => track.stop());
   if (wakeLock) wakeLock.release().catch(() => {});
   if (audioContext) audioContext.close().catch(() => {});
@@ -674,7 +436,7 @@ function finish() {
   const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
   recorder = null;
   button.disabled = false;
-  keep({ blob, started });
+  keepTake({ blob, started });
 }
 
 // The takes not sent yet are kept by the browser, so that they aren't lost with the page: closed, or the phone's battery
@@ -701,7 +463,7 @@ async function inDrawer(mode, act) {
   });
 }
 
-async function keep(take) {
+async function keepTake(take) {
   unsent.push(take);
   // Its bytes, not the Blob: Safari can lose those it was given.
   const bytes = await take.blob.arrayBuffer();
@@ -777,33 +539,48 @@ async function follow() {
   }
 }
 
-// A list of songs, with a field above it to find one by its title, whatever the case and accents. `rows`: [title, its row].
-function findable(list, rows, typedBefore = "") {
+/** The songs the Mac says there are at `path`, in `box`, under a field to find one by its title, whatever the case and
+ * accents. They're drawn once and stay: asked for again, only what's new is drawn. `row`: draws one. `none`: said if there
+ * are none. */
+function Songs(box, path, { row, none, sorted = (songs) => songs }) {
   const plain = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-  const find = element("input"), none = element("p", "No matches.", "dim");
+  const find = make("input"), unmatched = make("p", "No matches.", "dim");
+  let said = null, rows = [];  // the answer drawn, and each song's title and row
   find.type = "search";
   find.placeholder = "Find a song";
   find.setAttribute("aria-label", "Find a song");
   find.autocomplete = "off";
   find.setAttribute("autocorrect", "off");
   find.enterKeyHint = "search";
-  find.value = typedBefore;
   const narrow = () => {
     const typed = plain(find.value.trim());
-    for (const [title, row] of rows) row.hidden = !plain(title).includes(typed);
-    none.hidden = rows.some(([, row]) => !row.hidden);
+    for (const [title, shown] of rows) shown.hidden = !plain(title).includes(typed);
+    unmatched.hidden = !rows.length || rows.some(([, shown]) => !shown.hidden);
   };
-  narrow();
+  const fill = (...under) => {  // the field stays where it is: it may be typed in
+    for (const other of [...box.children]) if (other !== find) other.remove();
+    box.append(...under);
+  };
   find.addEventListener("input", narrow);
-  find.addEventListener("keydown", (event) => { if (PHONE && event.key === "Enter") find.blur(); });  // the keyboard put away
-  list.replaceChildren(find, ...rows.map(([, row]) => row), none);
-}
+  find.addEventListener("keydown", (event) => { if (event.key === "Enter") find.blur(); });  // the keyboard put away
+  box.append(find);
 
-function element(tag, text, className) {
-  const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
-  if (className) node.className = className;
-  return node;
+  return async function refresh() {
+    if (said === null) fill(...bones(6, "song"));
+    let answer;
+    try { answer = await (await mac.get(path)).text(); } catch (error) { if (said === null) fill(whyNot(error)); return; }
+    if (answer === said) return;
+    said = answer;
+    const { songs } = JSON.parse(answer);
+    rows = sorted(songs).map((song) => {
+      const shown = row(song);
+      shown.type = "button";
+      return [song.title ?? song, shown];
+    });
+    find.hidden = !songs.length;
+    fill(...rows.map(([, shown]) => shown), unmatched, ...(songs.length ? [] : [make("p", none, "dim")]));
+    narrow();
+  };
 }
 
 function show(takes) {
@@ -813,19 +590,19 @@ function show(takes) {
   list.replaceChildren();
   for (const take of [...takes].reverse()) {
     if (take.status !== "question") answering.delete(take.id);
-    const card = element("section", undefined, "take");
-    const header = element("header");
-    header.append(element("span", take.name || new Date(take.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })),
-                  element("span", clock(take.seconds)));
+    const card = make("section", undefined, "take");
+    const header = make("header");
+    header.append(make("span", take.name || new Date(take.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })),
+                  make("span", clock(take.seconds)));
     card.append(header);
-    if (take.status === "kept") card.append(element("div", FROM_APP ? "Waiting to be filed on your Mac."
+    if (take.status === "kept") card.append(make("div", FROM_APP ? "Waiting to be filed on your Mac."
       : "File it on your Mac with zong add.", "state dim"));
-    if (take.status === "waiting") card.append(element("div", "Waiting to be filed…", "state dim"));
-    if (take.status === "filing") card.append(element("div", "Filing…", "state dim"));
-    if (take.status === "short") card.append(element("div", "Very little playing. Keep or discard it on your Mac.", "state dim"));
-    if (take.status === "unsure") card.append(element("div", "Not sure which song yet.", "state dim"));
-    if (take.status === "skipped") card.append(element("div", "Skipped", "state dim"));
-    if (take.status === "failed") card.append(element("div", `Couldn't file it: ${take.error}.`, "state"));
+    if (take.status === "waiting") card.append(make("div", "Waiting to be filed…", "state dim"));
+    if (take.status === "filing") card.append(make("div", "Filing…", "state dim"));
+    if (take.status === "short") card.append(make("div", "Very little playing. Keep or discard it on your Mac.", "state dim"));
+    if (take.status === "unsure") card.append(make("div", "Not sure which song yet.", "state dim"));
+    if (take.status === "skipped") card.append(make("div", "Skipped", "state dim"));
+    if (take.status === "failed") card.append(make("div", `Couldn't file it: ${take.error}.`, "state"));
     if (take.status === "question") card.append(question(take));
     if (take.status === "filed") card.append(...result(take.result));
     list.append(card);
@@ -833,9 +610,9 @@ function show(takes) {
 }
 
 function question(take) {
-  const box = element("div", undefined, "state");
-  box.append(element("div", "Which song is this?", "song"));
-  const choices = element("div", undefined, "choices");
+  const box = make("div", undefined, "state");
+  box.append(make("div", "Which song is this?", "song"));
+  const choices = make("div", undefined, "choices");
   const reply = async (answer) => {
     answering.add(take.id);
     choices.querySelectorAll("button, input").forEach((control) => { control.disabled = true; });
@@ -848,28 +625,28 @@ function question(take) {
     }
   };
   take.options.forEach((option, index) => {
-    const choice = element("button", option);
+    const choice = make("button", option);
     choice.type = "button";
     choice.addEventListener("click", () => reply({ option: index }));
     choices.append(choice);
   });
-  const form = element("form");
-  const name = element("input");
+  const form = make("form");
+  const name = make("input");
   name.placeholder = "Another song";
   name.autocapitalize = "words";
-  const file = element("button", "File", "main");
+  const file = make("button", "File", "main");
   form.append(name, file);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     if (name.value.trim()) reply({ name: name.value.trim() });
   });
   name.addEventListener("blur", () => setTimeout(follow, 300));
-  const unsorted = element("button", "Leave unsorted");
+  const unsorted = make("button", "Leave unsorted");
   unsorted.type = "button";
   unsorted.addEventListener("click", () => reply({ unsorted: true }));
   choices.append(form, unsorted);
   if (take.optional) {
-    const skip = element("button", "Skip and don't ask again");
+    const skip = make("button", "Skip and don't ask again");
     skip.type = "button";
     skip.addEventListener("click", () => reply({ skip: true }));
     choices.append(skip);
@@ -879,17 +656,17 @@ function question(take) {
 }
 
 function result(filed) {
-  const parts = [element("div", filed.take ? `${filed.song} · take ${filed.take} of ${filed.of}` : filed.song, "song")];
-  if (filed.rating) parts.push(element("div", filed.rating, "state"));
-  for (const note of filed.notes) parts.push(element("div", note, "state dim"));
+  const parts = [make("div", filed.take ? `${filed.song} · take ${filed.take} of ${filed.of}` : filed.song, "song")];
+  if (filed.rating) parts.push(make("div", filed.rating, "state"));
+  for (const note of filed.notes) parts.push(make("div", note, "state dim"));
   const listed = [["Furthest from the melody", filed.furthest, "off"], ["Closest to the melody", filed.closest, "close"]];
   for (const [heading, lines, style] of listed) {
     if (!lines || !lines.length) continue;
-    parts.push(element("div", heading, "state"));
-    const list = element("ul");
+    parts.push(make("div", heading, "state"));
+    const list = make("ul");
     for (const line of lines) {
-      const item = element("li");
-      item.append(element("span", `${line.time}  “${line.text}”  `), element("span", line.off, style));
+      const item = make("li");
+      item.append(make("span", `${line.time}  “${line.text}”  `), make("span", line.off, style));
       list.append(item);
     }
     parts.push(list);
@@ -897,106 +674,80 @@ function result(filed) {
   return parts;
 }
 
-function tab(name, going) {  // `going`: to one of its songs, without the list to pick from
+/** Of what a tab can show (its songs, one of them, a take), shows that. The others stay as they are, to go back to. */
+function turnTo(id) {
+  for (const other of $(id).parentElement.children) other.hidden = other.id !== id;
+  $("main").scrollTop = 0;
+}
+
+let shown = "record";
+function tab(name, going) {  // `going`: to what was left there, or is about to be shown
   if (recorder) return;  // a take is being recorded
   if (!going) behind.length = 0;
-  $("main").scrollTop = 0;
-  placeMicrophone(PHONE && name === "record" ? "r-mic" : "top");
-  if (["record", "sing", "tune"].includes(name) && listening !== name) {
-    listening = name;
-    if (navigator.mediaDevices) showMicrophones(null);
-  }
-  $("heading").hidden = !APP || !["sing", "replay"].includes(name);
-  $("heading").textContent = name === "sing" ? "Sing along" : "Replay";
-  $("tunings").hidden = true;
-  for (const view of ["record", "library", "sing", "replay", "tune"]) {
+  views[shown].leave?.();
+  shown = name;
+  for (const view of Object.keys(views)) {
     $(`tab-${view}`).classList.toggle("on", view === name);
     $(`${view}-view`).hidden = view !== name;
   }
-  if (name !== "sing") stopSinging();
-  if (name === "tune") startTuning(); else stopTuning();
-  if (name === "sing" && !going) songsToSing();
-  if (name !== "library") quietLibrary(); else if (!going) showLibrary();
-  if (name !== "replay") stopReplay(); else if (!going) songsToReplay();
-  $("mics").classList.toggle("unused", name === "replay" || name === "library");  // nothing listens there
+  $("main").scrollTop = 0;
+  if (!going) views[name].open?.();
 }
 
-// Where its microphone is picked: above, or while singing, under the song; on the phone, by its Record button.
-function placeMicrophone(where) { $(where).append($("mics")); }
-
-// Your library: the songs, then one's takes, the latest first, as they rated (shelf.py on the Mac).
-let songShown = 0;  // counts the songs opened: an answer that comes once another was is let go
-
-async function fromLibrary(path) {
-  const response = await fetch(path, { headers: { "X-Zong-Key": key }, cache: "no-store" });
-  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `the Mac answered ${response.status}`);
-  return response;
-}
-
-const whyNot = (error) => element("p", error instanceof TypeError ? GONE_MEANWHILE : `That didn't work: ${error.message}.`, "dim");
+const whyNot = (error) => make("p", error instanceof TypeError ? GONE_MEANWHILE : `That didn't work: ${error.message}.`, "dim");
 function quietLibrary() { document.querySelectorAll("#library audio").forEach((audio) => audio.pause()); }
 
-let leftAt = { typed: "", top: 0 };  // where the list of songs was, for when it's come back to
-
-async function showLibrary(again) {
-  const box = $("library"), mine = ++songShown;
-  quietLibrary();
-  let answer;
-  try { answer = await (await fromLibrary("library")).json(); } catch (error) { box.replaceChildren(whyNot(error)); return; }
-  if (mine !== songShown) return;
-  if (!answer.songs.length) { box.replaceChildren(element("p", "No songs yet.", "dim")); return; }
-  const list = element("div", undefined, "songs"), rows = [];
-  for (const song of answer.songs.sort((a, b) => !b.latest - !a.latest || (b.latest || "").localeCompare(a.latest || ""))) {
-    const row = element("button"), text = element("span");
-    row.type = "button";
-    text.append(element("div", song.title), element("div", (song.takes ? `${song.takes} take${song.takes === 1 ? "" : "s"}` : "No takes yet")
+const songsKept = Songs($("library-songs"), "library", {
+  none: "No songs yet.",
+  sorted: (songs) => songs.sort((a, b) => !b.latest - !a.latest || (b.latest || "").localeCompare(a.latest || "")),
+  row: (song) => {
+    const row = make("button"), text = make("span");
+    text.append(make("div", song.title), make("div", (song.takes ? `${song.takes} take${song.takes === 1 ? "" : "s"}` : "No takes yet")
       + (song.latest ? ` · ${song.latest.slice(0, 10)}` : ""), "dim"));
     row.append(text);
-    if (typeof song.rating === "number") row.append(element("span", song.rating.toFixed(1), "score"));
+    if (typeof song.rating === "number") row.append(make("span", song.rating.toFixed(1), "score"));
     row.addEventListener("click", () => {
-      leftAt = { typed: list.querySelector("input").value, top: $("main").scrollTop };
-      showSong(song.title);
-      opened(() => showLibrary(true));
+      opened(() => { quietLibrary(); turnTo("library-songs"); });
+      showSong(song);
     });
-    rows.push([song.title, row]);
-  }
-  findable(list, rows, again ? leftAt.typed : "");
-  box.replaceChildren(list);
-  $("main").scrollTop = again ? leftAt.top : 0;
-}
+    return row;
+  },
+});
 
-async function showSong(title, number) {  // `number`: of the take to open there
-  const box = $("library"), mine = ++songShown, back = element("button", "All songs");
+// Your library: a song's takes, the latest first, as they rated (shelf.py on the Mac).
+let songShown = 0;  // counts the songs opened: an answer that comes once another was is let go
+
+async function showSong({ title, takes, rating }) {
+  const box = $("library"), mine = ++songShown, back = make("button", "All songs");
   back.type = "button";
   back.id = "l-back";
-  back.addEventListener("click", () => goBack(() => showLibrary(true)));
-  box.replaceChildren(back, element("h2", title));
-  $("main").scrollTop = 0;
+  back.addEventListener("click", goBack);
+  turnTo("library");
+  box.replaceChildren(back, make("h2", title), ...(takes > 1 && typeof rating === "number" ? bones(1, "chart-bone") : []), ...bones(Math.min(takes, 8), "take-bone"));
+  const come = () => box.querySelectorAll(".bone").forEach((bone) => bone.remove());
   let song;
-  try { song = await (await fromLibrary(`library/song?title=${encodeURIComponent(title)}`)).json(); }
-  catch (error) { if (mine === songShown) box.append(whyNot(error)); return; }
+  try { song = await mac.json(`library/song?title=${encodeURIComponent(title)}`); }
+  catch (error) { if (mine === songShown) { come(); box.append(whyNot(error)); } return; }
   if (mine !== songShown) return;
-  if (!song.takes.length) box.append(element("p", "No takes yet.", "dim"));
+  come();
+  if (!song.takes.length) box.append(make("p", "No takes yet.", "dim"));
   const rated = song.takes.filter((take) => take.overall !== null);
   if (rated.length > 1) box.append(progress(rated));
   for (const take of [...song.takes].reverse()) {
-    const card = takeFiled(song, take);
-    box.append(card);
-    if (take.number === number) card.open = true;
+    box.append(takeFiled(song, take));
   }
   const lines = song.lines.filter((line) => line.kind === "off");
   if (lines.length) {
-    const card = element("section", undefined, "take"), list = element("ul");
+    const card = make("section", undefined, "take"), list = make("ul");
     for (const line of lines) {
-      const item = element("li");
-      item.append(element("span", `“${line.text}”  `), element("span", `${line.off} · ${line.lean}`, "off"));
+      const item = make("li");
+      item.append(make("span", `“${line.text}”  `), make("span", `${line.off} · ${line.lean}`, "off"));
       list.append(item);
     }
-    card.append(element("div", "Often off the melody", "song"), list);
+    card.append(make("div", "Often off the melody", "song"), list);
     box.append(card);
   }
-  if (song.reference) box.append(element("p", `Rated against ${song.reference.shown}.`, "dim"));
-  if (number) box.querySelector("details[open]")?.scrollIntoView({ block: "center" });
+  if (song.reference) box.append(make("p", `Rated against ${song.reference.shown}.`, "dim"));
 }
 
 /** How the takes rated, first to latest. The list under it says the same. */
@@ -1021,27 +772,28 @@ function progress(takes) {
 }
 
 function takeFiled(song, take) {
-  const card = element("details", undefined, "take"), top = element("summary");
-  top.append(element("span", `Take ${take.number} · ${take.recorded}`), element("strong", take.overall === null ? "–" : take.overall.toFixed(1)));
+  const card = make("details", undefined, "take"), top = make("summary");
+  top.append(make("span", `Take ${take.number} · ${take.recorded}`), make("strong", take.overall === null ? "–" : take.overall.toFixed(1)));
   card.append(top);
   card.addEventListener("toggle", () => {
     if (!card.open) { const audio = card.querySelector("audio"); if (audio) audio.pause(); return; }
     if (card.children.length > 1) return;
-    const play = element("button", "Play");
+    const play = make("button", "Play");
     play.type = "button";
     play.addEventListener("click", () => playTake(song.title, take.number, play));
     card.append(play);
     if (song.reference && song.reference.replayed) {
-      const replay = element("button", "Replay over the melody");
+      const replay = make("button", "Replay over the melody");
       replay.type = "button";
       replay.addEventListener("click", () => {
+        opened(() => tab("library", true));
         tab("replay", true);
-        startReplay(song.title, take.number, () => { tab("library", true); showSong(song.title, take.number); });
+        replayTake(song.title, take.number);
       });
       card.append(replay);
     }
     if (take.rating) card.append(...result({ ...take, song: "", take: 0 }).slice(1));
-    else card.append(element("div", "Not rated yet. Open the song on your Mac to rate it.", "state dim"));
+    else card.append(make("div", "Not rated yet. Open the song on your Mac to rate it.", "state dim"));
   });
   return card;
 }
@@ -1049,10 +801,10 @@ function takeFiled(song, take) {
 async function playTake(title, number, button) {
   button.disabled = true;
   button.textContent = "Loading…";
-  const audio = element("audio");
+  const audio = make("audio");
   audio.controls = true;
   try {
-    const got = await fromLibrary(`library/audio?title=${encodeURIComponent(title)}&take=${number}`);
+    const got = await mac.get(`library/audio?title=${encodeURIComponent(title)}&take=${number}`);
     audio.src = URL.createObjectURL(await got.blob());
   } catch (error) {
     button.disabled = false;
@@ -1065,1068 +817,103 @@ async function playTake(title, number, button) {
   if (!$("library-view").hidden) audio.play().catch(() => {});  // some browsers want another tap
 }
 
-// Singing along: the song's reference recording plays here (in your headphones), its singer's melody scrolls by, and
-// the microphone goes to the Mac as fast as it answers, with the pitches it read: drawn over the melody, at the time
-// in the song they were sung. The recording and the microphone share the page's audio clock.
-const singing = { context: null, stream: null, node: null, pieces: [], anchors: [], sent: 0, song: null, buffers: {},
-                  gains: {}, sources: [], playing: false, startedAt: 0, offset: 0, trace: [], wakeLock: null, frame: 0,
-                  shownLine: -2, scoredAt: 0, goal: null };  // a view of the picture (see fitPicture())
-const SPAN = 6, NOW_AT = 0.3;  // seconds of the song across the picture, and where "now" is in it
-const NOTE_REACH = 0.1;  // …or against a tab's note that starts or ends this close
-const TARGET_REACH = 0.25;  // a note of yours is set against the melody's nearest, this close in time
-const NOTES = ["A", "A♯", "B", "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯"];
-const stored = (name, otherwise) => {
-  try { const value = parseFloat(localStorage.getItem(name)); return Number.isFinite(value) ? value : otherwise; }
-  catch (_) { return otherwise; }
-};
-const fill = (slider) => slider.style.setProperty("--at", (slider.value - slider.min) / (slider.max - slider.min));
-const store = (name, value) => { try { localStorage.setItem(name, String(value)); } catch (_) { /* not kept */ } };
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// The songs to sing along to, and the takes to replay: what's done with one is shared with the window (shared/).
+const listening = { record: Microphone("record"), sing: Microphone("sing"), tune: Microphone("tune") };
+const singing = Singing($("sing"), mac, listening.sing, goBack);
+const replaying = Replaying($("replay"), mac, goBack, ONLY ? "" : "Back");
+const tuning = Tuning($("tuner"), mac, listening.tune, showTunings);
 
-let toSing = "";  // the songs listed, as the Mac gave them
-async function songsToSing(why) {
-  $("sing").hidden = true;
-  $("heading").hidden = !APP;
-  placeMicrophone("top");
-  const list = $("sing-songs");
-  list.hidden = false;
-  list.replaceChildren(element("div", why || "", "dim"));
-  let answer;
-  try {
-    const response = await fetch("sing", { headers: { "X-Zong-Key": key }, cache: "no-store" });
-    answer = await response.json();
-  } catch (_) {
-    list.replaceChildren(element("div", GONE, "dim"));
-    return;
-  }
-  listToSing(answer);
-  if (APP) parent.postMessage("drawn", "*");
-}
-
-// The app loads this page before it's opened. Once it is: what may have changed since.
-if (APP) window.addEventListener("message", async (event) => {
-  if (event.source !== parent || !event.data?.shown) return;
-  if (event.data.mic) asked.set("mic", event.data.mic); else asked.delete("mic");
-  if (!singing.stream) showMicrophones(null);
-  try {
-    const answer = await (await fetch("sing", { headers: { "X-Zong-Key": key }, cache: "no-store" })).json();
-    if (!singing.stream && !$("sing-songs").hidden && JSON.stringify(answer) !== toSing) listToSing(answer);
-  } catch (_) { /* as it was */ }
+const songsToSing = Songs($("sing-songs"), "sing", {
+  none: "No songs to sing along to yet. " + SET_REFERENCE,
+  row: (title) => {
+    const row = make("button", title);
+    row.addEventListener("click", () => {
+      opened(() => { singing.stop(); turnTo("sing-list"); });
+      turnTo("sing");
+      singing.start(title);
+    });
+    return row;
+  },
 });
 
-function listToSing(answer) {
-  const list = $("sing-songs");
-  toSing = JSON.stringify(answer);
-  if (!answer.available || !answer.songs.length) {
-    list.replaceChildren(element("div", "No songs to sing along to yet. " + SET_REFERENCE, "dim"));
-    return;
-  }
-  findable(list, answer.songs.map((song) => {
-    const choice = element("button", song);
-    choice.type = "button";
-    choice.addEventListener("click", () => startSinging(song));
-    return [song, choice];
-  }), list.querySelector("input")?.value);
-}
-
-async function startSinging(title) {
-  if (APP) parent.postMessage("singing", "*");
-  stopSinging();
-  const list = $("sing-songs");
-  const say = (text) => list.replaceChildren(element("div", text, "dim"));
-  try {
-    singing.stream = await microphone();
-  } catch (error) {
-    list.prepend(element("div", error.name === "NotAllowedError"
-      ? ALLOW + "try again."
-      : `Can't use the microphone: ${error.message}`, "dim"));
-    return;
-  }
-  const context = singing.context = new AudioContext();
-  await context.resume();
-  say("Loading the recording…");
-  const query = `title=${encodeURIComponent(title)}`, headers = { "X-Zong-Key": key };
-  let song, band, voice;
-  try {
-    const get = async (path) => {
-      const response = await fetch(path, { headers, cache: "no-store" });
-      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `the Mac answered ${response.status}`);
-      return response;
-    };
-    [song, band, voice] = await Promise.all([
-      get(`sing/song?${query}`).then((r) => r.json()),
-      get(`sing/audio?${query}&part=band`).then((r) => r.arrayBuffer()).then((data) => context.decodeAudioData(data)),
-      get(`sing/audio?${query}&part=voice`).then((r) => r.arrayBuffer()).then((data) => context.decodeAudioData(data))]);
-    if (singing.context !== context) return;  // stopped meanwhile
-    singing.song = song;
-    singing.buffers = { band, voice };
-    say("Getting ready…");
-    const started = await fetch("sing/start", { method: "POST", headers: { ...headers, "Content-Type": "application/json" },
-                                                body: JSON.stringify({ song: title, rate: context.sampleRate }) });
-    if (!started.ok) throw new Error((await started.json().catch(() => ({}))).error || `the Mac answered ${started.status}`);
-  } catch (error) {
-    stopSinging();
-    songsToSing(error instanceof TypeError ? GONE
-                                           : `Couldn't load the song: ${error.message}.`);
-    return;
-  }
-  if (singing.context !== context) return;
-  const source = singing.source = context.createMediaStreamSource(singing.stream);
-  const take = (samples, time) => singing.pieces.push({ samples, time });  // what the microphone heard, and when
-  if (context.audioWorklet) {
-    const code = `registerProcessor("heard", class extends AudioWorkletProcessor {
-      process(inputs) { if (inputs[0][0]) this.port.postMessage({ samples: inputs[0][0].slice(0), time: currentTime });
-                        return true; } });`;
-    await context.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
-    singing.node = new AudioWorkletNode(context, "heard");
-    singing.node.port.onmessage = (event) => take(event.data.samples, event.data.time);
-  } else {
-    singing.node = context.createScriptProcessor(1024, 1, 1);
-    singing.node.onaudioprocess = (event) => take(event.inputBuffer.getChannelData(0).slice(0),
-                                                   context.currentTime - 1024 / context.sampleRate);
-  }
-  const silent = context.createGain();
-  silent.gain.value = 0;
-  source.connect(singing.node);
-  singing.node.connect(silent).connect(context.destination);  // it only runs when connected
-  for (const part of ["band", "voice"]) {
-    singing.gains[part] = context.createGain();
-    singing.gains[part].connect(context.destination);
-    const slider = $(`s-${part}`);
-    slider.value = stored(`zong-${part}`, part === "band" ? 0.8 : 0.5);
-    fill(slider);
-    singing.gains[part].gain.value = slider.value;
-  }
-  try {  // not waited for: a browser can leave it unanswered
-    navigator.wakeLock.request("screen").then((lock) => {
-      if (singing.context === context) singing.wakeLock = lock; else lock.release().catch(() => {});
-    }, () => {});
-  } catch (_) { /* the screen may sleep */ }
-  fitSinging();
-  singing.seconds = Math.min(band.duration, voice.duration);
-  singing.shift = stored("zong-sync", 0);
-  list.hidden = true;
-  $("heading").hidden = true;
-  placeMicrophone("s-mic");
-  $("sing").hidden = false;
-  $("main").scrollTop = 0;
-  opened(() => { stopSinging(); songsToSing(); });
-  $("s-song").textContent = song.title;
-  $("s-wait").textContent = "";
-  showShift();
-  sendSung(context);
-  singing.frame = requestAnimationFrame(drawSung);
-}
-
-function stopSinging() {
-  cancelAnimationFrame(singing.frame);
-  if (singing.stream) singing.stream.getTracks().forEach((track) => track.stop());
-  const was = singing.context;
-  if (was) {
-    was.close().catch(() => {});
-    fetch("sing/stop", { method: "POST", headers: { "X-Zong-Key": key } }).catch(() => {});
-  }
-  if (singing.wakeLock) singing.wakeLock.release().catch(() => {});
-  Object.assign(singing, { context: null, stream: null, source: null, node: null, pieces: [], anchors: [], sent: 0, song: null,
-                           buffers: {}, gains: {}, sources: [], playing: false, startedAt: 0, offset: 0, trace: [],
-                           wakeLock: null, frame: 0, shownLine: -2, scoredAt: 0, goal: null });
-  $("s-play").textContent = "Play";
-}
-
-// How long the recording takes to reach your ears, and your voice to reach the page, as the browser tells it; and
-// what you've added to it (headphones, Bluetooth ones most of all, are later than the browser knows).
-function delay() {
-  const context = singing.context;
-  const settings = singing.stream.getAudioTracks()[0].getSettings ? singing.stream.getAudioTracks()[0].getSettings() : {};
-  return { out: context.outputLatency || context.baseLatency || 0, total: (context.outputLatency || context.baseLatency || 0)
-           + (settings.latency || 0) + singing.shift / 1000 };
-}
-
-// Where in the song you are: what your ears hear now.
-function position() {
-  if (!singing.playing) return singing.offset;
-  return Math.min(singing.seconds, Math.max(0, singing.context.currentTime - singing.startedAt - delay().out) + singing.offset);
-}
-
-function playFrom(offset) {
-  const context = singing.context;
-  pauseSinging();
-  offset = Math.max(0, Math.min(singing.seconds - 0.1, offset));
-  singing.trace = singing.trace.filter((point) => point.t < offset);  // sung again from there
-  const when = context.currentTime + 0.1;
-  singing.sources = ["band", "voice"].map((part) => {
-    const source = context.createBufferSource();
-    source.buffer = singing.buffers[part];
-    source.connect(singing.gains[part]);
-    source.start(when, offset);
-    return source;
-  });
-  Object.assign(singing, { playing: true, startedAt: when, offset });
-  $("s-play").textContent = "Pause";
-}
-
-function pauseSinging() {
-  if (!singing.playing) return;
-  const at = position();
-  for (const source of singing.sources) { try { source.stop(); } catch (_) { /* not started */ } }
-  Object.assign(singing, { playing: false, offset: at, sources: [] });
-  $("s-play").textContent = "Play";
-}
-
-// The picture, for singing along and for replaying a take alike. Each is a `view`: its song (the melody's notes or
-// contour, its lines), what was sung (trace: {t, pitch, off, sure}, in time order), and the notes the picture shows
-// (low, high, and the goal it's sliding to).
-
-// The picture starts around the middle of `pitches`, moved `up` semitones: as tall as most of them (all but the
-// lowest and highest tenths) and 4 semitones either side, but no more than 20 semitones, so that no more than two
-// of the melody's octaves show at once. It follows your voice from there.
-function fitPicture(view, pitches, up) {
-  pitches = [...pitches].sort((a, b) => a - b);
-  const part = (share) => (pitches.length ? pitches[Math.floor((pitches.length - 1) * share)] : 0);
-  const span = Math.max(14, Math.min(20, Math.ceil(part(0.9) - part(0.1)) + 8));
-  view.low = Math.round(part(0.5) + up - span / 2);
-  view.high = view.low + span;
-  view.goal = null;
-}
-
-// Singing along, it starts on the melody in the octave your voice usually sits in.
-function fitSinging() {
-  const song = singing.song;
-  fitPicture(singing, song.notes ? song.notes.map((note) => note[2]) : song.contour.pitch.filter((p) => p !== null),
-             12 * song.octaves);
-}
-
-// The first moment sung at `seconds` or after, among those of a trace.
-function firstFrom(trace, seconds) {
-  let low = 0, high = trace.length;
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    if (trace[middle].t < seconds) low = middle + 1; else high = middle;
-  }
-  return low;
-}
-
-// The picture follows your voice: when the notes just sung are all within EDGE semitones of its top or bottom, or
-// past it, it slides until they're that far inside (drawPicture() does the sliding). A single stray note doesn't
-// move it. Singing along, that's asked as each moment sung comes from the Mac, of the latest ones. Replaying a take,
-// they're all there from the start: it's asked as the take plays, of those sung just before `now`.
-const EDGE = 3, FOLLOWED = 8;
-function followVoice(view, now) {
-  const end = now === undefined ? view.trace.length : firstFrom(view.trace, now + 0.001);
-  const latest = view.trace.slice(Math.max(0, end - 3 * FOLLOWED), end).filter((point) => point.sure).slice(-FOLLOWED);
-  if (latest.length < FOLLOWED || latest[FOLLOWED - 1].t - latest[0].t > 0.5) return;
-  if (now !== undefined && now - latest[FOLLOWED - 1].t > 0.5) return;
-  const span = view.high - view.low, low = view.goal === null ? view.low : view.goal;
-  const lowest = Math.min(...latest.map((point) => point.pitch)), highest = Math.max(...latest.map((point) => point.pitch));
-  if (lowest > low + span - EDGE) view.goal = highest + EDGE - span;
-  else if (highest < low + EDGE) view.goal = lowest - EDGE;
-}
-
-// The picture moved up or down by `pixels`: dragged, or scrolled with a wheel or trackpad.
-function panPicture(view, canvas, pixels, from) {
-  const span = view.high - view.low;
-  const low = (from === undefined ? view.low : from) + pixels * span / canvas.clientHeight;
-  view.low = Math.max(-60, Math.min(48 - span, low));  // from A−1 to A8
-  view.high = view.low + span;
-  view.goal = null;
-}
-
-// A view's picture can be dragged up and down, or scrolled over.
-function pannable(canvas, view) {
-  let held = null;  // where the drag started, and where the picture was then
-  canvas.addEventListener("pointerdown", (event) => {
-    if (!view.song) return;
-    held = { y: event.clientY, low: view.low };
-    canvas.setPointerCapture(event.pointerId);
-  });
-  canvas.addEventListener("pointermove", (event) => { if (held) panPicture(view, canvas, event.clientY - held.y, held.low); });
-  for (const end of ["pointerup", "pointercancel"]) canvas.addEventListener(end, () => { held = null; });
-  canvas.addEventListener("wheel", (event) => {
-    if (!view.song) return;
-    event.preventDefault();
-    panPicture(view, canvas, -Math.max(-40, Math.min(40, event.deltaY * 0.3)));  // a wheel's notch: 2 or 3 semitones
-  }, { passive: false });
-}
-
-// What a song's melody sings nearest a time, as sung; null if nothing within reach.
-function melodyNear(song, t) {
-  if (song.notes) {  // the melody as a tab writes it: the note written then, or just before or after
-    let nearest = null, gap = NOTE_REACH;
-    for (const [start, end, pitch] of song.notes) {
-      const away = Math.max(start - t, t - end, 0);
-      if (away < gap) { nearest = pitch; gap = away; }
-      if (start > t + NOTE_REACH) break;
-    }
-    return nearest;
-  }
-  const { hop, pitch } = song.contour, at = Math.round(t / hop), reach = Math.round(TARGET_REACH / hop);
-  for (let d = 0; d <= reach; d++) {
-    for (const i of [at - d, at + d]) {
-      if (pitch[i] !== null && pitch[i] !== undefined) return pitch[i];
-    }
-  }
-  return null;
-}
-
-// A pitch read by the Mac, `seconds` after the first sample sent: drawn at the time in the song it was sung at, at
-// the pitch it was sung at. How far off it is, is from the melody in the octave nearest it: the melody is drawn in
-// every octave, so a note is seen where it is, and a fifth off is a fifth off whichever octave you sing in.
-function sung(seconds, pitch, sure) {
-  if (pitch === null || !singing.playing) return;
-  const sample = seconds * singing.context.sampleRate;
-  let anchor = singing.anchors[0];
-  for (const candidate of singing.anchors) { if (candidate.at <= sample) anchor = candidate; else break; }
-  const heard = anchor.time + (sample - anchor.at) / singing.context.sampleRate;
-  const t = heard - singing.startedAt - delay().total + singing.offset;
-  if (heard < singing.startedAt || t < singing.offset) return;  // sung before the recording (re)started
-  const melody = melodyNear(singing.song, t), off = melody === null ? null : ((pitch - melody + 6) % 12 + 12) % 12 - 6;
-  const point = { t, pitch, off, sure: sure >= singing.song.sure };
-  singing.trace.push(point);
-  if (point.sure) followVoice(singing);
-}
-
-// Sends what's been heard since the last piece, as soon as the Mac has answered for the one before.
-async function sendSung(context) {
-  while (singing.context === context) {
-    const pieces = singing.pieces, count = pieces.reduce((n, piece) => n + piece.samples.length, 0);
-    if (count < 0.05 * context.sampleRate) { await sleep(10); continue; }
-    singing.pieces = [];
-    const pcm = new Int16Array(count);
-    let at = 0;
-    for (const piece of pieces) {
-      singing.anchors.push({ at: singing.sent + at, time: piece.time });
-      for (const x of piece.samples) pcm[at++] = Math.max(-32768, Math.min(32767, Math.round(x * 32768)));
-    }
-    singing.sent += count;
-    singing.anchors = singing.anchors.slice(-2000);
-    let answer = null, status = 0;
-    try {
-      const response = await fetch("sing/audio", { method: "POST", body: pcm.buffer,
-                                                    headers: { "X-Zong-Key": key, "Content-Type": "application/octet-stream" } });
-      status = response.status;
-      answer = await response.json().catch(() => null);
-    } catch (_) { /* the Mac is out of reach */ }
-    if (singing.context !== context) return;
-    if (status === 200 && answer) {
-      $("s-wait").textContent = "";
-      for (const [seconds, pitch, sure] of answer.read) sung(seconds, pitch, sure);
-    } else if (status === 409) {
-      stopSinging();
-      songsToSing("Stopped while the page was in the background. Pick the song again.");
-      return;
-    } else {
-      $("s-wait").textContent = GONE_MEANWHILE;
-      await sleep(1000);
-    }
-  }
-}
-
-// The melody is drawn in every octave, each in a colour of its own: the plainest where its singer sings it (replaying a
-// take: in the octave nearest your voice), then violet and purple going up, teal going down (and round again, four
-// octaves on). So when the melody leaps an octave, the colours change rows, in whichever octave you follow it; all
-// one colour, the picture would look the same. They keep clear of the green, yellow and red of what you sing. That
-// octave is the strongest, and its blocks outlined; the others are washed out. `over`: lighter, for the thin line
-// drawn over a tab's notes.
-const OCTAVE_HUES = [215, 258, 300, 172];  // the first is only seen four octaves away
-const octaveColor = (octave, over) => (!octave ? inkColor(over ? "--fg" : "--dim") : `hsl(${OCTAVE_HUES[((octave % 4) + 4) % 4]}, 50%, ${over ? 72 : 62}%)`);
-// What a moment sung is drawn in: green on the melody's note, yellow a semitone off, red further.
-const kind = (point) => (point.off === null ? "--fg" : Math.abs(point.off) < 0.5 ? "--ok"
-  : Math.abs(point.off) < 1.5 ? "--near" : "--far");
-const inkColor = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-
-// A block of the picture, its corners rounded where the browser can.
-function block(ink, left, top, width, height, radius) {
-  if (!ink.roundRect) { ink.fillRect(left, top, width, height); return; }
-  ink.beginPath();
-  ink.roundRect(left, top, width, height, Math.max(0, Math.min(radius, width / 2, height / 2)));
-  ink.fill();
-}
-
-// A canvas ready to draw on, at the screen's own resolution: its ink, width and height, and whether its size changed.
-function ready(canvas) {
-  const scale = window.devicePixelRatio || 1, width = canvas.clientWidth, height = canvas.clientHeight;
-  const resized = canvas.width !== Math.round(width * scale) || canvas.height !== Math.round(height * scale);
-  if (resized) {
-    canvas.width = Math.round(width * scale);
-    canvas.height = Math.round(height * scale);
-  }
-  const ink = canvas.getContext("2d");
-  ink.setTransform(scale, 0, 0, scale, 0, 0);
-  return { ink, width, height, resized };
-}
-
-// A view's picture, `now` seconds into what plays.
-function drawPicture(canvas, view, now) {
-  const { ink, width, height } = ready(canvas);
-  ink.clearRect(0, 0, width, height);
-  if (view.goal !== null) {  // sliding to where your voice is
-    const span = view.high - view.low, left = view.goal - view.low;
-    view.low = Math.abs(left) < 0.05 ? view.goal : view.low + left * 0.12;
-    view.high = view.low + span;
-    if (view.low === view.goal) view.goal = null;
-  }
-  const { low, high, song, trace } = view, moved = view.moved || 0;  // replaying: the melody moved to your voice
-  const x = (t) => (NOW_AT + (t - now) / SPAN) * width, step = height / (high - low);
-  const y = (pitch) => height - (pitch - low) * step;
-  // Each note is a row, those of the notes with a sharp shaded as a piano's black keys are.
-  const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-  ink.font = "11px -apple-system, sans-serif";
-  ink.textBaseline = "middle";
-  let named = Infinity;  // where the last name was written: they're kept apart
-  for (let note = Math.ceil(low - 0.5); note < high + 0.5; note++) {  // the picture may sit between two notes
-    const name = NOTES[((note % 12) + 12) % 12];
-    if (name.length > 1) {  // darker than the others, on a light page or a dark one
-      ink.globalAlpha = dark ? 0.28 : 0.035;
-      ink.fillStyle = "#000";
-      ink.fillRect(0, y(note + 0.5), width, step);
-    }
-    if ((name.length === 1 || step >= 13) && named - y(note) >= 12) {
-      named = y(note);
-      ink.globalAlpha = 0.65;
-      ink.fillStyle = inkColor("--dim");
-      ink.fillText(`${name}${Math.floor((note + 69) / 12) - 1}`, 4, y(note));
-    }
-  }
-  // The melody: each stretch sung without a break, as a band half a semitone thick, in every octave in the picture,
-  // each octave in its colour (octaveColor()). One octave stands out; the others are fainter.
-  // With a tab, its notes are the melody: each a block filling its row for as long as it's written. What the
-  // singer sings is then a thin faint line over them, to see how they go about the notes.
-  const from = now - NOW_AT * SPAN, to = now + (1 - NOW_AT) * SPAN;
-  for (const [start, end, written] of song.notes || []) {
-    if (end < from || start > to) continue;
-    for (let octave = -5; octave <= 5; octave++) {
-      const at = written + moved + 12 * octave;
-      if (at < low - 1 || at > high + 1) continue;
-      // The strongest octave is outlined, the others washed out: neither is solid, as your notes are.
-      const left = x(start), wide = Math.max(x(end) - x(start) - 1, 2);
-      ink.globalAlpha = octave ? 0.3 : 0.45;
-      ink.fillStyle = ink.strokeStyle = octaveColor(octave);
-      block(ink, left, y(at + 0.5) + 1, wide, step - 2, 4);
-      if (!octave && ink.roundRect) {
-        ink.globalAlpha = 0.95;
-        ink.lineWidth = 1.5;
-        ink.beginPath();
-        ink.roundRect(left + 0.75, y(at + 0.5) + 1.75, Math.max(wide - 1.5, 1), step - 3.5, 3.5);
-        ink.stroke();
-      }
-    }
-  }
-  const { hop, pitch } = song.contour;
-  const first = Math.max(0, Math.floor(from / hop) - 1), last = Math.min(pitch.length - 1, Math.ceil(to / hop) + 1);
-  ink.lineWidth = song.notes ? 1.5 : Math.max(5, step * 0.5);
-  ink.lineCap = ink.lineJoin = "round";
-  for (let octave = -5; octave <= 5; octave++) {
-    ink.globalAlpha = song.notes ? (octave ? 0.3 : 0.7) : octave ? 0.3 : 0.6;
-    ink.strokeStyle = octaveColor(octave, Boolean(song.notes));
-    let drawing = false;
-    ink.beginPath();
-    for (let i = first; i <= last; i++) {
-      const at = pitch[i] === null ? null : pitch[i] + moved + 12 * octave;
-      if (at === null || at < low - 1 || at > high + 1) { drawing = false; continue; }
-      const px = x(i * hop), py = y(at);
-      if (drawing && Math.abs(pitch[i] - pitch[i - 1]) < 1.5) ink.lineTo(px, py);
-      else { ink.moveTo(px, py); ink.lineTo(px + 0.01, py); }
-      drawing = true;
-    }
-    ink.stroke();
-  }
-  // What was sung: each note you were on is a block filling its row for as long as you were on it, green on the
-  // melody's note, yellow a semitone off, red further (fainter where the tracker is less sure it's your voice), and
-  // through the blocks a thin line, your pitch itself: in the middle of a block, the note is in tune. Replaying a
-  // take, what's still to come is there too, faintly.
-  const begin = firstFrom(trace, from - 1), end = firstFrom(trace, to + 1);
-  const joined = (a, b) => a && b && Math.abs(a.t - b.t) < 0.06;
-  for (let i = begin; i < end;) {
-    const start = trace[i], note = Math.round(start.pitch), ahead = start.t > now;
-    let until = i;
-    while (until + 1 < end && joined(trace[until], trace[until + 1]) && Math.round(trace[until + 1].pitch) === note
-           && trace[until + 1].sure === start.sure && (trace[until + 1].t > now) === ahead
-           && kind(trace[until + 1]) === kind(start)) until++;
-    const left = x(start.t) - 0.5, right = x(trace[until].t) + 0.5;
-    ink.globalAlpha = ahead ? 0.28 : start.sure ? 0.75 : 0.25;
-    ink.fillStyle = inkColor(kind(start));
-    block(ink, left, y(note + 0.5) + step * 0.2, Math.max(right - left, 1.5), step * 0.6, 3);  // the melody's shows around it
-    i = until + 1;
-  }
-  ink.lineWidth = 1.2;
-  ink.strokeStyle = inkColor("--fg");
-  for (const ahead of [false, true]) {
-    ink.globalAlpha = ahead ? 0.35 : 0.95;
-    ink.beginPath();
-    for (let i = begin; i < end; i++) {
-      const point = trace[i], before = trace[i - 1];
-      if ((point.t > now) !== ahead) continue;
-      if (i > begin && joined(before, point) && Math.abs(point.pitch - before.pitch) < 2 && (before.t > now) === ahead) {
-        ink.lineTo(x(point.t), y(point.pitch));
-      } else { ink.moveTo(x(point.t) - 0.6, y(point.pitch)); ink.lineTo(x(point.t), y(point.pitch)); }
-    }
-    ink.stroke();
-  }
-  ink.globalAlpha = 1;
-  ink.fillStyle = inkColor("--hot");
-  ink.fillRect(NOW_AT * width, 0, 2.5, height);
-}
-
-// The note you're on at `now`: the middle of the latest moments surely sung, no more than `within` seconds ago.
-function voiceAt(view, now, within) {
-  const end = firstFrom(view.trace, now + 0.001);
-  const latest = view.trace.slice(Math.max(0, end - 3 * TUNED_OVER), end).filter(
-    (point) => point.sure && now - point.t < within).slice(-TUNED_OVER);
-  return latest.length < 3 ? null : latest.map((point) => point.pitch).sort((a, b) => a - b)[latest.length >> 1];
-}
-
-// How much of what was sung (the moments set against the melody) was on its note.
-function scoreText(judged) {
-  const share = (within) => Math.round(100 * judged.filter((point) => Math.abs(point.off) < within).length / judged.length);
-  return `${share(0.5)}% on the note, ${share(1.5)}% within a semitone`;
-}
-
-function drawSung() {
-  if (!singing.context) return;
-  singing.frame = requestAnimationFrame(drawSung);
-  const now = position();
-  if (singing.playing && now >= singing.seconds - 0.05) pauseSinging();
-  drawPicture($("s-roll"), singing, now);
-  showTuning("s", voiceAt(singing, now, 0.6));
-  showLine("s", singing, now);
-  $("s-clock").textContent = `${clock(now)} / ${clock(singing.seconds)}`;
-  if (performance.now() - singing.scoredAt > 500) {
-    singing.scoredAt = performance.now();
-    const judged = singing.trace.filter((point) => point.sure && point.off !== null);
-    $("s-score").textContent = judged.length < 100 ? "" : scoreText(judged);
-  }
-}
-
-// Under the picture (of Sing: "s", or Replay: "r"): the note you're on, and how far from its middle you are, on a
-// line from half a semitone under to half a semitone over. Green within TUNED cents, yellow within twice that, red
-// further.
-const TUNED = 15, TUNED_OVER = 8;
-function showTuning(page, voice) {
-  const needle = $(`${page}-needle`);
-  needle.hidden = voice === null;
-  if (voice === null) {
-    $(`${page}-note`).textContent = $(`${page}-cents`).textContent = "";
-    return;
-  }
-  const note = Math.round(voice), cents = Math.round(100 * (voice - note));
-  $(`${page}-note`).textContent = `${NOTES[((note % 12) + 12) % 12]}${Math.floor((note + 69) / 12) - 1}`;
-  $(`${page}-cents`).textContent = `${cents > 0 ? "+" : cents < 0 ? "−" : ""}${Math.abs(cents)}¢`;
-  needle.style.left = `${50 + cents}%`;
-  needle.style.background = Math.abs(cents) <= TUNED ? "var(--ok)" : Math.abs(cents) <= 2 * TUNED ? "var(--near)" : "var(--far)";
-}
-
-// The line being sung, the words sung so far set apart from those to come; under it, the next one. A word a tab
-// writes over several notes comes syllable by syllable: its fourth entry is [[letters sung so far, since when]…].
-function showLine(page, view, now) {
-  const lines = view.song.lines;
-  let current = -1;
-  // A line comes up to a second early, but not before the one before it is sung to its end.
-  for (let i = 0; i < lines.length && now >= Math.min(lines[i].start, Math.max(lines[i].start - 1,
-                                                                             i ? lines[i - 1].end : -Infinity)); i++) {
-    current = i;
-  }
-  if (current >= 0 && now > lines[current].end + 2 && current + 1 < lines.length) current += 0.5;  // between two lines
-  const line = Number.isInteger(current) && current >= 0 ? lines[current] : null;
-  const words = line ? line.words.filter((word) => word[1] <= now).length : 0;
-  const parts = words ? line.words[words - 1][3] : null;
-  const letters = parts ? Math.max(0, ...parts.filter((part) => part[1] <= now).map((part) => part[0])) : 0;
-  const shown = `${current}:${words}:${letters}`;
-  if (shown === view.shownLine) return;
-  view.shownLine = shown;
-  const next = lines[Math.floor(current) + 1];
-  if (line) {
-    // The line as written (or as heard), cut after as many of its words as have been sung.
-    const spans = [...line.text.matchAll(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)];
-    let cut = words >= spans.length ? line.text.length : words ? spans[words].index : 0;
-    const last = spans[words - 1];
-    if (parts && last && letters < parts[parts.length - 1][0]) {  // in the middle of a word: after that many letters
-      let at = 0;
-      for (let seen = 0; at < last[0].length && seen < letters; at++) if (/[\p{L}\p{N}]/u.test(last[0][at])) seen++;
-      cut = last.index + at;
-    }
-    $(`${page}-line`).replaceChildren(line.text.slice(0, cut), element("span", line.text.slice(cut), "to-come"));
-  } else $(`${page}-line`).replaceChildren();
-  $(`${page}-next`).textContent = next ? next.text : "";
-}
-
-function showShift() {
-  $("s-shift").textContent = singing.shift ? `${Math.abs(singing.shift)} ms ${singing.shift > 0 ? "earlier" : "later"}`
-                                             : "0 ms";
-}
-
-$("s-play").addEventListener("click", () => (singing.playing ? pauseSinging() : playFrom(
-  singing.offset >= singing.seconds - 0.2 ? 0 : singing.offset)));
-$("s-start").addEventListener("click", () => playFrom(0));
-$("s-back").addEventListener("click", () => playFrom(position() - 10));
-$("s-forward").addEventListener("click", () => playFrom(position() + 10));
-$("s-stop").addEventListener("click", () => goBack(() => { stopSinging(); songsToSing(); }));
-$("s-more").addEventListener("click", () => {
-  $("s-more").setAttribute("aria-expanded", String($("s-sound").classList.toggle("open")));
+const songsToReplay = Songs($("replay-songs"), "replay", {
+  none: "Nothing to replay yet: a song needs a take and a reference. " + SET_REFERENCE,
+  row: (song) => {
+    const row = make("button", song.title);
+    row.addEventListener("click", () => { opened(() => turnTo("replay-songs")); takesToReplay(song); });
+    return row;
+  },
 });
-for (const part of ["band", "voice"]) {
-  $(`s-${part}`).addEventListener("input", (event) => {
-    fill(event.target);
-    if (singing.gains[part]) singing.gains[part].gain.value = event.target.value;
-    store(`zong-${part}`, event.target.value);
-  });
-}
-pannable($("s-roll"), singing);
-// Drawn late: they're moved earlier, by taking the recording to reach your ears later still.
-for (const [id, by] of [["s-earlier", 20], ["s-later", -20]]) {
-  $(id).addEventListener("click", () => {
-    singing.shift = Math.max(-200, Math.min(600, singing.shift + by));
-    store("zong-sync", singing.shift);
-    showShift();
-  });
-}
-
-// Replaying a take over its song's melody: the Mac lays the melody along the take (replay.py), each moment of the
-// take given the moment of the reference it sings, and sends what to draw with the take itself. The take plays
-// here, and the picture is the one drawn when singing along, with all you sang there from the start. `zong replay`
-// shows this page too, for the one take it was asked for (ONLY).
-const replay = { context: null, buffer: null, source: null, song: null, playing: false, startedAt: 0, offset: 0,
-                 seconds: 0, trace: [], low: 0, high: 0, goal: null, shownLine: "", moved: 0, whole: null, frame: 0,
-                 wakeLock: null };
-const keyed = key ? { "X-Zong-Key": key } : {};
-
-async function songsToReplay(why) {
-  $("replay").hidden = true;
-  const list = $("replay-songs");
-  list.hidden = false;
-  list.classList.remove("small");
-  list.replaceChildren(element("div", why || "", "dim"));
-  if (ONLY) return;
-  let answer;
-  try {
-    const response = await fetch("replay", { headers: keyed, cache: "no-store" });
-    answer = await response.json();
-  } catch (_) {
-    list.replaceChildren(element("div", GONE, "dim"));
-    return;
-  }
-  if (!answer.available || !answer.songs.length) {
-    list.replaceChildren(element("div", "Nothing to replay yet: a song needs a take and a reference. " + SET_REFERENCE,
-                                 "dim"));
-    return;
-  }
-  findable(list, answer.songs.map((song) => {
-    const choice = element("button", song.title);
-    choice.type = "button";
-    choice.addEventListener("click", () => { takesToReplay(song); opened(songsToReplay); });
-    return [song.title, choice];
-  }));
-}
 
 // A song's takes, the latest first.
-function takesToReplay(song) {
-  const list = $("replay-songs"), back = element("button", "Another song");
-  $("replay").hidden = true;
-  list.hidden = false;
-  $("main").scrollTop = 0;
+function takesToReplay({ title, takes }) {
+  const back = make("button", "Another song", "back");
   back.type = "button";
-  back.className = "back";
-  back.addEventListener("click", () => goBack(songsToReplay));
-  list.classList.add("small");
-  list.replaceChildren(element("div", song.title, "song-name"));
-  song.takes.map((recorded, i) => [recorded, i + 1]).reverse().forEach(([recorded, number]) => {
-    const choice = element("button", `Take ${number} · ${recorded}`);
-    choice.type = "button";
-    choice.addEventListener("click", () => startReplay(song.title, number, () => takesToReplay(song)));
-    list.append(choice);
-  });
-  list.append(back);
-}
-
-async function startReplay(title, number, leave = songsToReplay) {  // `leave`: where to go from it, on the phone
-  stopReplay();
-  const list = $("replay-songs");
-  const say = (text) => list.replaceChildren(element("div", text, "dim"));
-  const context = replay.context = new AudioContext();  // made in the tap itself, or a phone keeps it silent
-  say("Lining up the melody…");
-  const query = ONLY ? "" : `?title=${encodeURIComponent(title)}&take=${number}`;
-  let song, buffer;
-  try {
-    const get = async (path) => {
-      const response = await fetch(path, { headers: keyed, cache: "no-store" });
-      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `the Mac answered ${response.status}`);
-      return response;
-    };
-    song = await get(`replay/take${query}`).then((r) => r.json());  // then the take itself, which the Mac has ready
-    buffer = await get(`replay/audio${query}`).then((r) => r.arrayBuffer()).then((data) => context.decodeAudioData(data));
-  } catch (error) {
-    if (replay.context !== context) return;  // left meanwhile
-    stopReplay();
-    const why = error instanceof TypeError ? (ONLY ? "Can't reach your Mac. Is zong replay still running?" : GONE)
-                                           : `Couldn't load the take: ${error.message}.`;
-    if (ONLY) say(why); else songsToReplay(why);
-    return;
-  }
-  if (replay.context !== context) return;
-  const { hop, pitch } = song.sung, trace = [];
-  pitch.forEach((sung, i) => { if (sung !== null) trace.push({ t: i * hop, pitch: sung, off: null, sure: true }); });
-  Object.assign(replay, { song, buffer, trace, seconds: buffer.duration, moved: 0 });
-  $("r-song").textContent = song.title;
-  $("r-take").textContent = PHONE ? song.take.replace("recorded ", "") : song.take;
-  $("r-moved").checked = false;
-  $("r-sits").hidden = !song.sits;
-  if (song.sits) {
-    const cents = Math.round(Math.abs(song.lean) * 100), side = song.lean < 0 ? "lower" : "higher";
-    $("r-sits-text").textContent = `Shift the melody to your voice (${cents}¢ ${side})`;
-  }
-  judgeReplay();
-  // The picture starts on what you sang (the melody is drawn in the octave nearest it).
-  fitPicture(replay, trace.length ? trace.map((point) => point.pitch)
-    : song.notes ? song.notes.map((note) => note[2]) : song.contour.pitch.filter((p) => p !== null), 0);
-  try {  // not waited for: a browser can leave it unanswered
-    navigator.wakeLock.request("screen").then((lock) => {
-      if (replay.context === context) replay.wakeLock = lock; else lock.release().catch(() => {});
-    }, () => {});
-  } catch (_) { /* the screen may sleep */ }
-  list.hidden = true;
-  $("heading").hidden = true;
-  $("replay").hidden = false;
-  $("main").scrollTop = 0;
-  opened(() => { stopReplay(); leave(); });
-  replay.frame = requestAnimationFrame(drawReplay);
-}
-
-function stopReplay() {
-  cancelAnimationFrame(replay.frame);
-  pauseReplay();
-  if (replay.context) replay.context.close().catch(() => {});
-  if (replay.wakeLock) replay.wakeLock.release().catch(() => {});
-  Object.assign(replay, { context: null, buffer: null, source: null, song: null, playing: false, startedAt: 0, offset: 0,
-                          seconds: 0, trace: [], goal: null, shownLine: "", moved: 0, whole: null, frame: 0, wakeLock: null });
-}
-
-// How far each moment you sang is from the melody (moved to where your voice sits, if asked), in the octave of it
-// nearest; and how much of the whole take was on its note.
-function judgeReplay() {
-  for (const point of replay.trace) {
-    const melody = melodyNear(replay.song, point.t);
-    point.off = melody === null ? null : ((point.pitch - melody - replay.moved + 6) % 12 + 12) % 12 - 6;
-  }
-  const judged = replay.trace.filter((point) => point.off !== null);
-  $("r-score").textContent = judged.length < 100 ? "Not enough singing to compare with the melody."
-                                                 : scoreText(judged);
-  replay.whole = null;
-}
-
-// Where in the take you are: what your ears hear now.
-function replayPosition() {
-  if (!replay.playing) return replay.offset;
-  const out = replay.context.outputLatency || replay.context.baseLatency || 0;
-  return Math.min(replay.seconds, Math.max(0, replay.context.currentTime - replay.startedAt - out) + replay.offset);
-}
-
-async function playReplay(offset) {
-  const context = replay.context;
-  pauseReplay();
-  await context.resume();
-  if (replay.context !== context || replay.playing) return;
-  offset = Math.max(0, Math.min(replay.seconds - 0.1, offset));
-  const when = context.currentTime + 0.05;
-  replay.source = context.createBufferSource();
-  replay.source.buffer = replay.buffer;
-  replay.source.connect(context.destination);
-  replay.source.start(when, offset);
-  Object.assign(replay, { playing: true, startedAt: when, offset });
-  $("r-play").textContent = "Pause";
-}
-
-function pauseReplay() {
-  $("r-play").textContent = "Play";
-  if (!replay.playing) return;
-  const at = replayPosition();
-  try { replay.source.stop(); } catch (_) { /* not started */ }
-  Object.assign(replay, { playing: false, offset: at, source: null });
-}
-
-// To another moment of the take: playing on from there, or waiting there.
-function replayFrom(seconds) {
-  seconds = Math.max(0, Math.min(replay.seconds - 0.1, seconds));
-  if (replay.playing) playReplay(seconds); else replay.offset = seconds;
-}
-
-function drawReplay() {
-  if (!replay.buffer) return;
-  replay.frame = requestAnimationFrame(drawReplay);
-  const now = replayPosition();
-  if (replay.playing && now >= replay.seconds - 0.05) pauseReplay();
-  if (replay.playing) followVoice(replay, now);
-  drawPicture($("r-roll"), replay, now);
-  drawWhole(now);
-  showTuning("r", voiceAt(replay, now, 0.3));
-  showLine("r", replay, now);
-  $("r-clock").textContent = `${clock(now)} / ${clock(replay.seconds)}`;
-}
-
-// Under the picture, the whole take in a strip: each moment you sang in the colour it's drawn in above (the middle
-// one of what was sung then), and where you are in it. Clicked or dragged, it goes there.
-function drawWhole(now) {
-  const canvas = $("r-whole"), { ink, width, height, resized } = ready(canvas);
-  if (!replay.whole || resized) {
-    const strip = replay.whole = document.createElement("canvas");
-    strip.width = canvas.width;
-    strip.height = canvas.height;
-    const paint = strip.getContext("2d"), columns = strip.width;
-    for (let column = 0, at = 0; column < columns; column++) {
-      const until = (column + 1) * replay.seconds / columns, offs = [];
-      let unjudged = 0;
-      for (; at < replay.trace.length && replay.trace[at].t < until; at++) {
-        if (replay.trace[at].off === null) unjudged++; else offs.push(Math.abs(replay.trace[at].off));
-      }
-      if (!offs.length && !unjudged) continue;
-      offs.sort((a, b) => a - b);
-      paint.globalAlpha = offs.length ? 0.85 : 0.25;
-      paint.fillStyle = inkColor(offs.length ? kind({ off: offs[offs.length >> 1] }) : "--dim");
-      paint.fillRect(column, 0, 1, strip.height);
-    }
-  }
-  ink.clearRect(0, 0, width, height);
-  ink.drawImage(replay.whole, 0, 0, width, height);
-  ink.fillStyle = inkColor("--fg");
-  ink.fillRect(Math.max(0, Math.min(width - 2, now / replay.seconds * width - 1)), 0, 2, height);
-}
-
-$("r-play").addEventListener("click", () => (replay.playing ? pauseReplay() : playReplay(
-  replay.offset >= replay.seconds - 0.2 ? 0 : replay.offset)));
-$("r-start").addEventListener("click", () => replayFrom(0));
-$("r-back").addEventListener("click", () => replayFrom(replayPosition() - 10));
-$("r-forward").addEventListener("click", () => replayFrom(replayPosition() + 10));
-$("r-stop").addEventListener("click", () => {
-  if (APP && asked.get("take")) { stopReplay(); parent.postMessage("back", "*"); }  // the window goes back to the take
-  else goBack(() => { stopReplay(); songsToReplay(); });
-});
-$("r-moved").addEventListener("change", (event) => {
-  replay.moved = event.target.checked ? replay.song.lean : 0;
-  judgeReplay();
-});
-document.addEventListener("keydown", (event) => {  // Space plays and pauses, ← and → go 5 s back and on
-  if (!replay.buffer || event.metaKey || event.ctrlKey || event.altKey) return;
-  if (event.key === " " && !["BUTTON", "INPUT", "SELECT"].includes(event.target.tagName)) {
-    event.preventDefault();
-    $("r-play").click();
-  } else if (event.key === "ArrowLeft") replayFrom(replayPosition() - 5);
-  else if (event.key === "ArrowRight") replayFrom(replayPosition() + 5);
-});
-pannable($("r-roll"), replay);
-{
-  const whole = $("r-whole");
-  let seeking = null;  // while the strip is dragged: whether the take was playing, to go on from where it's let go
-  const seek = (event) => {
-    const box = whole.getBoundingClientRect();
-    replayFrom((event.clientX - box.left) / box.width * replay.seconds);
-  };
-  whole.addEventListener("pointerdown", (event) => {
-    if (!replay.buffer) return;
-    seeking = { playing: replay.playing };
-    pauseReplay();
-    whole.setPointerCapture(event.pointerId);
-    seek(event);
-  });
-  whole.addEventListener("pointermove", (event) => { if (seeking) seek(event); });
-  for (const end of ["pointerup", "pointercancel"]) {
-    whole.addEventListener(end, () => {
-      if (seeking && seeking.playing) playReplay(replay.offset);
-      seeking = null;
-    });
-  }
-}
-
-// Tuning a guitar: the latest the microphone heard goes to the Mac, over and over, and each answer says which string
-// of the tuning it's taken for, and how far from it: shown on a line from 50 cents flat to 50 sharp. The Mac keeps
-// nothing between two of them.
-const tuning = { context: null, stream: null, node: null, heard: null, filled: 0, tunings: [], limits: null, chosen: 0,
-                 only: null, reading: null, readAt: 0, wakeLock: null };
-const TUNED_KEPT = 1000;  // a reading stays this long (ms) once the string has died away, faded
-const tunedColors = { "on-it": "var(--ok)", near: "var(--near)", far: "var(--far)" };
-async function startTuning() {
-  stopTuning();
-  const say = (text) => { $("t-wait").textContent = text; };
-  say("");
-  let context, stream;
-  try {
-    context = tuning.context = new AudioContext();  // made in the tap itself, or a phone keeps it silent
-    stream = await microphone();
-  } catch (error) {
-    if (tuning.context === context) stopTuning();
-    say(error.name === "NotAllowedError"
-      ? ALLOW + "tap Tune again."
-      : `Can't use the microphone: ${error.message}`);
-    return;
-  }
-  if (tuning.context !== context) {  // left meanwhile
-    stream.getTracks().forEach((track) => track.stop());
-    return;
-  }
-  tuning.stream = stream;
-  let answer;
-  try {
-    await context.resume();
-    const response = await fetch("tune", { headers: { "X-Zong-Key": key }, cache: "no-store" });
-    if (!response.ok) throw new Error(`the Mac answered ${response.status}`);
-    answer = await response.json();
-  } catch (error) {
-    if (tuning.context === context) stopTuning();
-    say(error instanceof TypeError ? GONE
-                                   : `Couldn't load the tunings: ${error.message}.`);
-    return;
-  }
-  if (tuning.context !== context) return;
-  const named = kept("zong-tuning");
-  Object.assign(tuning, { tunings: answer.tunings, limits: answer, filled: 0,
-                          chosen: Math.max(0, answer.tunings.findIndex((known) => known.name === named)),
-                          heard: new Float32Array(Math.ceil(answer.seconds * context.sampleRate)) });
-  const take = (samples) => {  // the latest the microphone heard, the oldest of it let go
-    const kept = tuning.heard;
-    if (!kept) return;
-    if (samples.length >= kept.length) kept.set(samples.subarray(samples.length - kept.length));
-    else {
-      kept.copyWithin(0, samples.length);
-      kept.set(samples, kept.length - samples.length);
-    }
-    tuning.filled = Math.min(kept.length, tuning.filled + samples.length);
-  };
-  if (context.audioWorklet) {
-    const code = `registerProcessor("tap", class extends AudioWorkletProcessor {
-      process(inputs) { if (inputs[0][0]) this.port.postMessage(inputs[0][0].slice(0)); return true; } });`;
-    await context.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
-    if (tuning.context !== context) return;
-    tuning.node = new AudioWorkletNode(context, "tap");
-    tuning.node.port.onmessage = (event) => take(event.data);
-  } else {
-    tuning.node = context.createScriptProcessor(4096, 1, 1);
-    tuning.node.onaudioprocess = (event) => take(event.inputBuffer.getChannelData(0).slice(0));
-  }
-  const silent = context.createGain();
-  silent.gain.value = 0;
-  context.createMediaStreamSource(stream).connect(tuning.node);
-  tuning.node.connect(silent).connect(context.destination);  // it only runs when connected
-  try {  // not waited for: a browser can leave it unanswered
-    navigator.wakeLock.request("screen").then((lock) => {
-      if (tuning.context === context) tuning.wakeLock = lock; else lock.release().catch(() => {});
-    }, () => {});
-  } catch (_) { /* the screen may sleep */ }
-  const select = $("t-tuning");
-  select.replaceChildren(...answer.tunings.map((known) => element("option", known.name)));
-  select.selectedIndex = tuning.chosen;
-  select.shown?.();
-  $("tunings").hidden = false;
-  showStrings();
-  $("tuner").hidden = false;
-  sendPlucked(context);
-}
-
-function stopTuning() {
-  if (tuning.stream) tuning.stream.getTracks().forEach((track) => track.stop());
-  if (tuning.context) tuning.context.close().catch(() => {});
-  if (tuning.wakeLock) tuning.wakeLock.release().catch(() => {});
-  Object.assign(tuning, { context: null, stream: null, node: null, heard: null, filled: 0, only: null, reading: null,
-                          readAt: 0, wakeLock: null });
-  $("tuner").hidden = true;
-}
-
-// The tuning's strings, from the lowest: tapping one keeps to it, tapping it again goes back to whichever is nearest.
-function showStrings() {
-  const strings = tuning.tunings[tuning.chosen].strings.map((string, i) => {
-    const choice = element("button", string);
+  back.addEventListener("click", goBack);
+  turnTo("replay-takes");
+  $("replay-takes").replaceChildren(make("div", title, "song-name"), ...takes.map((recorded, i) => {
+    const choice = make("button", `Take ${i + 1} · ${recorded}`);
     choice.type = "button";
     choice.addEventListener("click", () => {
-      Object.assign(tuning, { only: tuning.only === i ? null : i, reading: null });
-      showTuned(null);
+      opened(() => { replaying.stop(); turnTo("replay-takes"); });
+      replayTake(title, i + 1);
     });
     return choice;
-  });
-  $("t-strings").replaceChildren(...strings);
-  showTuned(null);
+  }).reverse(), back);
 }
 
-// Sends the latest heard, as soon as the Mac has answered for what was sent before.
-async function sendPlucked(context) {
-  while (tuning.context === context) {
-    if (tuning.filled < tuning.heard.length) { await sleep(30); continue; }
-    const pcm = Int16Array.from(tuning.heard, (x) => Math.max(-32768, Math.min(32767, Math.round(x * 32768))));
-    const chosen = tuning.chosen, only = tuning.only;
-    const query = `rate=${Math.round(context.sampleRate)}&tuning=${encodeURIComponent(tuning.tunings[chosen].name)}` +
-      (only === null ? "" : `&string=${only}`);
-    let answer = null;
-    try {
-      const response = await fetch(`tune/audio?${query}`, { method: "POST", body: pcm.buffer,
-        headers: { "X-Zong-Key": key, "Content-Type": "application/octet-stream" } });
-      if (response.ok) answer = await response.json();
-    } catch (_) { /* the Mac is out of reach */ }
-    if (tuning.context !== context) return;
-    if (!answer) {
-      $("t-wait").textContent = GONE_MEANWHILE;
-      await sleep(1000);
-      continue;
+function replayTake(title, number) {
+  turnTo("replay");
+  replaying.start(title, number);
+}
+
+// The tabs. Each draws itself as it's opened, with what's known: what's new comes into it.
+const views = {
+  record: {},
+  library: { open: () => { turnTo("library-songs"); songsKept(); }, leave: quietLibrary },
+  sing: { open: () => { turnTo("sing-list"); songsToSing(); }, leave: () => singing.stop() },
+  replay: { open: () => { turnTo("replay-songs"); songsToReplay(); }, leave: () => replaying.stop() },
+  tune: { open: () => tuning.start(), leave: () => tuning.stop() },
+};
+
+function showTunings() {
+  $("t-tuning").replaceChildren(...tuning.names().map((name) => make("option", name)));
+  $("t-tuning").selectedIndex = tuning.chosen();
+}
+$("t-tuning").addEventListener("change", (event) => tuning.pick(event.target.selectedIndex));
+
+// The menus of microphones: by the Record button, over the songs to sing, under the one sung, and over the tuner.
+const FIND = "find";  // the choice that asks to use the microphone, for the browser to name them all
+const pickers = Object.entries({ "r-mic": "record", "sing-mic": "sing", "s-mic": "sing", "tune-mic": "tune" }).map(([place, use]) => {
+  const picker = make("select", undefined, "mic");
+  picker.setAttribute("aria-label", "Microphone");
+  picker.hidden = true;
+  picker.addEventListener("change", async () => {  // listened to from now on
+    if (picker.value === FIND) await listening[use].allow();
+    else {
+      listening[use].pick(picker.value, picker.selectedOptions[0].textContent);
+      ({ sing: singing, tune: tuning })[use]?.relisten();
     }
-    $("t-wait").textContent = "";
-    if (tuning.chosen === chosen && tuning.only === only) showTuned(answer.reading);  // else: asked of another string
-    await sleep(40);
-  }
-}
-
-// The string you're on, and how far from its note: green within a few cents, yellow a little further, red beyond.
-function showTuned(reading) {
-  const now = performance.now();
-  if (reading) Object.assign(tuning, { reading, readAt: now });
-  else if (now - tuning.readAt > TUNED_KEPT) tuning.reading = null;
-  const shown = tuning.reading, strings = tuning.tunings[tuning.chosen].strings;
-  const style = !shown ? "" : Math.abs(shown.cents) <= tuning.limits.inTune ? "on-it"
-    : Math.abs(shown.cents) <= tuning.limits.near ? "near" : "far";
-  [...$("t-strings").children].forEach((choice, i) => {
-    choice.className = [tuning.only === i ? "only" : "", shown && shown.string === i ? style : ""].join(" ").trim();
+    showMicrophones();
   });
-  const note = $("t-note"), needle = $("t-needle"), said = $("t-state");
-  needle.hidden = !shown;
-  for (const part of [note, needle, said]) part.classList.toggle("faded", Boolean(shown) && !reading);
-  if (!shown) {
-    note.textContent = tuning.only === null ? "" : strings[tuning.only];
-    note.className = "dim";
-    said.className = "dim";
-    said.textContent = tuning.only === null ? "Pluck a string…" : `Pluck the ${strings[tuning.only]} string…`;
-    return;
+  $(place).append(picker);
+  return [picker, listening[use]];
+});
+async function showMicrophones() {
+  const option = (text, value) => { const choice = make("option", text); choice.value = value; return choice; };
+  for (const [picker, mic] of pickers) {
+    const { any, named, now } = await mic.choices();
+    if (named.length) {
+      picker.replaceChildren(...named.map(({ id, name }) => option(name, id)));
+      picker.value = now;
+    } else picker.replaceChildren(option("Default microphone", ""), option("Others…", FIND));
+    picker.hidden = !any || named.length === 1;
   }
-  note.textContent = strings[shown.string];
-  note.className = said.className = `${style}${reading ? "" : " faded"}`;
-  needle.style.left = `${50 + Math.max(-50, Math.min(50, shown.cents))}%`;
-  needle.style.background = tunedColors[style];
-  said.textContent = Math.abs(shown.cents) < 50 ? shown.advice : `${shown.advice}: you're on ${shown.heard}`;
 }
-
-$("t-tuning").addEventListener("change", (event) => {
-  Object.assign(tuning, { chosen: event.target.selectedIndex, only: null, reading: null });
-  try { localStorage.setItem("zong-tuning", tuning.tunings[tuning.chosen].name); } catch (_) { /* not kept */ }
-  showStrings();
-});
-$("mic").addEventListener("change", async (event) => {  // listened to from now on, on this tab
-  if (event.target.value === FIND) {
-    try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((track) => track.stop()); }
-    catch (_) { /* not allowed: still unnamed */ }
-    await showMicrophones(null);
-    return;
-  }
-  keepMicrophone(event.target.value, event.target.options[event.target.selectedIndex].textContent);
-  if (tuning.context) startTuning();
-  if (singing.context && singing.node) switchSingingMicrophone(singing.context);
-});
+for (const mic of Object.values(listening)) mic.changed = showMicrophones;
 if (navigator.mediaDevices) {
-  navigator.mediaDevices.addEventListener("devicechange", () => showMicrophones(tuning.stream || singing.stream || stream));
-  showMicrophones(null);
-}
-
-// Singing goes on with the microphone just picked, the song still playing.
-async function switchSingingMicrophone(context) {
-  let found;
-  try { found = await microphone(); } catch (_) { return; }  // the one listened to stays
-  if (singing.context !== context) { found.getTracks().forEach((track) => track.stop()); return; }
-  singing.source.disconnect();
-  singing.stream.getTracks().forEach((track) => track.stop());
-  singing.stream = found;
-  singing.source = context.createMediaStreamSource(found);
-  singing.source.connect(singing.node);
+  navigator.mediaDevices.addEventListener("devicechange", showMicrophones);
+  showMicrophones();
 }
 
 // `zong serve` stopped on the Mac (Ctrl+C): the page stops listening and closes. A browser only lets a page close
@@ -2146,16 +933,16 @@ async function untilStopped() {
     return;
   }
   clearTimeout(polling);
-  stopSinging();
-  stopReplay();
-  stopTuning();
+  singing.stop();
+  replaying.stop();
+  tuning.stop();
   window.close();
-  const again = element("button", "Reload");
+  const again = make("button", "Reload");
   again.className = "main";
   again.addEventListener("click", () => location.reload());
   document.body.className = "";
-  document.body.replaceChildren(element("h1", "Zong"),
-                                element("p", `${STOPPED} You can close this page.`, "hint"), again);
+  document.body.replaceChildren(make("h1", "Zong"),
+                                make("p", `${STOPPED} You can close this page.`, "hint"), again);
 }
 
 $("tab-record").addEventListener("click", () => tab("record"));
@@ -2177,36 +964,21 @@ window.addEventListener("beforeunload", (event) => {
 if (PHONE) {
   document.body.classList.add("phone");
   $("title").hidden = true;
-  $("r-stop").textContent = "Back";
-  placeMicrophone("r-mic");
   window.visualViewport?.addEventListener("resize", fitKeyboard);
 }
 if (ONLY) {  // zong replay's page: the take it was asked for, and nothing else
-  document.querySelector(".tabs").hidden = $("record-view").hidden = $("r-stop").hidden = true;
-  $("mics").classList.add("unused");
+  document.querySelector(".tabs").hidden = $("record-view").hidden = true;
   $("replay-view").hidden = false;
-  songsToReplay();
-  startReplay();
-} else if (APP) {
-  document.body.classList.add("app");
-  $("title").hidden = document.querySelector(".tabs").hidden = true;
-  $("r-stop").textContent = asked.get("take") ? "Back to the take" : "Another take";
-  asMenu($("mic"), "right");
-  asMenu($("t-tuning"), "");
-  if (asked.get("take")) {  // straight to a take, without the songs to pick from
-    $("record-view").hidden = true;
-    $("replay-view").hidden = false;
-    $("mics").classList.add("unused");
-    startReplay(asked.get("song"), Number(asked.get("take")));
-  } else if (asked.get("tab") === "sing" && asked.get("song")) {
-    tab("sing", true);
-    startSinging(asked.get("song"));
-  } else tab(asked.get("tab"));
+  turnTo("replay");
+  replaying.start();
 } else if (!key) say("This link is incomplete. Open the one shown on your Mac.");
 else {
   follow();  // the takes sent before this page was (re)loaded
   unsentBefore();
   untilStopped();
+  // What the tabs show, there before they're opened.
+  for (const refresh of [songsKept, songsToSing, songsToReplay]) refresh();
+  tuning.prepare().catch(() => {});  // it's tried again when Tune is opened
 }
 </script>
 </body>

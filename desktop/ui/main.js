@@ -16,10 +16,6 @@ const send = (what, more = {}) => invoke("send", { asked: { do: what, ...more } 
 
 function say(text) { $("status").textContent = String(text); }
 
-function clock(seconds) {
-  return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
-}
-
 /** What went on, or wrong, said at the bottom of any view but Record, which has its own place for it. */
 let toasting = 0;
 function toast(text) {
@@ -32,13 +28,6 @@ function toast(text) {
 /** Asks for files of these kinds (extensions), or for a folder: their paths, none if it's cancelled. */
 const pick = (title, extensions = [], several = false) =>
   invoke("pick", { title, extensions, several }).catch((why) => { toast(String(why)); return []; });
-
-function make(tag, text, name) {
-  const made = document.createElement(tag);
-  if (text !== undefined) made.textContent = text;
-  if (name) made.className = name;
-  return made;
-}
 
 /** Whether a song's title has what's typed in it, whatever the case and accents. */
 const plain = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -76,6 +65,7 @@ function menu(text, options, { label, right, opened } = {}) {
   const open = () => {
     fill();
     list.hidden = false;
+    box.classList.toggle("up", press.getBoundingClientRect().bottom + list.offsetHeight + 12 > innerHeight);
     press.setAttribute("aria-expanded", true);
     document.addEventListener("pointerdown", away);
     (list.querySelector("[aria-checked=true]") || list.firstChild)?.focus();
@@ -130,7 +120,7 @@ function drawWave(db) {
   }
 }
 
-// The microphone takes are recorded with. Singing along and the tuner have their own (phone.html).
+// The microphone takes are recorded with. Singing along and the tuner have their own (views.js).
 let mics = { microphones: [], chosen: null, usual: null }, picking = null;
 const USUAL = "Default microphone";
 
@@ -143,7 +133,7 @@ function showMicrophone(clipping = false) {
                                   clipping ? "failed" : "dim"));
     return;
   }
-  const pickOne = (name) => () => { mics.chosen = name; send("microphone", { name }); showMicrophone(); };
+  const pickOne = (name) => () => { mics.chosen = name; send("microphone", { name }); showMicrophone(); showListenings(); };
   picking = menu(shown, () => [[USUAL, pickOne(null), !mics.chosen, mics.usual],
     ...mics.microphones.map(({ name, note }) => [name, pickOne(name), name === mics.chosen, note])],
     { label: "Microphone", opened: () => send("microphones") });
@@ -318,7 +308,7 @@ const heard = {
     mics.chosen = microphone;
     showRecording(recording);
     send("microphones");
-    if (!toSing) send("page", { tab: "sing", ahead: true });
+    showListenings();
   },
   setup({ why }) { ready = false; showRecording(false); setup(true); say(why); },
   microphones(said) {
@@ -358,10 +348,12 @@ const heard = {
   },
   note({ text }) { tell(text); },
   error({ text }) { tell(text); },
-  page({ url, ahead }) { if (ahead) loadAhead(url); else showPage(url); },
+  server(where) { serverIs(where); tuning.prepare().catch(() => {}); },  // it's tried again when Tune is opened
   restart() { say("Opening your library…"); show("record"); invoke("restart"); },
   stopped({ why, asked }) {
     ready = false;
+    views[view].leave?.();
+    awaitServer();
     about.clear();
     looked.clear();
     if (asked) { session = []; front = null; showRecording(false); start(); return; }
@@ -377,64 +369,35 @@ function tell(text) {
   if (view !== "record") toast(text);
 }
 
-// The views. Sing, Replay and Tune are the phone's page (src/zong/phone.html), which Python serves to this window:
-// it's taken away when another view is picked, which stops what it plays and listens to. Sing's is loaded ahead, so
-// that it's there at once: it listens to nothing until a song is picked.
+// Where Sing, Replay and Tune ask for what they show (views.js): known once Python says so.
+let server, serverIs;
+function awaitServer() { server = new Promise((resolve) => { serverIs = resolve; }); }
+awaitServer();
+
+// The views. Each draws itself as it's opened, with what's known: what isn't yet has its place drawn, and comes into it.
+const views = {
+  record: { open: () => showFront() },
+  library: { open: () => openLibrary() },
+  sing: { open: ({ song }) => showSing(song), leave: () => singing.stop() },
+  replay: { open: ({ song, take }) => replaying.start(song, take), leave: () => replaying.stop() },
+  tune: { open: () => tuning.start(), leave: () => tuning.stop() },
+  phone: { open: () => send("phone") },
+  settings: { open: () => send("settings") },
+};
 let view = "record";
-let page = null;  // the one shown
-let toSing = null;  // the one loaded ahead
 
 function show(name, asked = {}) {
   if (recording && name !== "record") return toast("Stop recording first.");
+  views[view].leave?.();
   view = name;
   toast("");
   const under = name === "replay" ? "library" : name;  // a take is replayed from its song
   for (const tab of document.querySelectorAll("#tabs button")) {
     if (tab.dataset.tab === under) tab.setAttribute("aria-current", "page"); else tab.removeAttribute("aria-current");
   }
-  const paged = ["sing", "replay", "tune"].includes(name);
-  for (const known of ["record", "library", "phone", "settings"]) $(`${known}-view`).hidden = known !== name;
-  $("page-view").classList.toggle("away", !paged);
-  if (page && page.title === "sing" && !page.dataset.used && !toSing) {  // no song was picked: it's kept for the next time
-    toSing = page;
-    toSing.classList.add("ahead");
-  } else page?.remove();
-  page = null;
+  for (const known of Object.keys(views)) $(`${known}-view`).hidden = known !== name;
   for (const playing of document.querySelectorAll("audio")) playing.pause();
-  if (name === "sing" && !asked.song && toSing) {
-    page = toSing;
-    toSing = null;
-    page.classList.remove("ahead");
-    page.contentWindow.postMessage({ shown: true, mic: mics.chosen }, "*");
-  } else if (paged) send("page", { tab: name, ...asked });
-  if (!toSing && ready && name !== "sing") send("page", { tab: "sing", ahead: true });
-  if (name === "record") showFront();
-  if (name === "library") openLibrary();
-  if (name === "phone") send("phone");
-  if (name === "settings") send("settings");
-}
-
-function showPage(url) {
-  if (new URL(url).searchParams.get("tab") !== view) return;  // another was picked meanwhile
-  page?.remove();
-  page = framed(url, view, 30);
-}
-
-function loadAhead(url) {
-  if (toSing) return;
-  toSing = framed(url, "sing", 400);  // seen once it has its songs, if it's opened before
-  toSing.classList.add("ahead");
-}
-
-function framed(url, title, wait) {
-  const frame = make("iframe");
-  frame.title = title;
-  frame.allow = "microphone; autoplay";
-  frame.className = "loading";  // WebKit shows a page white until it's drawn
-  frame.onload = () => setTimeout(() => frame.classList.remove("loading"), wait);
-  frame.src = url;
-  $("page-view").append(frame);
-  return frame;
+  views[name].open(asked);
 }
 
 /** Files recordings you already have: the Record view shows how it goes, and asks which songs they are. */
@@ -453,16 +416,6 @@ for (const tab of document.querySelectorAll("#tabs button")) {
     if (name === "library" && view === "library" && !batch) backToSongs(); else show(name);
   };
 }
-
-window.addEventListener("message", (event) => {
-  if (event.data === "back" && page && event.source === page.contentWindow) show("library");  // done with the take it replays
-  const drawn = event.data === "drawn" && [page, toSing].find((frame) => frame && event.source === frame.contentWindow);
-  if (drawn) drawn.classList.remove("loading");
-  if (event.data === "singing") {
-    if (page && event.source === page.contentWindow) page.dataset.used = "yes";
-    else if (toSing && event.source === toSing.contentWindow) { toSing.remove(); toSing = null; }  // left as it was picked
-  }
-});
 
 async function start() {
   $("again").hidden = true;

@@ -6,24 +6,31 @@ const MEASURES = { overall: "Rating", pitch: "Pitch", timing: "Timing" };
 let opened = null;  // the song shown, as Python sent it; null for the list of songs
 let wanted = null;  // the title of the one asked for
 let onReference = false;  // whether it's the page of its reference that's shown
-const seen = new Map();  // the songs opened before -> as Python last sent them, shown until it sends them again
-let current = "";  // what's shown of the list or of a song, to leave it alone when nothing has changed
-let measure = "overall", byDate = true, search = "", songs = [];
+let measure = "overall", byDate = true, search = "";
+let songs = null;  // every song, as Python last sent them
 const unfolded = new Set();  // the takes whose details are shown
 
 function openLibrary() {
-  if (wanted) send("song", { title: wanted }); else send("songs");
+  if (wanted) send("song", { title: wanted }); else { if (!library.children.length) showSongs(); send("songs"); }
 }
 
 function openSong(title) {
   wanted = title;
-  opened = seen.get(title) || null;
-  current = "";
+  opened = null;
   onReference = false;
   unfolded.clear();
-  if (opened) { showSong(); current = JSON.stringify(opened); }
-  else setTimeout(() => { if (wanted === title && !opened) library.replaceChildren(make("p", "Opening…", "dim")); }, 150);
+  showOpening(songs?.find((song) => song.title === title) || { title, takes: 0 });
+  library.scrollTop = 0;
   send("song", { title });
+}
+
+/** A song as it will be, with what the list says of it. */
+function showOpening({ title, takes, rating }) {
+  const back = button("All songs", backToSongs), top = make("div", undefined, "titled");
+  back.classList.add("back");
+  top.append(titled(title));
+  if (takes && measure === "overall" && typeof rating === "number") top.append(make("span", rating.toFixed(1), "figure"));
+  library.replaceChildren(back, top, make("p", "", "dim"), ...(takes > 1 ? bones(1, "chart-bone") : []), ...bones(Math.min(takes, 8), "take-bone"));
 }
 
 function backToSongs() {
@@ -34,30 +41,28 @@ function backToSongs() {
 }
 
 heard.songs = (said) => {
-  const same = library.querySelector(".songs") && !wanted && JSON.stringify(songs) === JSON.stringify(said.songs);
   songs = said.songs;
+  if (view === "sing") fillSingable();
   if (batch) { if (!library.querySelector(".batch")) showBatch(); return; }  // a name being typed isn't lost
   if (wanted && songs.some((song) => song.title === wanted)) return;  // one was opened meanwhile
   wanted = opened = null;
-  if (!same) showSongs();
+  if (listed?.isConnected) fillSongs(); else showSongs();
 };
 
 heard.song = (said) => {
   if (said.title !== wanted) return;
   const playing = library.querySelector("audio");
   if (playing && !playing.paused) { later = said; return; }  // a take playing isn't cut off
-  const same = current === JSON.stringify(said);
-  current = "";  // only as it's opened: later, something else may have changed
   opened = said;
-  seen.set(said.title, said);
-  if (!same) showSong();
+  showSong();
 };
 let later = null;
 function catchUp() { if (later && later.title === wanted) { opened = later; later = null; showSong(); } }
 
+let listed = null;  // where the list of songs is
 function showSongs() {
-  const head = make("header", undefined, "head"), list = make("div", undefined, "songs");
-  const find = finder(search, (typed) => { search = typed; fill(); });
+  const head = make("header", undefined, "head");
+  const find = finder(search, (typed) => { search = typed; fillSongs(); });
   const order = button(byDate ? "Latest first" : "A to Z", () => { byDate = !byDate; showSongs(); });
   order.title = "Change the order";
   head.classList.add("row");
@@ -65,7 +70,7 @@ function showSongs() {
     ["Song from YouTube", () => { adding.hidden = false; title.focus(); }],
     ["Recordings…", async () => add(await pick("Choose recordings", kinds, true))],
     ["Folder of recordings…", async () => add(await pick("Choose a folder of recordings"))],
-    ...(songs.length ? [["References for several songs", startBatch]] : [])], { right: true }));
+    ...(songs?.length ? [["References for several songs", startBatch]] : [])], { right: true }));
   const adding = make("form", undefined, "adding");
   adding.hidden = true;
   const title = make("input"), artist = make("input");
@@ -77,20 +82,23 @@ function showSongs() {
     event.preventDefault();
     if (title.value.trim()) send("add-song", { title: title.value.trim(), artist: artist.value.trim() || null });
   };
-  const fill = () => {
-    const found = songs.filter((song) => named(song.title, search));
-    // Those to learn, with no takes yet, come first.
-    if (byDate) found.sort((a, b) => !b.latest - !a.latest || (b.latest || "").localeCompare(a.latest || ""));
-    list.replaceChildren(...found.map((song) => {
-      const row = button("", () => openSong(song.title));
-      row.append(make("strong", song.title), make("span", song.takes ? `${song.takes} take${song.takes === 1 ? "" : "s"}` : "to learn", "dim"),
-                 make("span", typeof song.rating === "number" ? song.rating.toFixed(1) : "", "score"));
-      return row;
-    }));
-    if (!found.length) list.append(make("p", songs.length ? "No matches." : "No songs yet.", "dim"));
-  };
-  fill();
-  library.replaceChildren(head, adding, list);
+  listed = make("div", undefined, "songs");
+  fillSongs();
+  library.replaceChildren(head, adding, listed);
+}
+
+function fillSongs() {
+  if (!songs) return listed.replaceChildren(...bones(6, "song"));
+  const found = songs.filter((song) => named(song.title, search));
+  // Those to learn, with no takes yet, come first.
+  if (byDate) found.sort((a, b) => !b.latest - !a.latest || (b.latest || "").localeCompare(a.latest || ""));
+  listed.replaceChildren(...found.map((song) => {
+    const row = button("", () => openSong(song.title));
+    row.append(make("strong", song.title), make("span", song.takes ? `${song.takes} take${song.takes === 1 ? "" : "s"}` : "to learn", "dim"),
+               make("span", typeof song.rating === "number" ? song.rating.toFixed(1) : "", "score"));
+    return row;
+  }));
+  if (!found.length) listed.append(make("p", songs.length ? "No matches." : "No songs yet.", "dim"));
 }
 
 heard["added-song"] = ({ title, new: added, why }) => {

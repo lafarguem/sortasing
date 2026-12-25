@@ -50,13 +50,13 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from importlib import resources
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import numpy as np
 
 from zong.along import CONTOUR_HOP
+from zong.page import page
 
 _STEP = 0.04  # seconds: how finely the take is laid along the reference…
 _MOST_CELLS = 60e6  # …or coarser, for the two to fit in this many pairs of moments (a 5 minute take and reference do)
@@ -399,13 +399,6 @@ class Session:
             return self._ready[title, number]
 
 
-def page(only: bool = False) -> bytes:
-    """The page that replays takes: `zong serve`'s (phone.html), or with `only`, that page showing nothing but the
-    take `zong replay` was asked for."""
-    shown = resources.files("zong").joinpath("phone.html").read_bytes()
-    return shown.replace(b"<body>", b'<body data-only="replay">', 1) if only else shown
-
-
 class Server(ThreadingHTTPServer):
     """The page that replays one take, on this Mac only: http://127.0.0.1:<its port>/. It answers what
     `zong serve` does of a take to replay (phone.Server), for this one, whatever is asked for."""
@@ -445,7 +438,7 @@ class _Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
             return self._reply(404, "text/plain", b"Not found")
         if path == "/":
-            return self._reply(200, "text/html; charset=utf-8", page(only=True))
+            return self._reply(200, "text/html; charset=utf-8", page('data-only="replay"'))
         if path == "/replay/take":
             return self._reply(200, "application/json", json.dumps(self.server.replay.shown()).encode())
         if path == "/replay/audio":

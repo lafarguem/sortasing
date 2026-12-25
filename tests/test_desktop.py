@@ -241,7 +241,7 @@ def test_a_song_is_shown_at_once_then_again_as_its_takes_get_rated(app, zong, to
     app.do({"do": "songs"})
     app.window.wait(lambda: app.window.last("songs"))
     assert app.window.last("songs")["songs"] == [
-        {"title": "Harbor Lights", "takes": 2, "latest": "2026-06-02 20:00", "rating": None, "reference": False}]
+        {"title": "Harbor Lights", "takes": 2, "latest": "2026-06-02 20:00", "rating": None, "reference": False, "sung": False}]
     app.do({"do": "song", "title": "Harbor Lights"})
     app.window.wait(lambda: (app.window.last("song") or {}).get("unrated") == 0)
     assert [s["unrated"] for s in app.window.said if s["event"] == "song"] == [2, 1, 0]
@@ -273,21 +273,6 @@ def test_what_the_views_show_is_there_before_they_are_opened(zong, tone, monkeyp
         app.close()
 
 
-def test_a_page_is_opened_while_a_song_still_is(app, monkeypatch):
-    from threading import Event
-
-    opening, go_on = Event(), Event()
-    monkeypatch.setattr(desktop.shelf, "songs", lambda *_, **__: opening.set() or go_on.wait(10) and [])
-    app.do({"do": "songs"})
-    assert opening.wait(10)
-    try:
-        app.do({"do": "page", "tab": "sing"})
-        app.window.wait(lambda: app.window.last("page"))
-        assert not go_on.is_set()
-    finally:
-        go_on.set()
-
-
 def test_a_songs_takes_are_compared_once_until_one_or_its_reference_changes(harbor, zong, monkeypatch):
     from zong import melody, shelf
     from zong.listener import Listener
@@ -315,19 +300,24 @@ def test_a_songs_takes_are_compared_once_until_one_or_its_reference_changes(harb
     assert shown() == (before, 0)
 
 
-def test_the_phones_page_is_served_to_the_app_alone(app):
+def test_the_window_is_told_where_to_ask_and_answered_alone(app):
     import urllib.request
 
-    app.do({"do": "page", "tab": "tune"})
-    app.window.wait(lambda: app.window.last("page"))
-    url = app.window.last("page")["url"]
-    assert url.startswith("http://127.0.0.1:") and app._pages.server_address[0] == "127.0.0.1"
-    assert b"tab-tune" in urllib.request.urlopen(url).read()
-    app.do({"do": "page", "tab": "sing", "ahead": True})  # to be loaded before it's opened
-    app.window.wait(lambda: app.window.last("page")["ahead"])
-    assert "tab=sing" in app.window.last("page")["url"]
+    app.window.wait(lambda: app.window.last("server"))
+    where = app.window.last("server")
+    assert where["url"].startswith("http://127.0.0.1:") and app._server.server_address[0] == "127.0.0.1"
+
+    def ask(key, method="GET"):
+        return urllib.request.urlopen(urllib.request.Request(where["url"] + "tune", headers={"X-Zong-Key": key} if key else {}, method=method))
+    answer = ask(where["key"])
+    assert json.load(answer)["tunings"] and answer.headers["Access-Control-Allow-Origin"] == "tauri://localhost"
+    asked_first = ask(None, "OPTIONS")  # a browser does, for a page that's from elsewhere
+    assert asked_first.status == 204 and "X-Zong-Key" in asked_first.headers["Access-Control-Allow-Headers"]
     with pytest.raises(urllib.error.HTTPError):
-        urllib.request.urlopen(url.split("?")[0])
+        ask("guess")
+    app.window.said.clear()
+    app.do({"do": "hello"})  # the window was reloaded
+    assert app.window.last("server") == where
 
 
 def saved(app, **settings):
