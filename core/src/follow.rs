@@ -4,6 +4,7 @@
 use crate::{compare::{Heard, key, likeness, pitch}, lines::{SungLine, SungWord, Syllable}, lyrics::words, melody::Note, rating::{HOP as READING, hundredths, median}, sound::{bytes, floats}};
 use std::collections::HashMap;
 
+const RECENT: usize = 5; // takes your voice's octave is judged on
 pub const HOP: f64 = 0.02; // seconds from one moment of a melody kept all through to the next
 const STEP: f64 = 0.04; // seconds: how finely the take is laid along the reference…
 const MOST_CELLS: f64 = 60e6; // …or coarser, for the two to fit in this many pairs of moments (a 5 minute take and reference do)
@@ -72,12 +73,12 @@ pub fn contour(cents: &[f64], voiced: &[bool]) -> Vec<u8> {
     bytes(&moments)
 }
 
-/// How many octaves to move a melody to bring it nearest where your voice usually sits, in these takes of yours. 0 with nothing to
-/// go by.
+/// How many octaves to move a melody to bring it nearest where your voice usually sits, in the latest of these takes of yours, the
+/// oldest first. 0 with nothing to go by.
 #[uniffi::export]
 pub fn octaves(melody: &[u8], takes: Vec<Heard>) -> i32 {
     let sung: Vec<f64> = pitches(melody).into_iter().filter(|p| !p.is_nan()).collect();
-    let yours: Vec<f64> = takes.iter().flat_map(|take| &take.notes).map(pitch).collect();
+    let yours: Vec<f64> = takes.iter().rev().take(RECENT).flat_map(|take| &take.notes).map(pitch).collect();
     if sung.is_empty() || yours.is_empty() { 0 } else { ((median(&yours) - median(&sung)) / 12.0).round_ties_even() as i32 }
 }
 

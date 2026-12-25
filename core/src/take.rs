@@ -1,10 +1,11 @@
-//! Listening to a take, as zong's filing.py does: the voice is told from the instrument, the pitch and the lyrics are read, then
+//! Listening to a take, as zong's filing.py does, or to a song's original: the voice is told from the instrument, the pitch and the lyrics are read, then
 //! it's measured. The three neural networks that takes are run by the app, which is given what each needs, a piece at a time
 //! (32-bit floats, as bytes), and gives back what it answers.
 
 use crate::{
     chords::chords,
     compare::{Heard, HeardWord},
+    follow::contour,
     instrument::Instrument,
     live::peak,
     lyrics::{Said, spoken},
@@ -12,7 +13,7 @@ use crate::{
     melody::Note,
     rating::{self, HOP, median, own_tuning, stretches},
     sound::{Resampler, bytes, floats},
-    wav::{Failed, samples},
+    wav::{Failed, Wav, mixed, samples, sides},
 };
 use std::{f32::consts::FRAC_1_SQRT_2, sync::Mutex};
 
@@ -29,7 +30,7 @@ const PITCHES: usize = 360;
 #[derive(uniffi::Object)]
 pub struct Listening {
     playing: Playing,
-    sound: Vec<f32>, // the part that's played
+    sides: Vec<Vec<f32>>, // the part that's played: the left and the right, or one for both
     middle: f32,
     wide: f32,
     voice: Mutex<Vec<f32>>,
@@ -58,31 +59,42 @@ pub struct Playing {
 impl Listening {
     #[uniffi::constructor]
     pub fn to(path: &str, playing: Playing) -> Result<Self, Failed> {
-        let (samples, rate) = samples(path)?;
-        let at = |seconds: f64| ((seconds * rate as f64) as usize).min(samples.len());
-        let mut sound = Resampler::new(rate, RATE).apply(&samples[at(playing.start)..at(playing.end)]);
-        sound.iter_mut().for_each(|x| *x *= FRAC_1_SQRT_2); // as ffmpeg makes stereo of it on the Mac
+        let (mut sides, rate) = sides(path)?;
+        let at = |seconds: f64, side: &[f32]| ((seconds * rate as f64) as usize).min(side.len());
+        let resampler = Resampler::new(rate, RATE);
+        for side in &mut sides {
+            *side = resampler.apply(&side[at(playing.start, side)..at(playing.end, side)]);
+        }
+        if let [sound] = sides.as_mut_slice() {
+            sound.iter_mut().for_each(|x| *x *= FRAC_1_SQRT_2); // as ffmpeg makes stereo of it on the Mac
+        }
+        let sound = mixed(sides.clone());
         let middle = sound.iter().map(|&x| f64::from(x)).sum::<f64>() / sound.len().max(1) as f64;
         let wide = (sound.iter().map(|&x| (f64::from(x) - middle).powi(2)).sum::<f64>() / sound.len().saturating_sub(1).max(1) as f64).sqrt() + 1e-8;
         let nothing = || Mutex::new(vec![0.0; sound.len()]);
-        Ok(Self { playing, voice: nothing(), instrument: nothing(), pitch: Mutex::default(), middle: middle as f32, wide: wide as f32, sound })
+        Ok(Self { playing, voice: nothing(), instrument: nothing(), pitch: Mutex::default(), middle: middle as f32, wide: wide as f32, sides })
     }
 
     /// How many pieces its voice is separated in.
     pub fn pieces(&self) -> u32 {
-        self.sound.len().div_ceil(STRIDE) as u32
+        self.long().div_ceil(STRIDE) as u32
     }
 
     /// One of them, in stereo.
     pub fn piece(&self, index: u32) -> Vec<u8> {
         let (from, _, before) = self.place(index);
-        let side: Vec<u8> = (0..PIECE)
-            .flat_map(|i| {
-                let sample = (from + i).checked_sub(before).and_then(|at| self.sound.get(at));
+        let side = |sound: &Vec<f32>| -> Vec<u8> {
+            (0..PIECE).flat_map(|i| {
+                let sample = (from + i).checked_sub(before).and_then(|at| sound.get(at));
                 sample.map_or(0.0, |x| (x - self.middle) / self.wide).to_le_bytes()
-            })
-            .collect();
-        side.repeat(2)
+            }).collect()
+        };
+        let mut both = side(&self.sides[0]);
+        match self.sides.get(1) {
+            Some(right) => both.extend(side(right)),
+            None => both.extend_from_within(..),
+        }
+        both
     }
 
     /// Takes in what came of it.
@@ -112,7 +124,7 @@ impl Listening {
 
     /// What to give the pitch tracker, one picture after the other: 128 bands, each 6144 moments long.
     pub fn pictures(&self) -> Vec<Vec<u8>> {
-        let sound = Resampler::new(RATE, VOICE_RATE).apply(&self.sound);
+        let sound = Resampler::new(RATE, VOICE_RATE).apply(&mixed(self.sides.clone()));
         let (picture, long) = Mel::new().of(&sound);
         let moments = sound.len() / MOMENT + 1;
         (0..moments.saturating_sub(2 * MARGIN).max(1))
@@ -130,7 +142,7 @@ impl Listening {
     pub fn read(&self, salience: &[u8]) {
         let salience = floats(salience);
         let mut pitch = self.pitch.lock().unwrap();
-        let moments = (self.sound.len() * VOICE_RATE).div_ceil(RATE) / MOMENT + 1;
+        let moments = (self.long() * VOICE_RATE).div_ceil(RATE) / MOMENT + 1;
         let known = if pitch.is_empty() { 0 } else { MARGIN }; // read with the last ones
         let last = pitch.len() - known + MOMENTS >= moments;
         let count = if last { moments - pitch.len() } else { MOMENTS - MARGIN - known };
@@ -152,6 +164,19 @@ impl Listening {
             tempo: instrument.tempo_spread(),
             heard: heard(&instrument, tuning, &cents, &voiced, spoken(said)),
         }
+    }
+
+    /// The voice's pitch all through, as melodies are kept: every fiftieth of a second (contour()).
+    pub fn contour(&self) -> Vec<u8> {
+        let (cents, voiced): (Vec<f64>, Vec<bool>) = self.pitch.lock().unwrap().iter().map(|(cents, sure)| (*cents, *sure > SURE)).unzip();
+        contour(&cents, &voiced)
+    }
+
+    /// Writes one of its parts in a new WAV: its voice alone, or all the rest.
+    pub fn write(&self, voice: bool, path: &str) -> Result<(), Failed> {
+        let wav = Wav::create(path, RATE as u32)?;
+        wav.write(&if voice { &self.voice } else { &self.instrument }.lock().unwrap())?;
+        wav.finish()
     }
 }
 
@@ -178,10 +203,14 @@ pub fn heard(instrument: &Instrument, tuning: Option<f64>, cents: &[f64], voiced
 }
 
 impl Listening {
+    fn long(&self) -> usize {
+        self.sides[0].len()
+    }
+
     /// Where a piece starts, how long it is, and how much comes before it when it's too short to be given alone.
     fn place(&self, index: u32) -> (usize, usize, usize) {
         let from = index as usize * STRIDE;
-        let long = (self.sound.len() - from).min(PIECE);
+        let long = (self.long() - from).min(PIECE);
         (from, long, (PIECE - long) / 2)
     }
 }

@@ -484,8 +484,11 @@ class Library:
     def match(self, lines: list[str]) -> list[tuple[str, float]]:
         """Your songs, ranked by how many of this take's lyrics they share: those of their earlier takes, or of its
         reference for a song with none yet (words_heard())."""
-        known = [zong_core.Known(title=song, heard=heard) for song in self.songs() if (heard := self.words_heard(song))]
-        return [(song.title, song.score) for song in zong_core.matches(lines, known).ranked]
+        return [(song.title, song.score) for song in zong_core.matches(lines, self.known()).ranked]
+
+    def known(self) -> list[zong_core.Known]:
+        """Your songs, by the words they're recognized by."""
+        return [zong_core.Known(title=song, heard=heard) for song in self.songs() if (heard := self.words_heard(song))]
 
     def encode(self, src: Path, start: float, end: float, take_format: str | None = None) -> Path:
         """The playing part of `src` (from `start` to `end`, in seconds), encoded the way takes are saved here

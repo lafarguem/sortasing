@@ -1,4 +1,4 @@
-//! The files takes are recorded in: 16-bit mono WAV, whole at any moment, even if the phone dies.
+//! The files takes are recorded in: 16-bit mono WAV, whole at any moment, even if the phone dies. And those recordings are decoded to.
 
 use std::{fs::{File, OpenOptions}, io::{Read, Seek, SeekFrom, Write}, sync::Mutex};
 
@@ -21,7 +21,7 @@ impl Wav {
     #[uniffi::constructor]
     pub fn create(path: &str, rate: u32) -> Result<Self, Failed> {
         let mut file = OpenOptions::new().read(true).write(true).create_new(true).open(path)?;
-        file.write_all(&header(rate, 0))?;
+        file.write_all(&header(rate, 1, 0))?;
         Ok(Self { file: Mutex::new(file) })
     }
 
@@ -43,12 +43,34 @@ pub fn mend(path: &str) -> Result<f64, Failed> {
     lengthen(&mut OpenOptions::new().read(true).write(true).open(path)?)
 }
 
-/// A recording's samples, and how many there are in a second.
-pub fn samples(path: &str) -> Result<(Vec<f32>, usize), Failed> {
+/// Makes a file of 16-bit samples, `channels` at a time, a WAV: 44 bytes are left for that before them.
+#[uniffi::export]
+pub fn head(path: &str, rate: u32, channels: u32) -> Result<(), Failed> {
+    let mut file = OpenOptions::new().write(true).open(path)?;
+    let bytes = file.metadata()?.len().saturating_sub(HEADER) as u32;
+    Ok(file.write_all(&header(rate, channels as u16, bytes))?)
+}
+
+/// A recording's samples, those of each side, and how many there are in a second.
+pub fn sides(path: &str) -> Result<(Vec<Vec<f32>>, usize), Failed> {
     let bytes = std::fs::read(path)?;
-    let rate = bytes.get(24..28).map_or(0, |rate| u32::from_le_bytes([rate[0], rate[1], rate[2], rate[3]]));
-    let samples = bytes.get(HEADER as usize..).unwrap_or_default().chunks_exact(2).map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0).collect();
-    Ok((samples, rate.max(1) as usize))
+    let (channels, rate) = bytes.get(22..28).map_or((1, 1), |b| (u16::from_le_bytes([b[0], b[1]]), u32::from_le_bytes([b[2], b[3], b[4], b[5]])));
+    let (channels, samples) = (usize::from(channels.max(1)), bytes.get(HEADER as usize..).unwrap_or_default());
+    let side = |side: usize| samples.chunks_exact(2 * channels).map(|frame| f32::from(i16::from_le_bytes([frame[2 * side], frame[2 * side + 1]])) / 32768.0).collect();
+    Ok(((0..channels.min(2)).map(side).collect(), rate.max(1) as usize))
+}
+
+/// The same, both sides together.
+pub fn samples(path: &str) -> Result<(Vec<f32>, usize), Failed> {
+    let (sides, rate) = sides(path)?;
+    Ok((mixed(sides), rate))
+}
+
+pub fn mixed(mut sides: Vec<Vec<f32>>) -> Vec<f32> {
+    match sides.pop() {
+        Some(last) if !sides.is_empty() => sides[0].iter().zip(&last).map(|(a, b)| (a + b) / 2.0).collect(),
+        one => one.unwrap_or_default(),
+    }
 }
 
 /// How loud a recording is through its length, in `parts` (each from 0 to 1), to draw it.
@@ -63,17 +85,18 @@ pub fn outline(path: &str, parts: u32) -> Result<Vec<f32>, Failed> {
 
 /// Writes how long the recording has become in its header.
 fn lengthen(file: &mut File) -> Result<f64, Failed> {
-    let mut rate = [0; 4];
-    file.seek(SeekFrom::Start(24))?;
-    file.read_exact(&mut rate)?;
-    let rate = u32::from_le_bytes(rate);
+    let mut kind = [0; 6];
+    file.seek(SeekFrom::Start(22))?;
+    file.read_exact(&mut kind)?;
+    let (channels, rate) = (u16::from_le_bytes([kind[0], kind[1]]).max(1), u32::from_le_bytes([kind[2], kind[3], kind[4], kind[5]]));
     let bytes = (file.seek(SeekFrom::End(0))?.saturating_sub(HEADER) & !1) as u32;
     file.seek(SeekFrom::Start(0))?;
-    file.write_all(&header(rate, bytes))?;
-    Ok(f64::from(bytes) / 2.0 / f64::from(rate))
+    file.write_all(&header(rate, channels, bytes))?;
+    Ok(f64::from(bytes) / f64::from(2 * channels) / f64::from(rate))
 }
 
-fn header(rate: u32, bytes: u32) -> Vec<u8> {
-    [b"RIFF".as_slice(), &(bytes + 36).to_le_bytes(), b"WAVEfmt ", &16u32.to_le_bytes(), &1u16.to_le_bytes(), &1u16.to_le_bytes(),
-     &rate.to_le_bytes(), &(rate * 2).to_le_bytes(), &2u16.to_le_bytes(), &16u16.to_le_bytes(), b"data", &bytes.to_le_bytes()].concat()
+fn header(rate: u32, channels: u16, bytes: u32) -> Vec<u8> {
+    let frame = 2 * channels;
+    [b"RIFF".as_slice(), &(bytes + 36).to_le_bytes(), b"WAVEfmt ", &16u32.to_le_bytes(), &1u16.to_le_bytes(), &channels.to_le_bytes(),
+     &rate.to_le_bytes(), &(rate * u32::from(frame)).to_le_bytes(), &frame.to_le_bytes(), &16u16.to_le_bytes(), b"data", &bytes.to_le_bytes()].concat()
 }

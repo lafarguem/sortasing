@@ -10,6 +10,7 @@ const MATCH_MARGIN: f64 = 0.1;
 pub const SUGGESTED_SCORE: f64 = 0.03;
 pub const SUGGESTED: u32 = 3;
 const MIN_WORD_PAIRS: usize = 8;
+pub const FEWEST_WORDS: u32 = 20; // heard in a song's original, for its melody to be followed
 
 /// Word pairs made only of these say nothing about which song it is.
 const COMMON: &str = "a an and are as at be but by do for from i im in is it its me my no not of oh on or so that the this to we what when you your";
@@ -63,6 +64,21 @@ pub fn matches(lines: Vec<String>, songs: Vec<Known>) -> Matches {
         .collect();
     ranked.sort_by(|a, b| b.score.total_cmp(&a.score));
     Matches { sure: clear(&heard, &ranked.iter().map(|song| song.score).collect::<Vec<_>>()), ranked }
+}
+
+/// A recording that isn't of the song it's given for, by its words: the one of your songs it clearly is instead, if any.
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct Unlike {
+    pub likeliest: Option<String>,
+}
+
+/// Whether what's sung in a recording given for `title` isn't what you sing in your takes of it, when you've some (`taken`).
+#[uniffi::export]
+pub fn sings_another(lines: Vec<String>, title: &str, taken: bool, songs: Vec<Known>) -> Option<Unlike> {
+    let found = matches(lines, songs);
+    let likeliest = found.ranked.first().filter(|song| found.sure && song.title != title).map(|song| song.title.clone());
+    let score = found.ranked.iter().find(|song| song.title == title).map_or(0.0, |song| song.score);
+    (taken && score < MATCH_SCORE).then_some(Unlike { likeliest })
 }
 
 /// Whether enough was heard, and the first of the songs it was matched with (their scores, the best first) clearly is it.

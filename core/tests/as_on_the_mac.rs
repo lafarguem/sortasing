@@ -2,7 +2,7 @@
 //! rating and the recognition (rated.json).
 
 use serde_json::Value;
-use zong_core::{Heard, HeardWord, Known, Live, Melody, Note, Sung, Wav, compare, held, matches, mend, outline, pitch, scores, tuned, tunings, usual_marks};
+use zong_core::{Heard, HeardWord, Known, Listening, Live, Melody, Note, Playing, Sung, Wav, compare, head, held, matches, mend, outline, pitch, scores, sings_another, tuned, tunings, usual_marks};
 
 fn expected() -> Value {
     serde_json::from_str(include_str!("expected.json")).unwrap()
@@ -200,4 +200,45 @@ fn scores_are_the_same() {
             }
         }
     }
+}
+
+#[test]
+fn a_stereo_recording_keeps_its_sides_and_gives_its_parts_back() {
+    let path = std::env::temp_dir().join(format!("zong-sides-{}.wav", std::process::id()));
+    let part = path.with_extension("part.wav");
+    let long = 2 * 44_100;
+    let frames = (0..long).flat_map(|i| [(i % 100 * 200) as i16, -((i % 50 * 300) as i16)]);
+    std::fs::write(&path, [vec![0; 44], frames.flat_map(i16::to_le_bytes).collect()].concat()).unwrap();
+    let (path, part) = (path.to_str().unwrap(), part.to_str().unwrap());
+    head(path, 44_100, 2).unwrap();
+    assert_eq!(mend(path).unwrap(), 2.0);
+
+    let listening = Listening::to(path, Playing { start: 0.0, end: 2.0 }).unwrap();
+    let piece = listening.piece(0);
+    let (left, right) = piece.split_at(piece.len() / 2);
+    assert_ne!(left, right);
+    // A network that leaves everything in the voice, but half as loud, and says nothing of the others.
+    let halved: Vec<u8> = piece.chunks_exact(4).flat_map(|x| (f32::from_le_bytes(x.try_into().unwrap()) / 2.0).to_le_bytes()).collect();
+    listening.separated(0, &[vec![0; 3 * piece.len()], halved].concat());
+    listening.write(true, part).unwrap();
+    let voice: Vec<i16> = std::fs::read(part).unwrap()[44..].chunks_exact(2).map(|x| i16::from_le_bytes([x[0], x[1]])).collect();
+    assert_eq!(voice.len(), long);
+    let mix = |i: usize| ((i % 100 * 200) as f32 - (i % 50 * 300) as f32) / 2.0;
+    let middle = (0..long).map(mix).sum::<f32>() / long as f32;
+    assert!((0..long).all(|i| (f32::from(voice[i]) - (mix(i) + middle) / 2.0).abs() < 2.0));
+    assert!(listening.write(true, part).is_err(), "never over another");
+    for file in [path, part] {
+        std::fs::remove_file(file).unwrap();
+    }
+}
+
+#[test]
+fn a_recording_of_another_song_is_told() {
+    let song = |title: &str, words: &str| Known { title: title.into(), heard: vec![words.into()] };
+    let songs = || vec![song("Harbor", "lanterns swinging over harbor water while captains whistle old forgotten tunes"),
+                        song("Kitchen", "dancing barefoot across cold kitchen tiles until sunrise burns yellow curtains")];
+    let kitchen = || vec!["dancing barefoot across cold kitchen tiles until sunrise burns yellow curtains".to_owned()];
+    assert_eq!(sings_another(kitchen(), "Harbor", true, songs()).unwrap().likeliest.as_deref(), Some("Kitchen"));
+    assert!(sings_another(kitchen(), "Kitchen", true, songs()).is_none());
+    assert!(sings_another(kitchen(), "Harbor", false, songs()).is_none(), "nothing of yours to compare it with");
 }

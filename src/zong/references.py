@@ -13,9 +13,8 @@ from zong.listener import Listener
 if TYPE_CHECKING:
     from zong import along, isolate, replay, songsterr
 
-MIN_WORDS = 20  # fewer words heard in a reference recording, and there's no melody to follow
+MIN_WORDS = zong_core.limits().fewest_words  # heard in a reference recording, or there's no melody to follow
 TRACK_HINT = ": --track picks a track by its name instead"  # in what keep_tab() says, for the terminal
-RECENT_REGISTER = 5  # where your voice sits, to sing along, is judged on your latest takes of the song
 
 
 class TooFewWords(Exception):
@@ -186,10 +185,8 @@ def find_on_songsterr(songs: Library, song: str, contour: list, track: str | Non
 def sings_something_else(songs: Library, song: str, sung: melody.Melody) -> tuple[bool, str | None]:
     """Whether the words sung in a recording hardly match your takes of the song, and which of your songs they
     clearly are instead, if any."""
-    ranked = songs.match(sung.lines)
-    likeliest = ranked[0][0] if lib.is_confident(sung.lines, ranked) else None
-    matches = dict(ranked).get(song, 0.0) >= zong_core.limits().match_score or not any(t.transcript for t in songs.takes_of(song))
-    return not matches, likeliest if likeliest != song else None
+    unlike = zong_core.sings_another(sung.lines, song, any(t.transcript for t in songs.takes_of(song)), songs.known())
+    return unlike is not None, unlike.likeliest if unlike else None
 
 
 def refresh_tabs(songs: Library, listener: Listener) -> None:
@@ -233,7 +230,7 @@ def to_sing_along(songs: Library, song: str) -> "along.Song":
     reference = songs.reference(song)
     sung = [t.melody for t in songs.takes_of(song, melody=True) if t.melody]
     return along.Song(song, lines_shown(reference), reference.contour,
-                      along.octaves(reference.contour, sung[-RECENT_REGISTER:]),
+                      along.octaves(reference.contour, sung),
                       reference.band, reference.voice, reference.tab["notes"] if reference.tab else None)
 
 
