@@ -27,10 +27,6 @@ private fun marks(json: JSONObject): Marks {
         number("melody_best_cents"), number("melody_worst_cents"), number("pitch_weight_percent"))
 }
 
-/** Whether they make sense: what scores 10 is less than what scores 0. */
-val Marks.fit get() = pitchBestCents in 0.0..<pitchWorstCents && timingBestPercent in 0.0..<timingWorstPercent &&
-    melodyBestCents in 0.0..<melodyWorstCents && pitchWeightPercent in 0.0..100.0
-
 /** The settings this phone and the Mac have in common: changed on either, they change on the other. */
 class Shared(private val settings: SharedPreferences) {
     private var all by mutableStateOf(read("shared") ?: JSONObject())

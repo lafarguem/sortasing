@@ -124,17 +124,33 @@ pub struct Marks {
     pub pitch_weight_percent: f64,
 }
 
+/// Unless you choose others.
 #[uniffi::export]
 pub fn usual_marks() -> Marks {
     Marks {
+        // Four professional recordings (a studio one, three acoustic covers) measured 9-17¢, and an amateur's takes 6-40¢
+        // (median 27¢). Hence 10/10 at 12¢, a little under professional level to leave room at the top, and 0/10 at 38¢,
+        // where notes picked at random land, which makes 25¢ (still passable) a 5.
         pitch_best_cents: 12.0,
         pitch_worst_cents: 38.0,
+        // The same professional recordings measured ±0.1-2.1% (a loose, stripped-back one ±5%); on synthetic takes, a steady
+        // player measured ±0% and rushing 12% over a song ±3.5%.
         timing_best_percent: 1.0,
         timing_worst_percent: 6.0,
+        // How far lines typically are from the melody: a professional cover measured 12¢ against the original, so 10/10 at
+        // 15¢; 0/10 at 100¢, a whole semitone off.
         melody_best_cents: 15.0,
         melody_worst_cents: 100.0,
         pitch_weight_percent: 60.0,
     }
+}
+
+/// Whether they make sense: what scores 10 is less than what scores 0, and pitch counts for some share of the total.
+#[uniffi::export]
+pub fn make_sense(marks: &Marks) -> bool {
+    let apart = |best: f64, worst: f64| 0.0 <= best && best < worst;
+    apart(marks.pitch_best_cents, marks.pitch_worst_cents) && apart(marks.timing_best_percent, marks.timing_worst_percent)
+        && apart(marks.melody_best_cents, marks.melody_worst_cents) && (0.0..=100.0).contains(&marks.pitch_weight_percent)
 }
 
 /// Out of 10.

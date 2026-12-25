@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from conftest import SR, held_chords, ring_out, spoken, strums, sung_notes
 
-from zong import models, rating
+from zong import models, rating, zong_core
 from zong.isolate import Stems
 from zong.rating import Metrics
 
@@ -12,15 +12,19 @@ from zong.rating import Metrics
 def test_scores_map_measurements_onto_ten_and_weight_them():
     s = rating.scores(Metrics(pitch_cents=5.0, tempo_spread=0.06))
     assert (s["pitch"], s["timing"]) == (10.0, 0.0)
-    assert s["overall"] == pytest.approx(10 * rating.DEFAULTS.pitch_weight)
+    assert s["overall"] == pytest.approx(10 * rating.DEFAULTS.pitch_weight_percent / 100)
     assert rating.scores(Metrics(40.0, 0.0))["pitch"] == 0.0  # clamped
+
+
+def pitch_counting(percent):
+    return zong_core.Marks(**{**vars(rating.DEFAULTS), "pitch_weight_percent": percent})
 
 
 def test_how_much_pitch_counts_can_be_chosen():
     take = Metrics(pitch_cents=5.0, tempo_spread=0.06)  # 10 on pitch, 0 on timing
-    assert rating.scores(take, rating.References(pitch_weight=0.8))["overall"] == pytest.approx(8)
-    assert rating.scores(take, rating.References(pitch_weight=0))["overall"] == 0
-    assert rating.scores(Metrics(5.0, None), rating.References(pitch_weight=0))["overall"] is None  # no timing to go by
+    assert rating.scores(take, pitch_counting(80))["overall"] == pytest.approx(8)
+    assert rating.scores(take, pitch_counting(0))["overall"] == 0
+    assert rating.scores(Metrics(5.0, None), pitch_counting(0))["overall"] is None  # no timing to go by
 
 
 def test_overall_uses_what_could_be_measured():

@@ -14,7 +14,7 @@ from typing import IO
 
 import numpy as np
 
-from zong import audio, config, feedback, genius, library as lib, melody, models, phone, rating
+from zong import audio, config, feedback, genius, library as lib, melody, models, phone, rating, zong_core
 from zong.feedback import Rated
 from zong.library import Library
 from zong.listener import Listener
@@ -230,8 +230,9 @@ def song_options(ranked: list[tuple[str, float]], suggestion: genius.Candidate |
     options = []
     if suggestion:
         options.append((_choice_for(suggestion, songs), f"{suggestion.title} — {suggestion.artist}", "Genius"))
-    for song, score in ranked[:3]:
-        if score > 0.03 and all(choice.song != song for choice, _, _ in options):
+    limits = zong_core.limits()
+    for song, score in ranked[:limits.suggested]:
+        if score > limits.suggested_score and all(choice.song != song for choice, _, _ in options):
             options.append((Choice(song), song, "your songs"))
     return options
 
@@ -453,7 +454,7 @@ def file_found(found: Found, songs: Library, settings: config.Config, session: p
     return True
 
 
-def report(filed: Filed, references: rating.References) -> dict:
+def report(filed: Filed, references: zong_core.Marks) -> dict:
     """What a page shows of a take once it's filed: what the terminal says, as plain text."""
     result = {"song": filed.song or lib.UNSORTED, "take": filed.number, "of": filed.count, "notes": [], "furthest": [],
               "closest": []}

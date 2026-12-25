@@ -5,7 +5,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from zong import library as lib, melody, models, rating
+from zong import library as lib, melody, models, rating, zong_core
 from zong.library import Library, Take
 from zong.listener import Listener
 
@@ -22,7 +22,7 @@ class Rated:
     metrics: rating.Metrics
     comparison: melody.Comparison | None = None
 
-    def scores(self, references: rating.References) -> dict[str, float | None]:
+    def scores(self, references: zong_core.Marks) -> dict[str, float | None]:
         return rating.scores(self.metrics, references, self.comparison.typical if self.comparison else None)
 
 
@@ -90,7 +90,7 @@ def compared(takes: list[Take], ratings: list[Rated | None]) -> list[tuple[int, 
             if r and r.comparison][-melody.RECENT_TAKES:]
 
 
-def score_text(rated: Rated, key: str, references: rating.References, figures: bool = True) -> str:
+def score_text(rated: Rated, key: str, references: zong_core.Marks, figures: bool = True) -> str:
     score = rated.scores(references)[key]
     if key == "pitch" and not figures:
         return f"pitch {score:.1f}/10"
@@ -105,7 +105,7 @@ def score_text(rated: Rated, key: str, references: rating.References, figures: b
     return f"rated {score:.1f}/10"
 
 
-def rating_parts(rated: Rated, earlier: list[Rated], references: rating.References, pitch_figures: bool = True,
+def rating_parts(rated: Rated, earlier: list[Rated], references: zong_core.Marks, pitch_figures: bool = True,
                  ) -> tuple[float | None, list[str], str | None]:
     """A take's overall rating (None if it couldn't be rated), what it's made of, and how it compares with your
     best among `earlier` takes."""

@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
 import uniffi.zong_core.Guess
 import uniffi.zong_core.Listened
 import uniffi.zong_core.compare
+import uniffi.zong_core.limits
 import uniffi.zong_core.matches
 import uniffi.zong_core.remarks
 import uniffi.zong_core.sameTitle
@@ -83,7 +84,8 @@ class Sorter(private val app: Application, private val takes: Takes, private val
         if (found.sure) return file(take, listened, found.ranked[0].title)
         val guess = shared.token?.let { token -> withContext(Dispatchers.IO) { runCatching { identify(listened.heard.lines, token) }.getOrNull() } }
         if (guess?.sure == true) return file(take, listened, guess)
-        val mine = found.ranked.take(3).filter { it.score > 0.03 && (guess == null || !sameTitle(it.title, guess.title)) }.map { it.title }
+        val limits = limits()
+        val mine = found.ranked.take(limits.suggested.toInt()).filter { it.score > limits.suggestedScore && (guess == null || !sameTitle(it.title, guess.title)) }.map { it.title }
         takes.put(take.copy(state = State.Question, guess = guess, options = listOfNotNull(guess?.let { "${it.title} — ${it.artist}" }) + mine))
     }
 

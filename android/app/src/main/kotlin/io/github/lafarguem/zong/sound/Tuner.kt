@@ -10,9 +10,10 @@ import androidx.core.content.edit
 import uniffi.zong_core.Tuned
 import uniffi.zong_core.Tuning
 import uniffi.zong_core.tuned
+import uniffi.zong_core.tunerLimits
 import uniffi.zong_core.tunings
 
-private const val LISTEN = RATE * 2 / 5  // the latest sound, that's read
+private val LISTEN = (tunerLimits().seconds * RATE).toInt()  // the latest sound, that's read
 private const val EVERY = RATE / 20
 private const val KEEP_NS = 1_000_000_000L  // a reading is shown this long once the string has died away
 

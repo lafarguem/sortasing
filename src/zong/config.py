@@ -9,7 +9,7 @@ import tomllib
 from dataclasses import dataclass, fields
 from pathlib import Path
 
-from zong import rating
+from zong import rating, zong_core
 
 PATH = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "zong" / "config.toml"
 DEFAULT_LIBRARY = "~/Music/Zong"
@@ -36,31 +36,28 @@ class Config:
     device: str | None = None  # input device name; None is the system default
     genius_token: str | None = None
     # Rating reference points: the value that scores 10, and the one that scores 0.
-    pitch_best_cents: float = rating.DEFAULTS.pitch_cents[0]
-    pitch_worst_cents: float = rating.DEFAULTS.pitch_cents[1]
-    timing_best_percent: float = 100 * rating.DEFAULTS.tempo_spread[0]
-    timing_worst_percent: float = 100 * rating.DEFAULTS.tempo_spread[1]
+    pitch_best_cents: float = rating.DEFAULTS.pitch_best_cents
+    pitch_worst_cents: float = rating.DEFAULTS.pitch_worst_cents
+    timing_best_percent: float = rating.DEFAULTS.timing_best_percent
+    timing_worst_percent: float = rating.DEFAULTS.timing_worst_percent
     phone: bool = False  # whether the desktop app puts up the page to record from your phone
     take_format: str = "mp3"  # or "m4a": Apple Lossless, about 4 times larger
-    pitch_weight_percent: float = 100 * rating.DEFAULTS.pitch_weight  # of the overall rating; timing is the rest
+    pitch_weight_percent: float = rating.DEFAULTS.pitch_weight_percent  # of the overall rating; timing is the rest
     # Pitch against a song's reference melody (`zong reference`), instead of its scale: the same, in cents off it.
-    melody_best_cents: float = rating.DEFAULTS.melody_cents[0]
-    melody_worst_cents: float = rating.DEFAULTS.melody_cents[1]
+    melody_best_cents: float = rating.DEFAULTS.melody_best_cents
+    melody_worst_cents: float = rating.DEFAULTS.melody_worst_cents
 
-    def references(self) -> rating.References:
+    def references(self) -> zong_core.Marks:
         if not self.consistent():
             raise SystemExit(f"The rating settings in {PATH} are inconsistent (each 10/10 value must be below its "
                              "0/10 value, and pitch's share between 0 and 100%). Run `zong init` to set them again.")
-        return rating.References((float(self.pitch_best_cents), float(self.pitch_worst_cents)),
-                                 (float(self.timing_best_percent) / 100, float(self.timing_worst_percent) / 100),
-                                 (float(self.melody_best_cents), float(self.melody_worst_cents)),
-                                 float(self.pitch_weight_percent) / 100)
+        return self._marks()
 
     def consistent(self) -> bool:
-        return (0 <= float(self.pitch_best_cents) < float(self.pitch_worst_cents)
-                and 0 <= float(self.timing_best_percent) < float(self.timing_worst_percent)
-                and 0 <= float(self.melody_best_cents) < float(self.melody_worst_cents)
-                and 0 <= float(self.pitch_weight_percent) <= 100)
+        return zong_core.make_sense(self._marks())
+
+    def _marks(self) -> zong_core.Marks:
+        return zong_core.Marks(**{name: float(getattr(self, name)) for name in REFERENCES})
 
 
 def _bring() -> None:

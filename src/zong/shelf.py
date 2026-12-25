@@ -3,7 +3,7 @@
 import hashlib
 from pathlib import Path
 
-from zong import feedback, filing, library as lib, melody, rating, references as refs
+from zong import feedback, filing, library as lib, melody, rating, references as refs, zong_core
 from zong.library import Library, Take
 from zong.listener import Listener
 
@@ -12,7 +12,7 @@ _rated: dict[Path, tuple[tuple, feedback.Rated | None, bool]] = {}  # a take -> 
 _sung_along: dict[tuple[Path, str], tuple[int | None, bool]] = {}  # a song -> as of when, and whether it can be
 
 
-def songs(library: Library, references: rating.References, at_once: bool = False) -> list[dict]:
+def songs(library: Library, references: zong_core.Marks, at_once: bool = False) -> list[dict]:
     """Every song, with how many takes it has, when the latest was recorded, how the latest sung alone rated (or else
     the latest; None if it hasn't been yet), whether it has a reference, and whether it can be sung along to. `at_once`: only with the ratings already known, reading no take."""
     return [{"title": title, "takes": len(paths), "latest": feedback.when(paths[-1]) if paths else None,
@@ -35,7 +35,7 @@ def _sung(library: Library, title: str) -> bool:
     return _sung_along[key][1]
 
 
-def _latest(library: Library, title: str, paths: list[Path], references: rating.References, at_once: bool) -> float | None:
+def _latest(library: Library, title: str, paths: list[Path], references: zong_core.Marks, at_once: bool) -> float | None:
     ratings = (_rating(library, title, path, at_once) for path in reversed(paths))
     first = found = next(ratings, None)
     while found and found[1]:  # sung along
@@ -86,7 +86,7 @@ def unrated(library: Library, title: str) -> list[Take]:
             if take.metrics is None or (needs_melody and take.melody is None)]
 
 
-def song(library: Library, title: str, references: rating.References, listener: Listener) -> dict:
+def song(library: Library, title: str, references: zong_core.Marks, listener: Listener) -> dict:
     """A song's takes, oldest first, with how each rated (as far as it's been measured), how each of its lines goes
     against its reference melody, and that reference."""
     takes, ratings, reference = _ratings(library, title, library.songs().get(title, []), listener)
@@ -97,7 +97,7 @@ def song(library: Library, title: str, references: rating.References, listener: 
 
 
 def _take(library: Library, title: str, number: int, count: int, take: Take, rated: feedback.Rated | None,
-          reference: lib.Reference | None, references: rating.References) -> dict:
+          reference: lib.Reference | None, references: zong_core.Marks) -> dict:
     scores = rated.scores(references) if rated else {}
     said = filing.report(filing.Filed(take.path, library.root, title, number, count, rated, [], reference,
                                       reference is not None), references)
@@ -126,7 +126,7 @@ def _again(source: str) -> dict | None:
     return {"file": source} if Path(source).expanduser().is_file() else None
 
 
-def _lines(comparisons: list[melody.Comparison], reference: lib.Reference | None, references: rating.References,
+def _lines(comparisons: list[melody.Comparison], reference: lib.Reference | None, references: zong_core.Marks,
            ) -> list[dict]:
     """Each line of the song, as the latest takes compared with its reference sang it."""
     if not comparisons:

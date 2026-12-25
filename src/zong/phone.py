@@ -48,14 +48,13 @@ from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 import numpy as np
 
-from zong import audio, config, tuner
+from zong import audio, config, tuner, zong_core
 from zong.config import Config
 from zong.library import UNSORTED, Library, Note
 from zong.page import page
 
 if TYPE_CHECKING:
     from zong.along import Session as Singing
-    from zong.rating import References
     from zong.replay import Session as Replaying
 
 PORT = 8765
@@ -272,7 +271,7 @@ class Server(ThreadingHTTPServer):
     def __init__(self, songs: Library, secret: str, cert: Path | None, key: Path | None, port: int,
                  received: Callable[[Path, float, int], None], session: Session | None = None, filing: bool = False,
                  max_bytes: int = MAX_UPLOAD_BYTES, sing: "Singing | None" = None,
-                 replay: "Replaying | None" = None, references: "Callable[[], References] | None" = None,
+                 replay: "Replaying | None" = None, references: "Callable[[], zong_core.Marks] | None" = None,
                  from_app: bool = False, changed: Callable[[], None] = lambda: None,
                  settings: Config | None = None):
         super().__init__(("0.0.0.0" if cert else "127.0.0.1", port), _Handler)

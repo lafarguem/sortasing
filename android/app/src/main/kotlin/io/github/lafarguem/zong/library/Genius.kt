@@ -5,7 +5,7 @@ import org.json.JSONObject
 import uniffi.zong_core.Guess
 import uniffi.zong_core.Hit
 import uniffi.zong_core.guess
-import uniffi.zong_core.sameTitle
+import uniffi.zong_core.original
 import uniffi.zong_core.searches
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -34,17 +34,8 @@ private fun search(text: String, token: String) =
 /** The likeliest song these lines are from, by who sang it first. */
 fun identify(lines: List<String>, token: String): Guess? {
     val guess = guess(searches(lines).map { search(it, token) }) ?: return null
-    return runCatching { original(guess, token) }.getOrDefault(guess)  // else it's still that song, if maybe as someone's cover of it
-}
-
-/** The song it's a cover or a live version of, if it has the same title: in another language, it's another song. */
-private fun original(guess: Guess, token: String): Guess {
-    for (link in ask("songs/${guess.id}", token).getJSONObject("song").optJSONArray("song_relationships")?.objects().orEmpty()) {
-        if (link.optString("relationship_type") !in setOf("cover_of", "live_version_of")) continue
-        val song = link.optJSONArray("songs")?.objects()?.singleOrNull()?.hit() ?: continue
-        if (sameTitle(song.title, guess.title)) return guess.copy(artist = song.artist.trim(), id = song.id)
-    }
-    return guess
+    val first = runCatching { original(ask("songs/${guess.id}", token).getJSONObject("song").toString(), guess.title) }.getOrNull()
+    return if (first == null) guess else guess.copy(artist = first.artist, id = first.id)
 }
 
 /** Whether Genius knows it. Throws IOException if it couldn't be asked. */

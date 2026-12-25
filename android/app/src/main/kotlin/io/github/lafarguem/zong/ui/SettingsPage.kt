@@ -32,12 +32,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.lafarguem.zong.Zong
-import io.github.lafarguem.zong.library.fit
 import io.github.lafarguem.zong.library.works
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.zong_core.Marks
+import uniffi.zong_core.makeSense
 import uniffi.zong_core.usualMarks
 import java.io.IOException
 import kotlin.math.roundToInt
@@ -88,7 +88,7 @@ private enum class Open { Ratings, Token }
 /** What scores 10, what scores 0, and how much each part counts. */
 @Composable private fun Ratings(app: Zong) {
     var again by remember { mutableStateOf(0) }  // the defaults were restored: the fields are written again
-    fun change(marks: Marks) { if (marks.fit) { app.shared.change(marks); app.sorter.rate(); app.sync.soon() } }
+    fun change(marks: Marks) { if (makeSense(marks)) { app.shared.change(marks); app.sorter.rate(); app.sync.soon() } }
     val marks = app.shared.marks
     Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {

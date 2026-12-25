@@ -1,6 +1,7 @@
 //! Which song it is, by what Genius finds for its words, and its lyrics, in Genius's page of it. The apps do the asking.
 
 use crate::lyrics::words;
+use serde_json::Value;
 
 const MOST_SEARCHES: usize = 5;
 
@@ -81,6 +82,19 @@ pub fn guess(found: Vec<Vec<Hit>>) -> Option<Guess> {
 #[uniffi::export]
 pub fn same_title(a: &str, b: &str) -> bool {
     words(&plain(a)) == words(&plain(b))
+}
+
+/// The song that one, as Genius describes it in JSON, is a cover or a live version of. None if it isn't, or if that's of another
+/// title: a cover in another language is sung to other words, so it's a song of its own.
+#[uniffi::export]
+pub fn original(song: &str, title: &str) -> Option<Hit> {
+    let song: Value = serde_json::from_str(song).ok()?;
+    song["song_relationships"].as_array()?.iter().filter(|link| link["relationship_type"] == "cover_of" || link["relationship_type"] == "live_version_of")
+        .find_map(|link| {
+            let [first] = link["songs"].as_array()?.as_slice() else { return None };
+            let hit = Hit { title: first["title"].as_str()?.into(), artist: first["primary_artist"]["name"].as_str()?.trim().into(), id: first["id"].as_i64()? };
+            same_title(&hit.title, title).then_some(hit)
+        })
 }
 
 #[uniffi::export]

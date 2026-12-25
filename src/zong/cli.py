@@ -599,7 +599,7 @@ def _check_take(song: str, number: int, count: int) -> None:
         raise typer.Exit(1)
 
 
-def _show_take(songs: Library, song: str, number: int, references: rating.References) -> None:
+def _show_take(songs: Library, song: str, number: int, references: zong_core.Marks) -> None:
     """One take's rating, and what stands out against the song's reference melody if it has one."""
     reference = feedback.reference_of(songs, song, terminal)
     takes = songs.takes_of(song, melody=reference is not None)
@@ -655,12 +655,12 @@ def _lines_summary(song: str, comparisons: list[melody.Comparison], reference: l
     console.print(f"[dim]{LINES_AGAINST} Every line: zong progress {quoted} --lines[/dim]")
 
 
-def _line_trend(history: melody.History, references: rating.References) -> str:
+def _line_trend(history: melody.History, references: zong_core.Marks) -> str:
     """How close to the melody each take sang a line, scored as pitch is (· where it wasn't compared)."""
     return "".join("·" if cents is None else _sparkline([_melody_score(cents, references)]) for cents in history.cents)
 
 
-def _melody_score(cents: float, references: rating.References) -> float:
+def _melody_score(cents: float, references: zong_core.Marks) -> float:
     return rating.scores(rating.Metrics(None, None), references, melody_cents=abs(cents))["pitch"]
 
 
@@ -682,7 +682,7 @@ def _song_compared(songs: Library, song: str) -> tuple[list[tuple[int, Take, mel
     return compared, reference
 
 
-def _show_lines(songs: Library, song: str, references: rating.References) -> None:
+def _show_lines(songs: Library, song: str, references: zong_core.Marks) -> None:
     """How each of the song's lines went in the latest takes compared with its reference melody."""
     compared, reference = _song_compared(songs, song)
     histories = melody.history([c for _, _, c in compared], reference.melody)
@@ -1277,7 +1277,7 @@ def _find_song(songs: Library, name: str) -> str:
     return song
 
 
-def _take_report(rated: Rated, earlier: list[Rated], references: rating.References,
+def _take_report(rated: Rated, earlier: list[Rated], references: zong_core.Marks,
                  reference: lib.Reference | None) -> None:
     """A take's rating, then its pitch in detail and what stands out against the song's reference melody: what
     `zong rec` and `zong add` say once a take is filed, and what `zong progress --take` shows."""
@@ -1288,7 +1288,7 @@ def _take_report(rated: Rated, earlier: list[Rated], references: rating.Referenc
     compared = f"[green]{compared}[/green]" if compared == feedback.BEST_YET else compared
     console.print(" · ".join([f"Rated [bold]{overall:.1f}/10[/bold]", *details, *([compared] if compared else [])]))
     if comparison := rated.comparison:
-        best, worst = references.melody_cents
+        best, worst = references.melody_best_cents, references.melody_worst_cents
         under, over = sum(line.cents < 0 for line in comparison.lines), sum(line.cents > 0 for line in comparison.lines)
         console.print(f"Pitch, against the melody ({len(comparison.lines)} lines compared):")
         console.print(f"  Typically {comparison.typical:.0f}¢ off, either way (10/10 at {best:g}¢, 0/10 at {worst:g}¢)")
@@ -1296,7 +1296,7 @@ def _take_report(rated: Rated, earlier: list[Rated], references: rating.Referenc
                       f"{'s' if under == 1 else ''} under the melody, {over} over")
         _melody_feedback(comparison, sitting=False)
     elif rated.metrics.pitch_cents is not None:
-        best, worst = references.pitch_cents
+        best, worst = references.pitch_best_cents, references.pitch_worst_cents
         on_the_scale = feedback.ON_THE_SCALE.lower().rstrip(".")
         console.print("Pitch, against the song's scale" + (f" [dim]({on_the_scale})[/dim]:" if reference else ":"))
         console.print(f"  Typically {rated.metrics.pitch_cents:.0f}¢ off, either way "
@@ -1468,19 +1468,22 @@ def _interactive() -> bool:
 
 
 def _slide_references(settings: config.Config) -> None:
-    def examples(values: list[float], fmt: str, references: rating.References, key: str) -> str:
+    def marks(**chosen: float) -> zong_core.Marks:
+        return zong_core.Marks(**{**vars(rating.DEFAULTS), **chosen})
+
+    def examples(values: list[float], fmt: str, references: zong_core.Marks, key: str) -> str:
         measure = (lambda v: rating.Metrics(v, None)) if key == "pitch" else (lambda v: rating.Metrics(None, v / 100))
         return "  ·  ".join(f"{fmt.format(v)} → {rating.scores(measure(v), references)[key]:.1f}" for v in values)
 
     def pitch(best: float, worst: float) -> str:
-        return "A take " + examples([15, 20, 25, 30], "{:g}¢ off", rating.References(pitch_cents=(best, worst)), "pitch")
+        return "A take " + examples([15, 20, 25, 30], "{:g}¢ off", marks(pitch_best_cents=best, pitch_worst_cents=worst), "pitch")
 
     def on_melody(best: float, worst: float) -> str:
-        references = rating.References(melody_cents=(best, worst))
+        references = marks(melody_best_cents=best, melody_worst_cents=worst)
         return "A take " + "  ·  ".join(f"{v:g}¢ off → {_melody_score(v, references):.1f}" for v in (20, 40, 60, 80))
 
     def timing(best: float, worst: float) -> str:
-        return "A take " + examples([1.5, 2.5, 4, 5], "±{:g}%", rating.References(tempo_spread=(best / 100, worst / 100)),
+        return "A take " + examples([1.5, 2.5, 4, 5], "±{:g}%", marks(timing_best_percent=best, timing_worst_percent=worst),
                                     "timing")
 
     cents, percent = "{:g}¢".format, "±{:g}%".format

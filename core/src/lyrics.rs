@@ -7,6 +7,8 @@ use unicode_normalization::UnicodeNormalization;
 // Takes of the same song share 25% of their word pairs or more even badly misheard; other songs, 5% at most.
 pub const MATCH_SCORE: f64 = 0.15;
 const MATCH_MARGIN: f64 = 0.1;
+pub const SUGGESTED_SCORE: f64 = 0.03;
+pub const SUGGESTED: u32 = 3;
 const MIN_WORD_PAIRS: usize = 8;
 
 /// Word pairs made only of these say nothing about which song it is.

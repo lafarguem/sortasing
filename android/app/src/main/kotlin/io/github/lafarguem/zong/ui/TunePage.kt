@@ -21,21 +21,21 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import io.github.lafarguem.zong.Zong
 import io.github.lafarguem.zong.sound.Use
 import uniffi.zong_core.Tuned
+import uniffi.zong_core.tunerLimits
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private const val IN_TUNE = 5
-private const val NEAR = 15
+private val limits = tunerLimits()
 
 private fun advice(cents: Double): String {
-    if (abs(cents) <= IN_TUNE) return "In tune"
+    if (abs(cents) <= limits.inTuneCents) return "In tune"
     val (way, side) = if (cents < 0) "Tune up ↑" to "flat" else "Tune down ↓" to "sharp"
     if (abs(cents) < 100) return "$way ${abs(cents).roundToInt()}¢ $side"
     val away = (abs(cents) / 100).roundToInt()
     return "$way $away semitone${if (away == 1) "" else "s"} $side"
 }
 
-@Composable private fun Tuned.color() = if (abs(cents) <= IN_TUNE) colors.ok else if (abs(cents) <= NEAR) colors.near else colors.far
+@Composable private fun Tuned.color() = if (abs(cents) <= limits.inTuneCents) colors.ok else if (abs(cents) <= limits.nearCents) colors.near else colors.far
 
 @Composable fun TunePage(app: Zong, may: May) {
     val tuner = app.tuner

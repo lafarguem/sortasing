@@ -88,9 +88,10 @@ def test_rating_reference_points_can_be_changed(setup, tmp_path):
     assert result.exit_code == 0, result.output
     assert "must be below the 0/10 value, and at most 50" in result.output and "Between 0 and 100" in result.output
     references = config.load().references()
-    assert references.pitch_cents == (3, 15) and references.tempo_spread == (0.01, 0.06)  # timing kept
-    assert references.melody_cents == (15, 100)  # and the melody's
-    assert references.pitch_weight == 0.8
+    assert (references.pitch_best_cents, references.pitch_worst_cents) == (3, 15)
+    assert (references.timing_best_percent, references.timing_worst_percent) == (1, 6)  # kept
+    assert (references.melody_best_cents, references.melody_worst_cents) == (15, 100)  # and the melody's
+    assert references.pitch_weight_percent == 80
 
 
 def test_the_melodys_reference_points_can_be_changed(setup, tmp_path):
@@ -99,7 +100,8 @@ def test_the_melodys_reference_points_can_be_changed(setup, tmp_path):
     assert result.exit_code == 0, result.output
     assert "Pitch against a reference melody" in text(result) and "at most 200" in text(result)
     references = config.load().references()
-    assert references.melody_cents == (10, 60) and references.pitch_cents == (12, 38)
+    assert (references.melody_best_cents, references.melody_worst_cents) == (10, 60)
+    assert (references.pitch_best_cents, references.pitch_worst_cents) == (12, 38)
 
 
 def test_a_hand_edited_inconsistent_range_is_refused(tmp_path, monkeypatch):
@@ -151,7 +153,8 @@ def test_an_endless_timing_range_is_asked_again(setup, tmp_path):
     result = setup(str(tmp_path), "", "", "y", "", "", "", "", "1", "inf", "1", "8", "", tokens=[""])
     assert result.exit_code == 0, result.output
     assert "at most 15" in text(result)
-    assert config.load().references().tempo_spread == (0.01, 0.08)
+    references = config.load().references()
+    assert (references.timing_best_percent, references.timing_worst_percent) == (1, 8)
 
 
 def test_arrow_keys_pick_the_microphone_and_slide_the_ratings(setup, tmp_path):
@@ -181,7 +184,8 @@ def test_a_config_from_an_earlier_version_gets_todays_pitch_default():
                            "timing_best_percent = 1.0\ntiming_worst_percent = 6.0\n")
     assert config.load().references() == rating.DEFAULTS
     config.PATH.write_text("pitch_best_cents = 5.0\npitch_worst_cents = 10.0\n")  # chosen, since today's would clash
-    assert config.load().references().pitch_cents == (5.0, 10.0)
+    references = config.load().references()
+    assert (references.pitch_best_cents, references.pitch_worst_cents) == (5, 10)
 
 
 def test_settings_left_at_their_defaults_arent_saved():

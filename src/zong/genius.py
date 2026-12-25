@@ -16,8 +16,6 @@ API = "https://api.genius.com/search"
 SONGS = "https://api.genius.com/songs"
 PAGE = "https://genius.com/songs"  # /<id> leads to the song's page
 
-_ORIGINAL = ("cover_of", "live_version_of")  # how Genius links a song's page to the song it's another version of
-
 
 class GeniusError(Exception):
     pass
@@ -96,12 +94,8 @@ def identify(lines: list[str], token: str) -> list[Candidate]:
 def original(candidate: Candidate, token: str) -> Candidate:
     """The song `candidate` is a cover or a live version of, when Genius links it to one. Only one of the same
     title, though: a cover in another language is sung to other words, so to Zong it's a song of its own."""
-    for link in song(candidate.genius_id, token).get("song_relationships") or []:
-        if link.get("relationship_type") in _ORIGINAL and len(originals := link.get("songs") or []) == 1:
-            if zong_core.same_title(originals[0]["title"], candidate.title):
-                return replace(candidate, artist=originals[0]["primary_artist"]["name"].strip(),
-                               genius_id=originals[0]["id"])
-    return candidate
+    first = zong_core.original(json.dumps(song(candidate.genius_id, token)), candidate.title)
+    return replace(candidate, artist=first.artist, genius_id=first.id) if first else candidate
 
 
 def is_confident(candidates: list[Candidate]) -> bool:

@@ -1,6 +1,6 @@
 //! A take against its song's melody (src/zong/melody.py tells why it's done this way).
 
-use crate::{lyrics::MATCH_SCORE, melody::Note, rating::median, sound::floats};
+use crate::{lyrics::{MATCH_SCORE, SUGGESTED, SUGGESTED_SCORE}, melody::Note, rating::median, sound::floats};
 use std::collections::{BTreeSet, HashMap};
 
 const SAME_WORD: f64 = 0.7; // how alike two words are to be taken for the same one, misheard or not
@@ -79,11 +79,14 @@ pub struct Limits {
     pub close_cents: f64,
     /// How much of its words a take shares with a song at least, to be of it.
     pub match_score: f64,
+    /// When it isn't clear which song a take is, how much it shares with yours at least for them to be suggested, and how many.
+    pub suggested_score: f64,
+    pub suggested: u32,
 }
 
 #[uniffi::export]
 pub fn limits() -> Limits {
-    Limits { far_cents: FAR, close_cents: CLOSE, match_score: MATCH_SCORE }
+    Limits { far_cents: FAR, close_cents: CLOSE, match_score: MATCH_SCORE, suggested_score: SUGGESTED_SCORE, suggested: SUGGESTED }
 }
 
 /// The lines furthest from the melody (60 cents or more), the furthest first.

@@ -39,25 +39,7 @@ SINGING_NOTES_PER_VOICE_MINUTE = 22
 _MIN_VOICE_SECONDS = 5
 
 
-@dataclass(frozen=True)
-class References:
-    """For each measurement: (value scoring 10, value scoring 0), linear in between. And how much pitch counts in
-    the overall rating (timing counts for the rest)."""
-
-    # Four professional recordings (a studio one, three acoustic covers) measured 9-17¢, and an amateur's
-    # takes 6-40¢ (median 27¢). Hence 10/10 at 12¢, a little under professional level to leave room at the
-    # top, and 0/10 at 38¢, where notes picked at random land, which makes 25¢ (still passable) a 5.
-    pitch_cents: tuple[float, float] = (12.0, 38.0)
-    # The same professional recordings measured ±0.1-2.1% (a loose, stripped-back one ±5%); on synthetic
-    # takes, a steady player measured ±0% and rushing 12% over a song ±3.5%.
-    tempo_spread: tuple[float, float] = (0.01, 0.06)
-    # Against a reference melody (melody.py), how far your lines typically are from it: a professional cover
-    # measured 12¢ against the original, so 10/10 at 15¢; 0/10 at 100¢, a whole semitone off.
-    melody_cents: tuple[float, float] = (15.0, 100.0)
-    pitch_weight: float = 0.6
-
-
-DEFAULTS = References()
+DEFAULTS = zong_core.usual_marks()  # what scores 10, and 0, and how much pitch counts
 
 
 @dataclass
@@ -83,15 +65,10 @@ class Metrics:
         return cls(data.get("pitch_cents"), data.get("tempo_spread"), data.get("pitch_lean_cents"))
 
 
-def scores(m: Metrics, references: References = DEFAULTS, melody_cents: float | None = None,
+def scores(m: Metrics, marks: zong_core.Marks = DEFAULTS, melody_cents: float | None = None,
            ) -> dict[str, float | None]:
     """Scores out of 10 for each metric, plus the weighted "overall". Given how far the take is from the song's
     reference melody (melody.Comparison.typical), pitch is scored on that instead of on the scale."""
-    (pitch_best, pitch_worst), (melody_best, melody_worst) = references.pitch_cents, references.melody_cents
-    timing_best, timing_worst = references.tempo_spread
-    marks = zong_core.Marks(
-        pitch_best_cents=pitch_best, pitch_worst_cents=pitch_worst, melody_best_cents=melody_best, melody_worst_cents=melody_worst,
-        timing_best_percent=100 * timing_best, timing_worst_percent=100 * timing_worst, pitch_weight_percent=100 * references.pitch_weight)
     return vars(zong_core.scores(m.pitch_cents, m.tempo_spread, melody_cents, marks))
 
 
