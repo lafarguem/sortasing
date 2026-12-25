@@ -75,6 +75,11 @@ impl Listening {
         Ok(Self { playing, voice: nothing(), instrument: nothing(), pitch: Mutex::default(), middle: middle as f32, wide: wide as f32, sides })
     }
 
+    /// How long it is.
+    pub fn seconds(&self) -> f64 {
+        self.long() as f64 / RATE as f64
+    }
+
     /// How many pieces its voice is separated in.
     pub fn pieces(&self) -> u32 {
         self.long().div_ceil(STRIDE) as u32

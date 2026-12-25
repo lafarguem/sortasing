@@ -1,0 +1,48 @@
+diff --git a/src/whisper.cpp b/src/whisper.cpp
+index 0336bf7..ac4d297 100644
+--- a/src/whisper.cpp
++++ b/src/whisper.cpp
+@@ -2409,6 +2409,13 @@ static bool whisper_encode_internal(
+                    void * abort_callback_data) {
+     const int64_t t_start_us = ggml_time_us();
+ 
++    // it's asked before each operation whether to stop
++    for (auto & backend : wstate.backends) {
++        if (ggml_backend_is_cpu(backend)) {
++            ggml_backend_cpu_set_abort_callback(backend, abort_callback, abort_callback_data);
++        }
++    }
++
+     // conv
+     {
+         auto & sched = wstate.sched_conv.sched;
+@@ -7000,6 +7007,8 @@ int whisper_full_with_state(
+         }
+     }
+ 
++    bool encoded = false;  // the start, to detect the language
++
+     // auto-detect language if not specified
+     if (params.language == nullptr || strlen(params.language) == 0 || strcmp(params.language, "auto") == 0 || params.detect_language) {
+         std::vector<float> probs(whisper_lang_max_id() + 1, 0.0f);
+@@ -7017,6 +7026,7 @@ int whisper_full_with_state(
+             return -3;
+         }
+         state->lang_id = lang_id;
++        encoded = params.audio_ctx == 0;
+         params.language = whisper_lang_str(lang_id);
+ 
+         WHISPER_LOG_INFO("%s: auto-detected language: %s (p = %f)\n", __func__, params.language, probs[whisper_lang_id(params.language)]);
+@@ -7225,10 +7235,11 @@ int whisper_full_with_state(
+         }
+ 
+         // encode audio features starting at offset seek
+-        if (!whisper_encode_internal(*ctx, *state, seek, params.n_threads, params.abort_callback, params.abort_callback_user_data)) {
++        if (!(encoded && seek == 0) && !whisper_encode_internal(*ctx, *state, seek, params.n_threads, params.abort_callback, params.abort_callback_user_data)) {
+             WHISPER_LOG_ERROR("%s: failed to encode\n", __func__);
+             return -6;
+         }
++        encoded = false;
+ 
+         // if there is a very short audio segment left to process, we remove any past prompt since it tends
+         // to confuse the decoder and often make it repeat or hallucinate stuff

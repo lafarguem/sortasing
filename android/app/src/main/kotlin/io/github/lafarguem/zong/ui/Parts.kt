@@ -1,5 +1,6 @@
 package io.github.lafarguem.zong.ui
 
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -79,7 +80,7 @@ fun Modifier.echo(colors: Colors, step: Dp, radius: Dp) = drawBehind {
 @Composable fun Loading(modifier: Modifier, color: Color = colors.soft) = Box(modifier.clip(RoundedCornerShape(10.dp)).background(color))
 
 @Composable fun Progress(share: Float, modifier: Modifier = Modifier) {
-    val shown by animateFloatAsState(share, tween(600), label = "progress")
+    val shown by animateFloatAsState(share, tween(600, easing = LinearEasing), label = "progress")
     val (track, fill) = colors.line to colors.hot
     Canvas(modifier.fillMaxWidth().height(3.dp)) { drawRect(track); drawRect(fill, size = Size(size.width * shown, size.height)) }
 }

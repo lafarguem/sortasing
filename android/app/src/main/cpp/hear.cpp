@@ -1,17 +1,36 @@
 // The words sung in a voice, by Whisper, and when each is over. The core makes lines of them (lyrics.rs, which says how they're written).
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include "whisper.h"
 
-// `going` is shared with who asked: its first byte isn't 0 once it's to stop, and the second is how much is done, out of 100.
-static std::string hear(whisper_context *whisper, const float *samples, int count, int threads, volatile char *going) {
+// Shared with who asked: `stop` isn't 0 once it's to stop, and `done` is how much is, from 0 to 1.
+struct Going { volatile int stop; volatile float done; };
+
+// It listens to 30 seconds at a time, and nearly all of the time it takes is spent on operations it's asked before whether to stop
+// (whisper.patch): counting them tells how far it is.
+struct Course {
+    static constexpr float SPAN = 30 * WHISPER_SAMPLE_RATE, OPERATIONS = 870;  // samples in a span, and operations each takes
+    Going &going;
+    float spans;  // how many there are
+    float over = 0, left = std::ceil(spans), operations = 0, most = 0;
+
+    void tell() { going.done = most = std::max(most, (over + std::min(1.f, operations / OPERATIONS)) / (over + left)); }
+    void operation() { operations++; tell(); }
+    // It goes on from the last words it heard, not always 30 seconds later.
+    void span(float done) { over++; operations = 0; left = std::ceil((1 - done) * spans); tell(); }
+};
+
+static std::string hear(whisper_context *whisper, const float *samples, int count, int threads, Going &going) {
+    Course course{going, count / Course::SPAN};
     whisper_full_params how = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     how.n_threads = threads;
     how.language = "auto";
     how.no_context = true;  // stops one misheard line from snowballing
     how.print_progress = how.print_realtime = how.print_timestamps = false;
-    how.abort_callback = [](void *going) { return *static_cast<volatile char *>(going) != 0; };
-    how.progress_callback = [](whisper_context *, whisper_state *, int done, void *going) { static_cast<volatile char *>(going)[1] = (char) done; };
-    how.abort_callback_user_data = how.progress_callback_user_data = const_cast<char *>(going);
+    how.abort_callback = [](void *data) { auto &course = *static_cast<Course *>(data); course.operation(); return course.going.stop != 0; };
+    how.progress_callback = [](whisper_context *, whisper_state *, int done, void *data) { if (done > 0) static_cast<Course *>(data)->span(done / 100.f); };
+    how.abort_callback_user_data = how.progress_callback_user_data = &course;
     std::string said;
     if (whisper_full(whisper, how, samples, count) != 0) return said;
     for (int line = 0; line < whisper_full_n_segments(whisper); line++) {
@@ -44,7 +63,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_io_github_lafarguem_zong_sound_Whis
     env->ReleaseStringUTFChars(model, path);
     if (!whisper) return nullptr;
     auto samples = static_cast<const float *>(env->GetDirectBufferAddress(voice));
-    std::string said = hear(whisper, samples, (int) (env->GetDirectBufferCapacity(voice) / sizeof(float)), threads, static_cast<char *>(env->GetDirectBufferAddress(going)));
+    std::string said = hear(whisper, samples, (int) (env->GetDirectBufferCapacity(voice) / sizeof(float)), threads, *static_cast<Going *>(env->GetDirectBufferAddress(going)));
     whisper_free(whisper);
     jbyteArray bytes = env->NewByteArray((jsize) said.size());
     env->SetByteArrayRegion(bytes, 0, (jsize) said.size(), (const jbyte *) said.data());

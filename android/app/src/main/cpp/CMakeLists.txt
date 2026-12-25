@@ -9,7 +9,8 @@ set(WHISPER_BUILD_TESTS OFF)
 set(WHISPER_BUILD_EXAMPLES OFF)
 set(WHISPER_BUILD_SERVER OFF)
 include(FetchContent)
-FetchContent_Declare(whisper GIT_REPOSITORY https://github.com/ggml-org/whisper.cpp.git GIT_TAG 96ec4d9823e9d0211944172da35f9f29134af990)  # v1.9.6
+FetchContent_Declare(whisper GIT_REPOSITORY https://github.com/ggml-org/whisper.cpp.git GIT_TAG 96ec4d9823e9d0211944172da35f9f29134af990  # v1.9.6
+    PATCH_COMMAND git checkout -- . COMMAND git apply ${CMAKE_CURRENT_SOURCE_DIR}/whisper.patch)  # to not listen to the start twice, and be told as it goes
 FetchContent_MakeAvailable(whisper)
 add_library(hear SHARED hear.cpp)
 target_link_libraries(hear whisper)
