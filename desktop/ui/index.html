@@ -8,24 +8,30 @@
 </head>
 <body>
 <canvas id="opening" aria-hidden="true"></canvas>
-<nav id="tabs" aria-label="Views">
+<nav id="tabs" aria-label="Views" data-tauri-drag-region>
   <button type="button" data-tab="record" aria-current="page">Record</button>
   <button type="button" data-tab="library">Library</button>
   <button type="button" data-tab="sing">Sing</button>
-  <button type="button" data-tab="replay">Replay</button>
   <button type="button" data-tab="tune">Tune</button>
+  <span data-tauri-drag-region></span>
   <button type="button" data-tab="phone">Phone</button>
   <button type="button" data-tab="settings">Settings</button>
 </nav>
 <p id="update" hidden><span></span> <button type="button">Download it</button></p>
 <main id="record-view" class="view">
-  <button type="button" id="record" disabled>Record</button>
-  <div id="clock" aria-live="off">0:00</div>
-  <div id="meter"><div id="level"></div></div>
+  <div id="stage">
+    <div id="sound" hidden>
+      <div id="clock" aria-live="off">0:00</div>
+      <canvas id="wave" aria-hidden="true"></canvas>
+    </div>
+    <button type="button" id="record" class="slab" disabled>Record</button>
+    <div id="mic"></div>
+  </div>
+  <section id="front" aria-label="The latest take" hidden></section>
   <p id="status" role="status">Starting…</p>
   <p id="note" hidden></p>
   <progress id="progress" max="1" aria-label="Progress" hidden></progress>
-  <button type="button" id="again" hidden></button>
+  <button type="button" id="again" class="main" hidden></button>
   <button type="button" id="waiting" hidden></button>
   <section id="takes" aria-label="Takes"></section>
 </main>

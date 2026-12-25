@@ -7,10 +7,28 @@ from zong.library import Library, Take
 from zong.listener import Listener
 
 
-def songs(library: Library) -> list[dict]:
-    """Every song, with how many takes it has, when the latest was recorded, and whether it has a reference."""
+_latest: dict[Path, tuple[tuple, feedback.Rated | None]] = {}  # a song's latest take -> as of when, and how it rated
+
+
+def songs(library: Library, references: rating.References) -> list[dict]:
+    """Every song, with how many takes it has, when the latest was recorded and how it rated (None if it hasn't been
+    yet), and whether it has a reference."""
     return [{"title": title, "takes": len(paths), "latest": feedback.when(paths[-1]) if paths else None,
+             "rating": _rating(library, title, paths[-1], references) if paths else None,
              "reference": library.has_reference(title)} for title, paths in library.songs().items()]
+
+
+def _rating(library: Library, title: str, path: Path, references: rating.References) -> float | None:
+    """How a take rated overall. It's only read again once it, or its song's reference, has changed."""
+    try:
+        as_of = (path.stat().st_mtime_ns, library.reference_changed(title))
+    except OSError:
+        return None
+    if path not in _latest or _latest[path][0] != as_of:
+        take, reference = library.take(path, title), library.reference(title)
+        _latest[path] = as_of, feedback.rated(take.metrics, take.melody, reference if reference and reference.melody else None)
+    rated = _latest[path][1]
+    return rated.scores(references)["overall"] if rated else None
 
 
 def unrated(library: Library, title: str) -> list[Take]:

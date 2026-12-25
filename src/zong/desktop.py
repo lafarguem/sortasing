@@ -23,6 +23,7 @@ It's told {"do": …}:
   phone  (on)              put up the page to record from your phone, or not any more; without `on`, as it was left
   add-song (title, artist)         a song to learn before any take of it: "added-song" comes back, with its title
   remove-song (title)              one with no takes
+  microphones / microphone (name)  to pick the one to record with: "microphones" says which there are
   settings / save (settings, move)   move: whether to take the recordings along to another library
 
 It says {"event": …}:
@@ -42,7 +43,8 @@ It says {"event": …}:
                                    waiting: for the bookmark ("", or why the last tab it sent won't do)
   phone  (on, links, code, why)   whether it's up, where (the likeliest first), that as a QR code (rows of 0s and 1s)
   update  (version)                a newer version can be downloaded
-  settings  (settings, microphones, defaults) / saved / unsaved (why, moves)
+  microphones  (microphones, chosen, usual)   those connected; the one to record with, None for the Mac's usual one
+  settings  (settings, defaults) / saved / unsaved (why, moves)
   restart                          to be started again: the library is another
   note  (text) / error  (text)
 
@@ -98,6 +100,7 @@ def _suggested_microphone() -> str | None:
 
 # What's done apart from what the window waits for, and by which thread: what one is asked is done in turn.
 _JOBS = {"songs": "window", "song": "window", "page": "window", "settings": "window", "save": "window",
+         "microphones": "sound", "microphone": "sound",
          "phone": "window",
          "add-song": "window", "remove-song": "window", "remove-reference": "window", "remove-tab": "window", "drop-reference": "window",
          "search": "online", "reference": "online", "add": "files", "keep-reference": "models", "tab": "models", "wait-tab": "window", "stop-waiting": "window"}
@@ -201,6 +204,7 @@ class App:
         self.songs: Library | None = None  # until it's set up
         self.filer: filing.Filer | None = None
         self.microphone: str | None = None
+        self._listening = threading.Lock()  # held while a take is recorded, or PortAudio started again
         self._recording: threading.Thread | None = None
         self._stop = threading.Event()
         self._why: dict | None = None  # why it can't record: what was said of it
@@ -358,6 +362,14 @@ class App:
         self._recording.start()
 
     def _record(self) -> None:
+        device, names = self.microphone, self._list_microphones()
+        if device and not device.isdigit() and names and not any(device.casefold() in name.casefold() for name in names):
+            self.say("note", text=f"“{device}” isn't connected: this take is from the Mac's usual microphone.")
+            device = None
+        with self._listening:
+            self._capture(device)
+
+    def _capture(self, device: str | None) -> None:
         import sounddevice as sd
 
         from zong import recorder
@@ -365,7 +377,7 @@ class App:
         started = datetime.now()
         raw = self.songs.raw_path(started)
         recording = raw.with_suffix(".recording")  # not waiting to be filed until it's finished
-        device, last, peak = self.microphone, 0.0, -120.0
+        last, peak = 0.0, -120.0
 
         def heard(seconds: float, db: float) -> None:
             nonlocal last, peak
@@ -419,7 +431,7 @@ class App:
                 self.say("error", text=f"That didn't work: {e}")
 
     def _songs(self) -> None:
-        self.say("songs", songs=shelf.songs(self.songs))
+        self.say("songs", songs=shelf.songs(self.songs, self.settings.references()))
 
     def _song(self, title: str | None) -> None:
         if title is None:  # none is looked at any more
@@ -778,9 +790,38 @@ class App:
         saved, defaults = asdict(self.settings), asdict(config.Config())
         for values in (saved, defaults):
             values["genius_token"] = bool(values["genius_token"])  # whether there's one: it isn't shown
-        connections = microphones.connections()
-        self.say("settings", settings=saved, defaults=defaults, microphones=[
-            {"name": name, "note": microphones.describe(connections.get(name, ""))} for name in _microphones()])
+        self.say("settings", settings=saved, defaults=defaults)
+
+    def _list_microphones(self) -> list[str]:
+        """Those connected now. PortAudio only sees one plugged in since once it's started again, which a take being
+        recorded wouldn't survive: they're then as they were."""
+        import sounddevice as sd
+
+        if self._listening.acquire(blocking=False):
+            try:
+                sd._terminate()
+                sd._initialize()
+                return _microphones()
+            except sd.PortAudioError:
+                return []  # recording then says why
+            finally:
+                self._listening.release()
+        return _microphones()
+
+    def _microphones(self) -> None:
+        import sounddevice as sd
+
+        names, connections = self._list_microphones(), microphones.connections()
+        default = sd.default.device[0]
+        usual = sd.query_devices(default)["name"] if names and default >= 0 else None
+        self.say("microphones", chosen=self.microphone, usual=usual,
+                 microphones=[{"name": name, "note": microphones.describe(connections.get(name, ""))} for name in names])
+
+    def _microphone(self, name: str | None) -> None:
+        """The one to record with from now on."""
+        saved = config.load()
+        saved.device = self.settings.device = self.microphone = name
+        config.save(saved)
 
     def _save(self, settings: dict, move: bool | None = None) -> None:
         """Saves what's changed of the settings. `move` is only known once it's been asked: "unsaved" with `moves`

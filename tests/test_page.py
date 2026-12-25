@@ -14,7 +14,7 @@ const anything = () => new Proxy(function () {}, {
     : name === "then" ? undefined : name === "length" ? 0 : anything(),
   apply: () => anything(), construct: () => anything(), set: () => true, has: () => true });
 const dataset = %s;
-globalThis.document = new Proxy({}, { get: (_, name) => name === "body" ? { dataset } : anything(), set: () => true });
+globalThis.document = new Proxy({}, { get: (_, name) => name === "body" ? { dataset, classList: anything() } : anything(), set: () => true });
 globalThis.window = globalThis;
 globalThis.location = { search: "%s", hash: "" };
 Object.defineProperty(globalThis, "navigator", { value: anything() });

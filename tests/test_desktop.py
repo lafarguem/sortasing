@@ -190,6 +190,37 @@ def test_the_first_time_it_picks_a_microphone(zong, monkeypatch):
     app.close()
 
 
+def test_a_microphone_is_picked_and_the_usual_one_stands_in_for_it(app, monkeypatch):
+    import sounddevice as sd
+
+    connected = [{"name": "MacBook Pro Microphone", "max_input_channels": 1}, {"name": "Scarlett Solo USB", "max_input_channels": 2}]
+    monkeypatch.setattr(sd, "query_devices", lambda device=None: connected if device is None else connected[device])
+    monkeypatch.setattr(sd.default, "device", [0, 1])
+    monkeypatch.setattr(sd, "_terminate", lambda: None)
+    monkeypatch.setattr(sd, "_initialize", lambda: None)
+    monkeypatch.setattr(desktop.microphones, "connections", lambda: {"Scarlett Solo USB": "coreaudio_device_type_usb"})
+    used, capture = [], recorder.capture
+    monkeypatch.setattr(recorder, "capture", lambda dest, device, *rest: (used.append(device), capture(dest, device, *rest)))
+
+    app.do({"do": "microphone", "name": "Scarlett Solo USB"})
+    app.do({"do": "microphones"})
+    app.window.wait(lambda: app.window.last("microphones"))
+    assert config.load().device == "Scarlett Solo USB"
+    said = app.window.last("microphones")
+    assert said["chosen"] == "Scarlett Solo USB" and said["usual"] == "MacBook Pro Microphone"
+    assert [m["note"] for m in said["microphones"]] == ["", "USB audio interface"]
+
+    record(app)
+    unplugged = connected.pop()
+    app.window.said.clear()
+    record(app)
+    assert "isn't connected" in app.window.last("note")["text"]
+    connected.append(unplugged)
+    app.window.said.clear()
+    record(app)
+    assert used == ["Scarlett Solo USB", None, "Scarlett Solo USB"] and not app.window.last("note")
+
+
 def test_it_talks_in_json_lines_and_stops_with_the_app(tmp_path):
     (tmp_path / "zong").mkdir()
     (tmp_path / "zong" / "config.toml").write_text("nonsense")
@@ -207,13 +238,15 @@ def test_a_song_is_shown_at_once_then_again_as_its_takes_get_rated(app, zong, to
     app.do({"do": "songs"})
     app.window.wait(lambda: app.window.last("songs"))
     assert app.window.last("songs")["songs"] == [
-        {"title": "Harbor Lights", "takes": 2, "latest": "2026-06-02 20:00", "reference": False}]
+        {"title": "Harbor Lights", "takes": 2, "latest": "2026-06-02 20:00", "rating": None, "reference": False}]
     app.do({"do": "song", "title": "Harbor Lights"})
     app.window.wait(lambda: (app.window.last("song") or {}).get("unrated") == 0)
     assert [s["unrated"] for s in app.window.said if s["event"] == "song"] == [2, 1, 0]
     first, last = app.window.last("song")["takes"]
     assert (first["number"], last["number"]) == (1, 2) and last["rating"].startswith("Rated ")
     assert 0 <= last["overall"] <= 10 and last["path"].endswith("2026-06-02_20-00.mp3")
+    app.do({"do": "songs"})  # with how the latest take rated, now that it has been
+    app.window.wait(lambda: app.window.last("songs")["songs"][0]["rating"] == last["overall"])
     app.do({"do": "song", "title": "Nothing"})  # gone meanwhile: the list again
     app.window.wait(lambda: app.window.said[-1]["event"] == "songs")
 

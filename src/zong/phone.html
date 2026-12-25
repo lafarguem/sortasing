@@ -8,176 +8,203 @@
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="apple-mobile-web-app-title" content="Zong">
 <style>
-  :root { --bg: #f6f4ef; --fg: #1d1b18; --dim: #6f6a61; --accent: #c0392b; --ok: #2e7d4f; --card: #fff;
-          --line: rgba(29, 27, 24, .14); --lift: 0 1px 2px rgba(29, 27, 24, .07); }
+  /* The same look as the desktop app's window (desktop/ui/style.css): heavy type, no boxes, and the logo's echo behind
+     whatever's picked. Its red is for that, and for marks; how in tune you are is green, yellow or red. */
+  :root { --bg: #f7f4ee; --fg: #1b1916; --dim: #6d675d; --soft: #ece7dd; --line: #ddd7ca; --hot: #ff4b33; --echo2: #fb9a8b;
+          --echo3: #f6c9c1; --ok: #23804a; --near: #8f7000; --far: #c8301b; --heavy: "Helvetica Neue", Helvetica, Arial, sans-serif;
+          color-scheme: light dark; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #151412; --fg: #efece6; --dim: #a39d92; --card: #22201d; --line: rgba(239, 236, 230, .14);
-            --lift: none; }
+    :root { --bg: #151412; --fg: #f3eee4; --dim: #a19a8e; --soft: #211f1c; --line: #2e2b27; --echo2: #8f2726; --echo3: #4a1718;
+            --ok: #4fb87b; --near: #d9b23c; --far: #ff6a55; }
   }
   * { box-sizing: border-box; }
-  button, select, input:not([type=range]), .actions a { font: inherit; color: var(--fg); background: var(--card);
-                                      border: 1px solid var(--line); border-radius: 12px; }
-  button, select, .actions a { box-shadow: var(--lift); cursor: pointer; touch-action: manipulation;
-                               -webkit-tap-highlight-color: transparent;
-                               transition: transform .08s ease, background-color .15s, border-color .15s, color .15s; }
-  button:active:not(:disabled), .actions a:active { transform: scale(.97); }
-  @media (hover: hover) {  /* a mouse, not a finger: a phone would keep the last button tapped looking hovered */
-    button:hover:not(:disabled), select:hover, .actions a:hover { border-color: var(--dim); }
-    .tabs button:hover:not(.on) { color: var(--fg); }
-    #record:hover:not(:disabled) { filter: brightness(1.1); }
-    .play:hover { opacity: .85; }
-  }
-  button:disabled { opacity: .5; cursor: default; }
-  button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--fg);
-                                                                                     outline-offset: 2px; }
-  select { appearance: none; -webkit-appearance: none; padding-right: 34px !important; text-overflow: ellipsis;
-           background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%238a857b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E");
-           background-repeat: no-repeat; background-position: right 12px center; }
-  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--fg);
-         font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-         display: flex; flex-direction: column; align-items: center;
-         padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); }
-  h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; letter-spacing: .02em; }
-  .hint { color: var(--dim); font-size: 14px; margin: 0 0 28px; text-align: center; max-width: 26em; }
-  #record { width: 176px; height: 176px; border-radius: 50%; border: 0; background: var(--accent); color: #fff;
-            font-size: 20px; font-weight: 600; letter-spacing: .01em;
-            box-shadow: 0 6px 24px rgba(192, 57, 43, .35), inset 0 1px 0 rgba(255, 255, 255, .18);
-            transition: transform .1s ease, background-color .2s, color .2s, box-shadow .2s; }
-  #record.on { background: var(--fg); color: var(--bg); box-shadow: 0 0 0 6px var(--line); }
-  #clock { font: 600 40px/1 ui-monospace, SFMono-Regular, Menlo, monospace; margin: 24px 0 12px;
-           font-variant-numeric: tabular-nums; }
-  #meter { width: min(320px, 80vw); height: 8px; border-radius: 4px; background: var(--card); overflow: hidden;
-           box-shadow: inset 0 0 0 1px var(--line); }
-  #level { height: 100%; width: 0; border-radius: 4px; background: var(--ok); transition: width .08s linear; }
-  #status { min-height: 3em; margin: 20px 0 8px; text-align: center; max-width: 26em; }
-  .actions { display: flex; gap: 12px; }
-  .actions button, .actions a { padding: 10px 16px; text-decoration: none; }
-  #takes { margin: 20px 0 0; width: min(420px, 94vw); }
-  .take { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--lift);
-           padding: 12px 14px; margin-bottom: 10px; font-size: 15px; }
-  .take header { display: flex; justify-content: space-between; color: var(--dim); font-size: 13px; }
-  .take .song { font-weight: 600; font-size: 16px; margin-top: 4px; }
-  .take .state { margin-top: 4px; }
-  .take .dim { color: var(--dim); }
-  .take ul { list-style: none; padding: 0; margin: 6px 0 0; }
-  .take li { margin: 4px 0; }
-  .take li .off { color: var(--accent); white-space: nowrap; }
-  .take li .close { color: var(--ok); white-space: nowrap; }
-  .take .choices { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-  .take .choices button, .take .choices input { padding: 9px 12px; border-radius: 10px; background: var(--bg);
-                                               box-shadow: none; }
-  .take .choices form { display: flex; gap: 8px; }
-  .take .choices input { flex: 1; min-width: 0; }
-  .tabs { display: flex; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 999px;
-          padding: 3px; margin: 8px 0 18px; }
-  .tabs button { font-size: 15px; border: 0; border-radius: 999px; padding: 6px clamp(8px, 3vw, 22px); background: none;
-                 box-shadow: none; color: var(--dim); }
-  .tabs button.on { background: var(--bg); color: var(--fg); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); }
-  .view { display: flex; flex-direction: column; align-items: center; width: 100%; }
-  .songs { display: flex; flex-direction: column; gap: 8px; width: min(420px, 94vw); }
-  .songs button { display: flex; justify-content: space-between; align-items: center; gap: 12px;
-                       padding: 13px 16px; text-align: left; }
-  .songs button::after { content: "›"; color: var(--dim); font-size: 20px; line-height: 1; }
-  .songs button.back { justify-content: center; color: var(--dim); }
-  .songs button.back::after { content: none; }
-  .sing-actions button { padding: 10px 16px; border-radius: 999px; font-variant-numeric: tabular-nums; }
-  .sung { width: min(720px, 96vw); text-align: center; }
-  #replay { width: min(960px, 96vw); }
-  .sung .dim, #sing-view .dim, #replay-view .dim { color: var(--dim); }
-  .song-name { font-weight: 600; font-size: 19px; }
-  .roll { display: block; width: 100%; height: 340px; margin: 10px 0 6px; border-radius: 14px; background: var(--card);
-            border: 1px solid var(--line); touch-action: none; }
-  #r-whole { display: block; width: 100%; height: 30px; margin: 0 0 8px; border-radius: 8px; background: var(--card);
-             border: 1px solid var(--line); touch-action: none; cursor: pointer; }
-  #r-take { font-size: 14px; }
-  #r-sits { display: inline-flex; gap: 8px; align-items: center; margin-top: 14px; font-size: 15px; text-align: left; }
-  #r-sits input { accent-color: var(--ok); width: 17px; height: 17px; flex: none; }
-  .tuner { display: flex; gap: 12px; align-items: center; justify-content: center; min-height: 34px; }
-  .note { font-weight: 700; font-size: 24px; min-width: 2.6em; text-align: right; }
-  .cents { font-variant-numeric: tabular-nums; min-width: 3.6em; text-align: left; }
-  .meter { position: relative; width: 160px; height: 14px; }
-  .meter::before { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 2px; border-radius: 1px;
-                     background: var(--dim);
-                     opacity: .4; }
-  .meter::after { content: ""; position: absolute; left: 50%; top: 0; width: 2px; height: 14px; margin-left: -1px;
-                    background: var(--dim); }
-  .needle { position: absolute; top: 1px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; z-index: 1; }
-  .line { font-size: 20px; min-height: 1.5em; }
-  .line .to-come { color: var(--dim); }
-  .next { font-size: 15px; min-height: 1.5em; }
-  .score { margin-top: 8px; font-size: 15px; min-height: 1.5em; }
-  .sing-actions { display: flex; gap: 10px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
-  .play { font-weight: 600; min-width: 6.5em; background: var(--fg); border-color: var(--fg); color: var(--bg); }
-  .sliders { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: center; width: min(420px, 94vw);
-             margin: 16px auto 0; font-size: 15px; text-align: left; }
-  /* Drawn here, as WebKit doesn't fill a slider up to its handle. --at: where that is, from 0 to 1 (fill). */
-  .sliders input { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; margin: 0; background: none;
-                   cursor: pointer; --to: calc(9px + var(--at, 0) * (100% - 18px)); }
-  .sliders input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px;
-    background: linear-gradient(to right, var(--ok) var(--to), var(--line) var(--to)); }
-  .sliders input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border: 0;
-    border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .12), 0 1px 3px rgba(0, 0, 0, .4); }
-  .sliders input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--line); }
-  .sliders input::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--ok); }
-  .sliders input::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #fff;
-    box-shadow: 0 0 0 1px rgba(0, 0, 0, .12), 0 1px 3px rgba(0, 0, 0, .4); }
-  #s-sync { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 12px; font-size: 14px; }
-  #s-sync button { width: 32px; height: 32px; padding: 0; border-radius: 50%; font-size: 12px; }
-  #tuner { width: min(420px, 94vw); text-align: center; }
-  #tune-view .dim { color: var(--dim); }
-  #t-tuning { padding: 9px 12px; max-width: 100%; }
-  #mics { margin: -6px 0 16px; font-size: 15px; }
-  #mic { font-size: 15px; padding: 7px 10px; max-width: 70%; }
-  #t-strings { display: flex; gap: 6px; justify-content: center; margin: 18px 0 6px; }
-  #t-strings button { flex: 1; max-width: 64px; padding: 10px 0; }
-  #t-strings button.only { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); font-weight: 700; }
-  #t-strings button.on-it { color: var(--ok); border-color: var(--ok); }
-  #t-strings button.near { color: #b7950b; border-color: #b7950b; }
-  #t-strings button.far { color: var(--accent); border-color: var(--accent); }
-  #t-note { font-weight: 700; font-size: 64px; line-height: 1.15; min-height: 1.15em; margin-top: 10px; }
-  #t-meter { position: relative; height: 34px; margin-top: 6px; }
-  #t-meter::before { content: ""; position: absolute; left: 0; right: 0; top: 16px; height: 2px; border-radius: 1px;
-                     background: var(--dim);
-                     opacity: .4; }
-  #t-meter::after { content: ""; position: absolute; left: 50%; top: 3px; width: 2px; height: 28px; margin-left: -1px;
-                    background: var(--dim); }
-  #t-needle { position: absolute; top: 7px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; z-index: 1;
-              transition: left .1s linear; }
-  #t-ends { display: flex; justify-content: space-between; color: var(--dim); font-size: 14px; }
-  #t-state { min-height: 1.5em; margin-top: 6px; font-size: 19px; }
-  #tuner .on-it { color: var(--ok); }  #tuner .near { color: #b7950b; }  #tuner .far { color: var(--accent); }
-  #library { width: min(420px, 94vw); }
-  #library h2 { font-size: 19px; margin: 0 0 12px; overflow-wrap: anywhere; }
-  #library .dim, .songs .dim { color: var(--dim); font-size: 14px; }
-  #library details { cursor: pointer; }
-  #library summary { display: flex; justify-content: space-between; gap: 10px; list-style: none; }
-  #library summary::-webkit-details-marker { display: none; }
-  #library audio { width: 100%; margin-top: 10px; }
-  #library .take button { padding: 9px 12px; margin-top: 10px; }
-  #library #l-back { padding: 8px 14px; margin-bottom: 12px; }
-  #l-chart { display: block; width: 100%; margin: 12px 0; background: var(--card); border: 1px solid var(--line);
-             border-radius: 14px; }
-  #l-chart text { font-size: 12px; fill: var(--dim); }
-  #l-chart .value { fill: var(--fg); font-weight: 600; }
-  #l-chart .grid { stroke: var(--line); }
-  #l-chart path { fill: none; stroke: var(--ok); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-  #l-chart circle { fill: var(--ok); stroke: var(--card); stroke-width: 2; }
-  .faded { opacity: .45; }
   [hidden], .unused { display: none !important; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--fg); -webkit-font-smoothing: antialiased;
+         font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         padding: max(22px, env(safe-area-inset-top)) 22px max(28px, env(safe-area-inset-bottom)) 30px; }
+  body.app { font-size: 15px; cursor: default; padding: 34px max(48px, calc(50vw - 440px)) 40px; }
+  p { margin: 0; }
+  .dim { color: var(--dim); }
+  h1, h2, .song-name, .song, .line, .songs button, #record, #clock, .note, #t-note, #t-strings, #t-state, .score { font-family: var(--heavy); }
+  h1 { font-size: 40px; line-height: 1; font-weight: 800; margin: 0 0 14px; letter-spacing: -.045em; }
+  .app h1 { font-size: 58px; margin: 0; }
+  h2 { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -.04em; margin: 0 0 20px; overflow-wrap: anywhere; }
+  .hint { color: var(--dim); font-size: 15px; margin: 0 0 24px; max-width: 36em; }
+  .row { display: flex; gap: 10px 22px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 0; }
+
+  button, select, input:not([type=range], [type=checkbox]), .actions a {
+    font: inherit; font-weight: 600; color: var(--fg); background: none; border: 0; border-bottom: 2px solid var(--line); border-radius: 0;
+    padding: 5px 0; text-decoration: none; text-align: left; }
+  .app button, .app select { padding: 3px 0; }
+  button, select, .actions a { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .app button { cursor: default; }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid var(--hot); outline-offset: 3px; }
+  input::placeholder { color: var(--dim); font-weight: 400; opacity: 1; }
+  select { appearance: none; -webkit-appearance: none; padding-right: 22px !important; max-width: 100%; text-overflow: ellipsis;
+           background: no-repeat right 2px center / 12px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23898378' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 4l4 4 4-4'/%3E%3C/svg%3E"); }
+  .main { background: var(--fg) !important; color: var(--bg) !important; border: 0 !important; border-radius: 8px !important; font-weight: 700 !important;
+          padding: 10px 22px !important; min-width: 104px; text-align: center !important; transition: box-shadow .15s ease-out; }
+  @media (hover: hover) {  /* a mouse, not a finger: a phone would keep the last button tapped looking hovered */
+    button:hover:not(:disabled), select:hover, .actions a:hover { border-color: var(--hot); }
+    .main:hover { box-shadow: -5px 0 var(--hot), -10px 0 var(--echo2), -15px 0 var(--echo3); }
+    #record:hover:not(:disabled) { --step: 14px; }
+  }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 0 26px; }
+  .tabs button { border: 0; color: var(--dim); }
+  .tabs button.on { color: var(--fg); box-shadow: 0 3px 0 var(--hot); }
+  #top { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px 28px; flex-wrap: wrap; margin-bottom: 18px; }
+  #top:not(:has(> :not([hidden], .unused, :empty))) { display: none; }
+  #mics { max-width: 100%; min-width: 0; }
+  #mic { max-width: min(100%, 300px); }
+
+  #record { --step: 10px; display: block; width: min(470px, calc(100% - 30px)); height: 132px; margin: 6px 0 0 30px; border: 0;
+            border-radius: 14px; background: var(--fg); color: var(--bg); font-size: 50px; font-weight: 800; letter-spacing: -.045em;
+            line-height: 1; text-align: center; transition: box-shadow .15s ease-out;
+            box-shadow: calc(-1 * var(--step)) 0 var(--hot), calc(-2 * var(--step)) 0 var(--echo2), calc(-3 * var(--step)) 0 var(--echo3); }
+  #record:active { --step: 4px; }
+  #clock { font-weight: 800; font-size: 84px; line-height: 1; letter-spacing: -.06em; font-variant-numeric: tabular-nums; margin: 30px 0 14px -3px; }
+  #meter { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  #level { height: 100%; width: 0; background: var(--hot); transition: width .08s linear; }
+  #status { min-height: 1.5em; margin: 18px 0 8px; max-width: 30em; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+  #takes { margin-top: 26px; }
+  .take { padding: 16px 0; border-bottom: 1px solid var(--line); }
+  .take header { display: flex; justify-content: space-between; color: var(--dim); font-size: 14px; }
+  .song { font-weight: 700; font-size: 26px; line-height: 1.15; letter-spacing: -.03em; margin: 4px 0; overflow-wrap: anywhere; }
+  .state { margin-top: 6px; }
+  .take ul { list-style: none; padding: 0; margin: 6px 0 0; }
+  .take li { margin: 5px 0; }
+  .take li .off, .take li .close { font-weight: 700; white-space: nowrap; color: var(--far); }
+  .take li .close { color: var(--ok); }
+  .choices { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 12px; }
+  .choices form { display: flex; gap: 18px; width: 100%; }
+  .choices input { flex: 1; min-width: 0; }
+
+  .songs { display: flex; flex-direction: column; }
+  input[type=search] { -webkit-appearance: none; appearance: none; width: 100%; margin-bottom: 14px; border-radius: 0; }
+  input:not([type=range], [type=checkbox]):focus { outline: 0; border-color: var(--hot); }
+  .songs button { position: relative; isolation: isolate; display: flex; justify-content: space-between; align-items: center; gap: 16px; width: 100%;
+                  border: 0; padding: 10px 0 !important; font-weight: 700; font-size: 30px; line-height: 1.15; letter-spacing: -.035em; }
+  .app .songs button { font-size: 34px; padding: 12px 0 !important; }
+  .songs.small button { font-size: 20px !important; letter-spacing: -.02em; }
+  .songs button > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .songs button .dim { font: 15px/1.4 -apple-system, sans-serif; letter-spacing: 0; }
+  .songs button::before { content: ""; position: absolute; z-index: -1; inset: 0 -12px; border-radius: 9px; background: var(--fg); opacity: 0;
+                          transition: box-shadow .16s ease-out; }
+  .songs button:is(:active, :focus-visible) { color: var(--bg); outline: 0; }
+  .songs button:is(:active, :focus-visible) .dim { color: inherit; opacity: .72; }
+  .songs button:is(:active, :focus-visible)::before { opacity: 1; box-shadow: -6px 0 var(--hot), -12px 0 var(--echo2), -18px 0 var(--echo3); }
+  @media (hover: hover) {
+    .songs button:hover { color: var(--bg); }
+    .songs button:hover .dim { color: inherit; opacity: .72; }
+    .songs button:hover::before { opacity: 1; box-shadow: -8px 0 var(--hot), -16px 0 var(--echo2), -24px 0 var(--echo3); }
+  }
+  .songs button.back { width: auto; align-self: flex-start; font: inherit; font-weight: 600; letter-spacing: 0; border-bottom: 2px solid var(--line);
+                       margin-top: 16px; padding: 3px 0 !important; color: var(--fg) !important; }
+  .songs button.back::before { content: none; }
+  .score { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  .sung-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px 24px; flex-wrap: wrap; }
+  .song-name { font-weight: 700; font-size: 34px; line-height: 1.15; letter-spacing: -.035em; overflow-wrap: anywhere; }
+  .tuner { display: flex; gap: 14px; align-items: center; min-height: 40px; }
+  .note { font-weight: 700; font-size: 34px; line-height: 1; letter-spacing: -.03em; min-width: 1.9em; text-align: right; }
+  .cents { font-variant-numeric: tabular-nums; min-width: 3em; }
+  .meter { position: relative; width: 130px; height: 20px; }
+  .meter::before { content: ""; position: absolute; left: 0; right: 0; top: 9px; height: 2px; background: var(--line); }
+  .meter::after { content: ""; position: absolute; left: 50%; top: 0; width: 2px; height: 20px; margin-left: -1px; background: var(--dim); }
+  .needle { position: absolute; top: 0; width: 6px; height: 20px; margin-left: -3px; border-radius: 2px; z-index: 1; }
+  .roll { display: block; width: 100%; height: 320px; margin: 18px 0 14px; border-radius: 6px; touch-action: none; }
+  #r-whole { display: block; width: 100%; height: 26px; margin: 0 0 16px; border-radius: 4px; background: var(--soft); touch-action: none; cursor: pointer; }
+  .line { font-weight: 700; font-size: 30px; line-height: 1.2; letter-spacing: -.03em; min-height: 1.2em; }
+  .line .to-come { color: var(--dim); }
+  .next { min-height: 1.45em; margin-top: 4px; }
+  .judged { font-size: 14px; min-height: 1.45em; margin-top: 8px; }
+  .playing { margin-top: 18px; }
+  .playing button { font-variant-numeric: tabular-nums; }
+  #r-sits { display: inline-flex; gap: 10px; align-items: center; margin-top: 22px; }
+  #r-sits input { accent-color: var(--hot); width: 17px; height: 17px; flex: none; margin: 0; }
+  .sliders { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; align-items: center; margin-top: 24px; max-width: 460px; }
+  .app .sliders { grid-template-columns: auto 1fr auto 1fr; max-width: none; }
+  /* Drawn here, as WebKit doesn't fill a slider up to its handle. --at: where that is, from 0 to 1 (fill). */
+  .sliders input { -webkit-appearance: none; appearance: none; width: 100%; height: 26px; margin: 0; background: none;
+                   --to: calc(8px + var(--at, 0) * (100% - 16px)); }
+  .sliders input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
+    background: linear-gradient(to right, var(--fg) var(--to), var(--line) var(--to)); }
+  .sliders input::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 0; border-radius: 50%;
+    background: var(--fg); }
+  .sliders input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
+  .sliders input::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--fg); }
+  .sliders input::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--fg); }
+  #s-under { margin-top: 24px; justify-content: space-between; }
+  #s-sync { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+
+  #tuner { max-width: 880px; }
+  .plucked { display: flex; align-items: flex-end; gap: 22px; margin: clamp(24px, 9vh, 80px) 0 clamp(24px, 7vh, 60px); min-height: 170px; }
+  #t-note { font-weight: 800; font-size: 210px; line-height: .8; letter-spacing: -.06em; min-height: .8em; }
+  #t-note:empty { display: none; }
+  #t-state { font-weight: 700; font-size: 30px; line-height: 1.15; letter-spacing: -.035em; }
+  #t-state::first-letter, #r-take::first-letter { text-transform: uppercase; }
+  #r-take { display: inline-block; }
+  #t-meter { position: relative; height: 44px; }
+  #t-meter::before { content: ""; position: absolute; left: 0; right: 0; top: 21px; height: 2px; background: var(--line); }
+  #t-meter::after { content: ""; position: absolute; left: 50%; top: 0; width: 4px; height: 44px; margin-left: -2px; background: var(--fg); }
+  #t-needle { position: absolute; top: 0; width: 14px; height: 44px; margin-left: -7px; border-radius: 4px; z-index: 1; transition: left .1s linear; }
+  #t-ends { display: flex; justify-content: space-between; color: var(--dim); margin-top: 6px; }
+  #t-strings { display: flex; gap: 14px; margin: clamp(24px, 7vh, 60px) 0 0 15px; }
+  #t-strings button { flex: 1; min-width: 0; border: 0; border-radius: 9px; padding: 12px 0; text-align: center; font-size: 26px; line-height: 1;
+                      font-weight: 700; color: var(--dim); }
+  #t-strings button.on-it { color: var(--ok); }  #t-strings button.near { color: var(--near); }  #t-strings button.far { color: var(--far); }
+  #t-strings button.only { background: var(--fg); box-shadow: -5px 0 var(--hot), -10px 0 var(--echo2), -15px 0 var(--echo3); }
+  #t-strings button.only { color: var(--bg); }
+  #tuner .on-it { color: var(--ok); }  #tuner .near { color: var(--near); }  #tuner .far { color: var(--far); }
+  .faded { opacity: .45; }
+
+  #library summary { display: flex; justify-content: space-between; gap: 10px; list-style: none; cursor: pointer; font-weight: 600; }
+  #library summary::-webkit-details-marker { display: none; }
+  #library audio { width: 100%; margin-top: 12px; }
+  #library .take button { margin: 12px 22px 6px 0; }
+  #library #l-back { margin-bottom: 18px; }
+  #library > p { margin-top: 18px; }
+  #l-chart { display: block; width: 100%; max-width: 560px; margin: 0 0 10px; }
+  #l-chart text { font-size: 12px; fill: var(--dim); }
+  #l-chart .value { fill: var(--fg); font-weight: 700; }
+  #l-chart .grid { stroke: var(--line); }
+  #l-chart path { fill: none; stroke: var(--dim); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  #l-chart circle { fill: var(--bg); stroke: var(--dim); stroke-width: 2; }
+  #l-chart circle:last-of-type { fill: var(--hot); stroke: none; }
+
+  /* In the app, a list opened by a button, as its other views have (asMenu()) */
+  .menu { position: relative; display: inline-block; max-width: 100%; }
+  .menu > button { padding-right: 20px; background: no-repeat right 1px center / 11px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23898378' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 4l4 4 4-4'/%3E%3C/svg%3E"); }
+  .menu .list { position: absolute; z-index: 3; top: calc(100% + 8px); left: -14px; padding: 6px; border-radius: 10px; background: var(--soft);
+                box-shadow: 0 10px 30px rgba(0, 0, 0, .28); max-height: 300px; overflow-y: auto; }
+  .menu.up .list { top: auto; bottom: calc(100% + 8px); }
+  .menu.right .list { left: auto; right: -14px; }
+  .menu .list button { display: block; width: 100%; border: 0; border-radius: 6px; padding: 8px 14px; white-space: nowrap; }
+  .menu .list button:is(:hover, :focus-visible) { background: var(--fg); color: var(--bg); outline: 0; }
+  .menu .list button::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 10px; border-radius: 50%; vertical-align: 1px; }
+  .menu .list [aria-checked=true]::before { background: var(--hot); }
+
+  @media (max-width: 560px) { .app .sliders { grid-template-columns: auto 1fr; } #t-note { font-size: 150px; } .plucked { min-height: 122px; }
+                              #t-strings { gap: 6px; } #t-strings button { font-size: 21px; } #t-state { font-size: 23px; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; } }
 </style>
 </head>
 <body>
-  <h1>Zong</h1>
+  <h1 id="title">Zong</h1>
   <div class="tabs"><button type="button" id="tab-record" class="on">Record</button><button type="button"
     id="tab-library">Library</button><button type="button" id="tab-sing">Sing</button><button type="button" id="tab-replay">Replay</button><button type="button"
     id="tab-tune">Tune</button></div>
-  <div id="mics" class="dim" hidden><label for="mic">Microphone</label> <select id="mic"></select></div>
-  <div class="view" id="record-view">
-  <p class="hint">Each take you record here is sent to your Mac and filed under its song.</p>
+  <div id="top"><h1 id="heading" hidden></h1><span id="tunings" hidden><select id="t-tuning" aria-label="Tuning"></select></span><div
+    id="mics" hidden><select id="mic" aria-label="Microphone"></select></div></div>
+  <div id="record-view">
   <button id="record" type="button">Record</button>
   <div id="clock">0:00</div>
   <div id="meter"><div id="level"></div></div>
-  <p id="status"></p>
+  <p id="status">Each take you record here is sent to your Mac and filed under its song.</p>
   <div class="actions" hidden id="actions">
     <button type="button" id="retry">Send again</button>
     <a id="save" download>Save on the phone</a>
@@ -185,72 +212,69 @@
   </div>
   <div id="takes"></div>
   </div>
-  <div class="view" id="library-view" hidden><div id="library"></div></div>
-  <div class="view" id="sing-view" hidden>
-    <p class="hint" id="sing-hint">Sing along to a song's reference recording: put headphones on (wired ones if you
-      can), so the microphone hears you and your instrument, not the recording. Its singer's melody scrolls by, and
-      what you sing is drawn over it. Nothing is recorded.</p>
+  <div id="library-view" hidden><div id="library"></div></div>
+  <div id="sing-view" hidden>
+    <p class="hint" id="sing-hint">Put headphones on (wired ones if you can), and pick a song. Its melody scrolls by, and what you
+      sing is drawn over it. Nothing is recorded.</p>
     <div id="sing-songs" class="songs"></div>
-    <div id="sing" class="sung" hidden>
-      <div><span id="s-song" class="song-name"></span> <span id="s-clock" class="dim"></span></div>
+    <div id="sing" hidden>
+      <div class="sung-top"><div><div id="s-song" class="song-name"></div><span id="s-clock" class="dim"></span></div>
+        <div class="tuner"><span id="s-note" class="note"></span><div class="meter"><div id="s-needle" class="needle"
+          hidden></div></div><span id="s-cents" class="cents dim"></span></div></div>
       <canvas id="s-roll" class="roll"></canvas>
-      <div class="tuner"><span id="s-note" class="note"></span><div class="meter"><div id="s-needle" class="needle"
-        hidden></div></div><span id="s-cents" class="cents dim"></span></div>
       <div id="s-line" class="line"></div>
       <div id="s-next" class="next dim"></div>
-      <div id="s-score" class="score dim"></div>
-      <div class="sing-actions">
-        <button type="button" id="s-start">⏮ Start</button>
+      <div id="s-score" class="judged dim"></div>
+      <div class="row playing">
+        <button type="button" id="s-play" class="main">Play</button>
         <button type="button" id="s-back">−10 s</button>
-        <button type="button" id="s-play" class="play">▶ Play</button>
         <button type="button" id="s-forward">+10 s</button>
+        <button type="button" id="s-start">Start over</button>
+        <span class="grow"></span>
+        <button type="button" id="s-stop">Another song</button>
       </div>
       <div class="sliders">
-        <label for="s-band">Band</label><input type="range" id="s-band" min="0" max="1" step="0.05">
-        <label for="s-voice">Singer</label><input type="range" id="s-voice" min="0" max="1" step="0.05">
+        <label for="s-band" class="dim">Band</label><input type="range" id="s-band" min="0" max="1" step="0.05">
+        <label for="s-voice" class="dim">Singer</label><input type="range" id="s-voice" min="0" max="1" step="0.05">
       </div>
-      <div id="s-sync" class="dim">Your notes drawn late or early?
-        <button type="button" id="s-earlier">◀</button><span id="s-shift"></span><button type="button" id="s-later">▶</button>
-      </div>
-      <div class="sing-actions"><button type="button" id="s-stop">Another song</button></div>
+      <div class="row" id="s-under"><span id="s-mic"></span>
+        <div id="s-sync" class="dim">Your notes drawn late or early?
+          <button type="button" id="s-earlier">Earlier</button><span id="s-shift"></span><button type="button" id="s-later">Later</button>
+        </div></div>
       <p class="dim" id="s-wait"></p>
     </div>
   </div>
-  <div class="view" id="replay-view" hidden>
-    <p class="hint" id="replay-hint">Replay a take over its song's melody: the take plays, the melody scrolls by as
-      you sang it, and what you sang is drawn over it: green on the melody's note (in any octave), yellow a semitone
-      off, red further.</p>
+  <div id="replay-view" hidden>
+    <p class="hint" id="replay-hint">Replay a take over its song's melody: what you sang is drawn over it, green on the
+      melody's note (in any octave), yellow a semitone off, red further.</p>
     <div id="replay-songs" class="songs"></div>
-    <div id="replay" class="sung" hidden>
-      <div><span id="r-song" class="song-name"></span> <span id="r-clock" class="dim"></span></div>
-      <div id="r-take" class="dim"></div>
+    <div id="replay" hidden>
+      <div class="sung-top"><div><div id="r-song" class="song-name"></div><span class="dim"><span id="r-take"></span> · <span id="r-clock"></span></span></div>
+        <div class="tuner"><span id="r-note" class="note"></span><div class="meter"><div id="r-needle" class="needle"
+          hidden></div></div><span id="r-cents" class="cents dim"></span></div></div>
       <canvas id="r-roll" class="roll"></canvas>
       <canvas id="r-whole" title="The whole take: click to go there"></canvas>
-      <div class="tuner"><span id="r-note" class="note"></span><div class="meter"><div id="r-needle" class="needle"
-        hidden></div></div><span id="r-cents" class="cents dim"></span></div>
       <div id="r-line" class="line"></div>
       <div id="r-next" class="next dim"></div>
-      <div id="r-score" class="score dim"></div>
-      <div class="sing-actions">
-        <button type="button" id="r-start">⏮ Start</button>
+      <div id="r-score" class="judged dim"></div>
+      <div class="row playing">
+        <button type="button" id="r-play" class="main">Play</button>
         <button type="button" id="r-back">−10 s</button>
-        <button type="button" id="r-play" class="play">▶ Play</button>
         <button type="button" id="r-forward">+10 s</button>
+        <button type="button" id="r-start">Start over</button>
+        <span class="grow"></span>
+        <button type="button" id="r-stop">Another take</button>
       </div>
       <label id="r-sits" class="dim" hidden><input type="checkbox" id="r-moved"><span id="r-sits-text"></span></label>
-      <div class="sing-actions"><button type="button" id="r-stop">Another take</button></div>
     </div>
   </div>
-  <div class="view" id="tune-view" hidden>
-    <p class="hint" id="tune-hint">Tune your guitar: pluck a string, one at a time, near the phone. Tap a string to keep to that
-      one. Nothing is recorded.</p>
+  <div id="tune-view" hidden>
+    <p class="hint" id="tune-hint">Pluck a string, one at a time, near the phone. Tap a string to keep to that one.</p>
     <div id="tuner" hidden>
-      <select id="t-tuning" aria-label="Tuning"></select>
-      <div id="t-strings"></div>
-      <div id="t-note"></div>
+      <div class="plucked"><div id="t-note"></div><div id="t-state"></div></div>
       <div id="t-meter"><div id="t-needle" hidden></div></div>
-      <div id="t-ends"><span>♭ flat</span><span>sharp ♯</span></div>
-      <div id="t-state"></div>
+      <div id="t-ends"><span>Flat</span><span>Sharp</span></div>
+      <div id="t-strings"></div>
     </div>
     <p class="dim" id="t-wait"></p>
   </div>
@@ -285,27 +309,47 @@ const kept = (name) => { try { return localStorage.getItem(name); } catch (_) { 
 const MUSIC = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 const FIND = "find";  // the picker's choice that asks to use the microphone, for the browser to name them all
 
-// The microphone picked (on any tab, kept for next time), or the phone's usual one if it's gone (a headset put away).
+// Recording, singing along and tuning each have their own microphone, kept for next time. Until one is picked there, it's
+// the one picked before each had its own.
+let listening = "record";  // the tab whose microphone it is
+const wantedMicrophone = () => kept(`zong-mic-${listening}`) ?? kept("zong-mic");
+function keepMicrophone(id, name) {
+  store(`zong-mic-${listening}`, id);
+  store(`zong-mic-${listening}-name`, name);
+}
+
+// The one picked for this tab, or the usual one if it's gone (a headset put away): it's gone back to once it's there again.
 async function microphone() {
-  const wanted = kept("zong-mic");
+  const wanted = wantedMicrophone(), name = kept(`zong-mic-${listening}-name`);
+  const open = (id) => navigator.mediaDevices.getUserMedia({ audio: id ? { ...MUSIC, deviceId: { exact: id } } : MUSIC });
   let found;
   try {
-    found = await navigator.mediaDevices.getUserMedia({ audio: wanted ? { ...MUSIC, deviceId: { exact: wanted } } : MUSIC });
+    found = await open(wanted);
   } catch (error) {
     if (!wanted || !["OverconstrainedError", "NotFoundError"].includes(error.name)) throw error;
-    found = await navigator.mediaDevices.getUserMedia({ audio: MUSIC });
+    found = await open(null);
+    // The browser may have given it another id since.
+    const same = name && (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === "audioinput" && d.label === name);
+    if (same) {
+      found.getTracks().forEach((track) => track.stop());
+      found = await open(same.deviceId);
+      keepMicrophone(same.deviceId, name);
+    }
   }
-  if (APP && !wanted) found = await theOneRecorded(found);
+  if (APP && wanted === null) found = await theOneRecorded(found);
   showMicrophones(found);
   return found;
 }
 
-// In the app, until another is picked here: the microphone it records from, which it gives the name of.
+// In the app, the first time: the microphone it records from, which it gives the name of. It's kept: picking another to
+// record from doesn't change this one.
 async function theOneRecorded(found) {
   const name = asked.get("mic");
-  if (!name || found.getAudioTracks()[0].label === name) return found;
+  if (!name) return found;
   const same = (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === "audioinput" && d.label === name);
   if (!same) return found;
+  keepMicrophone(same.deviceId, name);
+  if (found.getAudioTracks()[0].label === name) return found;
   found.getTracks().forEach((track) => track.stop());
   return navigator.mediaDevices.getUserMedia({ audio: { ...MUSIC, deviceId: { exact: same.deviceId } } });
 }
@@ -319,14 +363,66 @@ async function showMicrophones(listening) {
   } catch (_) { /* none to pick from */ }
   const select = $("mic"), named = inputs.filter((input) => input.deviceId && input.label);
   const track = listening && listening.getAudioTracks()[0];
-  const used = [track && track.getSettings ? track.getSettings().deviceId : null, kept("zong-mic")].find(
+  const used = [track && track.getSettings ? track.getSettings().deviceId : null, wantedMicrophone()].find(
     (id) => named.some((input) => input.deviceId === id));
+  const first = wantedMicrophone() === null && named.find((input) => input.label === asked.get("mic"));  // theOneRecorded()
   const option = (text, value) => { const choice = element("option", text); choice.value = value; return choice; };
   if (named.length) {
     select.replaceChildren(...named.map((input) => option(input.label, input.deviceId)));
-    if (used) select.value = used;
+    if (used || first) select.value = used || first.deviceId;
   } else select.replaceChildren(option(APP ? "The usual one" : "The phone's own", ""), option("Others…", FIND));
-  $("mics").hidden = !inputs.length || (named.length === 1);
+  $("mics").hidden = !inputs.length || (named.length === 1 && !APP);
+  select.shown?.();
+}
+
+// In the app, a list is opened by a button, as in its other views, rather than by what the system draws for a <select>,
+// which stays, unseen, as what's picked. `shown()`: says what is, after it was changed from here.
+function asMenu(select, side) {
+  const box = element("div", undefined, `menu ${side}`), press = element("button"), list = element("div", undefined, "list");
+  const away = (event) => { if (!box.contains(event.target)) close(); };
+  const close = () => { list.hidden = true; press.setAttribute("aria-expanded", "false"); document.removeEventListener("pointerdown", away); };
+  press.type = "button";
+  press.setAttribute("aria-haspopup", "menu");
+  list.setAttribute("role", "menu");
+  select.shown = () => {
+    press.textContent = select.selectedIndex < 0 ? "" : select.options[select.selectedIndex].textContent;
+    press.setAttribute("aria-label", `${select.getAttribute("aria-label")}: ${press.textContent}`);
+    press.disabled = select.disabled;
+  };
+  press.addEventListener("click", () => {
+    if (!list.hidden) return close();
+    list.replaceChildren(...[...select.options].map((option, i) => {
+      const one = element("button", option.textContent);
+      one.type = "button";
+      one.setAttribute("role", "menuitemradio");
+      one.setAttribute("aria-checked", String(i === select.selectedIndex));
+      one.addEventListener("click", () => {
+        close();
+        press.focus();
+        select.selectedIndex = i;
+        select.shown();
+        select.dispatchEvent(new Event("change"));
+      });
+      return one;
+    }));
+    list.hidden = false;
+    box.classList.toggle("up", press.getBoundingClientRect().bottom + list.offsetHeight + 12 > innerHeight);
+    press.setAttribute("aria-expanded", "true");
+    document.addEventListener("pointerdown", away);
+    (list.querySelector("[aria-checked=true]") || list.firstChild).focus();
+  });
+  box.addEventListener("keydown", (event) => {
+    if (list.hidden) return;
+    const all = [...list.children], step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (step) all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
+    else if (event.key === "Escape") { close(); press.focus(); } else return;
+    event.preventDefault();
+  });
+  close();
+  box.append(press, list);
+  select.hidden = true;
+  select.after(box);
+  select.shown();
 }
 
 async function start() {
@@ -497,6 +593,22 @@ async function follow() {
   }
 }
 
+// A list of songs, with a field above it to find one by its title, whatever the case and accents. `rows`: [title, its row].
+function findable(list, rows) {
+  const plain = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const find = element("input"), none = element("p", "No song by that name.", "dim");
+  find.type = "search";
+  find.placeholder = "Find a song";
+  find.setAttribute("aria-label", "Find a song");
+  none.hidden = true;
+  find.addEventListener("input", () => {
+    const typed = plain(find.value.trim());
+    for (const [title, row] of rows) row.hidden = !plain(title).includes(typed);
+    none.hidden = rows.some(([, row]) => !row.hidden);
+  });
+  list.replaceChildren(find, ...rows.map(([, row]) => row), none);
+}
+
 function element(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -555,7 +667,7 @@ function question(take) {
   const name = element("input");
   name.placeholder = "Or type its name";
   name.autocapitalize = "words";
-  const file = element("button", "File it");
+  const file = element("button", "File it", "main");
   form.append(name, file);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -597,6 +709,13 @@ function result(filed) {
 
 function tab(name, going) {  // `going`: to one of its songs, without the list to pick from
   if (recorder) return;  // a take is being recorded
+  if (["record", "sing", "tune"].includes(name) && listening !== name) {
+    listening = name;
+    if (navigator.mediaDevices) showMicrophones(null);
+  }
+  $("heading").hidden = !APP || !["sing", "replay"].includes(name);
+  $("heading").textContent = name === "sing" ? "Sing along" : "Replay";
+  $("tunings").hidden = true;
   for (const view of ["record", "library", "sing", "replay", "tune"]) {
     $(`tab-${view}`).classList.toggle("on", view === name);
     $(`${view}-view`).hidden = view !== name;
@@ -607,6 +726,11 @@ function tab(name, going) {  // `going`: to one of its songs, without the list t
   if (name === "library") showLibrary(); else quietLibrary();
   if (name !== "replay") stopReplay(); else if (!going) songsToReplay();
   $("mics").classList.toggle("unused", name === "replay" || name === "library");  // nothing listens there
+}
+
+// Where its microphone is picked: above, or while singing, under the song.
+function placeMicrophone(under) {
+  if (under) $("s-mic").append($("mics")); else $("top").append($("mics"));
 }
 
 // Your library: the songs, then one's takes, the latest first, as they rated (shelf.py on the Mac).
@@ -628,21 +752,23 @@ async function showLibrary() {
   try { answer = await (await fromLibrary("library")).json(); } catch (error) { box.replaceChildren(whyNot(error)); return; }
   if (mine !== songShown) return;
   if (!answer.songs.length) { box.replaceChildren(element("p", "No songs yet: record a take, and it's filed here under its song.", "dim")); return; }
-  const list = element("div", undefined, "songs");
+  const list = element("div", undefined, "songs"), rows = [];
   for (const song of answer.songs.sort((a, b) => !b.latest - !a.latest || (b.latest || "").localeCompare(a.latest || ""))) {
     const row = element("button"), text = element("span");
     row.type = "button";
     text.append(element("div", song.title), element("div", (song.takes ? `${song.takes} take${song.takes === 1 ? "" : "s"}` : "No takes yet")
       + (song.latest ? ` · ${song.latest.slice(0, 10)}` : ""), "dim"));
     row.append(text);
+    if (typeof song.rating === "number") row.append(element("span", song.rating.toFixed(1), "score"));
     row.addEventListener("click", () => showSong(song.title));
-    list.append(row);
+    rows.push([song.title, row]);
   }
+  findable(list, rows);
   box.replaceChildren(list);
 }
 
 async function showSong(title) {
-  const box = $("library"), mine = ++songShown, back = element("button", "‹ Songs");
+  const box = $("library"), mine = ++songShown, back = element("button", "All songs");
   back.type = "button";
   back.id = "l-back";
   back.addEventListener("click", showLibrary);
@@ -698,14 +824,13 @@ function takeFiled(song, take) {
   card.addEventListener("toggle", () => {
     if (!card.open) { const audio = card.querySelector("audio"); if (audio) audio.pause(); return; }
     if (card.children.length > 1) return;
-    const play = element("button", "▶ Play");
+    const play = element("button", "Play");
     play.type = "button";
     play.addEventListener("click", () => playTake(song.title, take.number, play));
     card.append(play);
     if (song.reference && song.reference.replayed) {
       const replay = element("button", "Replay it over the melody");
       replay.type = "button";
-      replay.style.marginLeft = "8px";
       replay.addEventListener("click", () => { tab("replay", true); startReplay(song.title, take.number); });
       card.append(replay);
     }
@@ -725,7 +850,7 @@ async function playTake(title, number, button) {
     audio.src = URL.createObjectURL(await got.blob());
   } catch (error) {
     button.disabled = false;
-    button.textContent = "▶ Play";
+    button.textContent = "Play";
     button.after(whyNot(error));
     return;
   }
@@ -754,6 +879,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function songsToSing(why) {
   $("sing").hidden = true;
+  $("heading").hidden = !APP;
+  placeMicrophone(false);
   $("sing-hint").hidden = false;
   const list = $("sing-songs");
   list.hidden = false;
@@ -770,12 +897,12 @@ async function songsToSing(why) {
     list.replaceChildren(element("div", "No song has a recording to sing along to yet: " + SET_REFERENCE, "dim"));
     return;
   }
-  for (const song of answer.songs) {
+  findable(list, answer.songs.map((song) => {
     const choice = element("button", song);
     choice.type = "button";
     choice.addEventListener("click", () => startSinging(song));
-    list.append(choice);
-  }
+    return [song, choice];
+  }));
 }
 
 async function startSinging(title) {
@@ -855,6 +982,8 @@ async function startSinging(title) {
   singing.shift = stored("zong-sync", 0);
   list.hidden = true;
   $("sing-hint").hidden = true;
+  $("heading").hidden = true;
+  placeMicrophone(true);
   $("sing").hidden = false;
   $("s-song").textContent = song.title;
   $("s-wait").textContent = "";
@@ -875,7 +1004,7 @@ function stopSinging() {
   Object.assign(singing, { context: null, stream: null, source: null, node: null, pieces: [], anchors: [], sent: 0, song: null,
                            buffers: {}, gains: {}, sources: [], playing: false, startedAt: 0, offset: 0, trace: [],
                            wakeLock: null, frame: 0, shownLine: -2, scoredAt: 0, goal: null });
-  $("s-play").textContent = "▶ Play";
+  $("s-play").textContent = "Play";
 }
 
 // How long the recording takes to reach your ears, and your voice to reach the page, as the browser tells it; and
@@ -907,7 +1036,7 @@ function playFrom(offset) {
     return source;
   });
   Object.assign(singing, { playing: true, startedAt: when, offset });
-  $("s-play").textContent = "⏸ Pause";
+  $("s-play").textContent = "Pause";
 }
 
 function pauseSinging() {
@@ -915,7 +1044,7 @@ function pauseSinging() {
   const at = position();
   for (const source of singing.sources) { try { source.stop(); } catch (_) { /* not started */ } }
   Object.assign(singing, { playing: false, offset: at, sources: [] });
-  $("s-play").textContent = "▶ Play";
+  $("s-play").textContent = "Play";
 }
 
 // The picture, for singing along and for replaying a take alike. Each is a `view`: its song (the melody's notes or
@@ -1066,19 +1195,18 @@ async function sendSung(context) {
   }
 }
 
-// The melody is drawn in every octave, each in a colour of its own: blue where its singer sings it (replaying a
+// The melody is drawn in every octave, each in a colour of its own: the plainest where its singer sings it (replaying a
 // take: in the octave nearest your voice), then violet and purple going up, teal going down (and round again, four
 // octaves on). So when the melody leaps an octave, the colours change rows, in whichever octave you follow it; all
 // one colour, the picture would look the same. They keep clear of the green, yellow and red of what you sing. That
 // octave is the strongest, and its blocks outlined; the others are washed out. `over`: lighter, for the thin line
 // drawn over a tab's notes.
-const OCTAVE_HUES = [215, 258, 300, 172];
-const octaveColor = (octave, over) => `hsl(${OCTAVE_HUES[((octave % 4) + 4) % 4]}, ${octave ? 50 : 75}%, ${over ? 72 : octave ? 62 : 55}%)`;
+const OCTAVE_HUES = [215, 258, 300, 172];  // the first is only seen four octaves away
+const octaveColor = (octave, over) => (!octave ? inkColor(over ? "--fg" : "--dim") : `hsl(${OCTAVE_HUES[((octave % 4) + 4) % 4]}, 50%, ${over ? 72 : 62}%)`);
 // What a moment sung is drawn in: green on the melody's note, yellow a semitone off, red further.
 const kind = (point) => (point.off === null ? "--fg" : Math.abs(point.off) < 0.5 ? "--ok"
-  : Math.abs(point.off) < 1.5 ? "yellow" : "--accent");
-const inkColor = (name) => (name === "yellow" ? "#b7950b"
-  : getComputedStyle(document.documentElement).getPropertyValue(name).trim());
+  : Math.abs(point.off) < 1.5 ? "--near" : "--far");
+const inkColor = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 // A block of the picture, its corners rounded where the browser can.
 function block(ink, left, top, width, height, radius) {
@@ -1122,7 +1250,7 @@ function drawPicture(canvas, view, now) {
   for (let note = Math.ceil(low - 0.5); note < high + 0.5; note++) {  // the picture may sit between two notes
     const name = NOTES[((note % 12) + 12) % 12];
     if (name.length > 1) {  // darker than the others, on a light page or a dark one
-      ink.globalAlpha = dark ? 0.38 : 0.1;
+      ink.globalAlpha = dark ? 0.28 : 0.035;
       ink.fillStyle = "#000";
       ink.fillRect(0, y(note + 0.5), width, step);
     }
@@ -1208,10 +1336,9 @@ function drawPicture(canvas, view, now) {
     }
     ink.stroke();
   }
-  ink.globalAlpha = 0.8;
-  ink.fillStyle = inkColor("--fg");
-  ink.fillRect(NOW_AT * width, 0, 1.5, height);
   ink.globalAlpha = 1;
+  ink.fillStyle = inkColor("--hot");
+  ink.fillRect(NOW_AT * width, 0, 2.5, height);
 }
 
 // The note you're on at `now`: the middle of the latest moments surely sung, no more than `within` seconds ago.
@@ -1259,7 +1386,7 @@ function showTuning(page, voice) {
   $(`${page}-note`).textContent = `${NOTES[((note % 12) + 12) % 12]}${Math.floor((note + 69) / 12) - 1}`;
   $(`${page}-cents`).textContent = `${cents > 0 ? "+" : cents < 0 ? "−" : ""}${Math.abs(cents)}¢`;
   needle.style.left = `${50 + cents}%`;
-  needle.style.background = Math.abs(cents) <= TUNED ? "var(--ok)" : Math.abs(cents) <= 2 * TUNED ? "#b7950b" : "var(--accent)";
+  needle.style.background = Math.abs(cents) <= TUNED ? "var(--ok)" : Math.abs(cents) <= 2 * TUNED ? "var(--near)" : "var(--far)";
 }
 
 // The line being sung, the words sung so far set apart from those to come; under it, the next one. A word a tab
@@ -1339,6 +1466,7 @@ async function songsToReplay(why) {
   $("replay-hint").hidden = false;
   const list = $("replay-songs");
   list.hidden = false;
+  list.classList.remove("small");
   list.replaceChildren(element("div", why || "", "dim"));
   if (ONLY) return;
   let answer;
@@ -1354,12 +1482,12 @@ async function songsToReplay(why) {
                                  "dim"));
     return;
   }
-  for (const song of answer.songs) {
+  findable(list, answer.songs.map((song) => {
     const choice = element("button", song.title);
     choice.type = "button";
     choice.addEventListener("click", () => takesToReplay(song));
-    list.append(choice);
-  }
+    return [song.title, choice];
+  }));
 }
 
 // A song's takes, the latest first.
@@ -1368,6 +1496,7 @@ function takesToReplay(song) {
   back.type = "button";
   back.className = "back";
   back.addEventListener("click", () => songsToReplay());
+  list.classList.add("small");
   list.replaceChildren(element("div", song.title, "song-name"));
   song.takes.map((recorded, i) => [recorded, i + 1]).reverse().forEach(([recorded, number]) => {
     const choice = element("button", `Take ${number} · ${recorded}`);
@@ -1425,6 +1554,7 @@ async function startReplay(title, number) {
   } catch (_) { /* the screen may sleep */ }
   list.hidden = true;
   $("replay-hint").hidden = true;
+  $("heading").hidden = true;
   $("replay").hidden = false;
   replay.frame = requestAnimationFrame(drawReplay);
 }
@@ -1470,11 +1600,11 @@ async function playReplay(offset) {
   replay.source.connect(context.destination);
   replay.source.start(when, offset);
   Object.assign(replay, { playing: true, startedAt: when, offset });
-  $("r-play").textContent = "⏸ Pause";
+  $("r-play").textContent = "Pause";
 }
 
 function pauseReplay() {
-  $("r-play").textContent = "▶ Play";
+  $("r-play").textContent = "Play";
   if (!replay.playing) return;
   const at = replayPosition();
   try { replay.source.stop(); } catch (_) { /* not started */ }
@@ -1533,7 +1663,10 @@ $("r-play").addEventListener("click", () => (replay.playing ? pauseReplay() : pl
 $("r-start").addEventListener("click", () => replayFrom(0));
 $("r-back").addEventListener("click", () => replayFrom(replayPosition() - 10));
 $("r-forward").addEventListener("click", () => replayFrom(replayPosition() + 10));
-$("r-stop").addEventListener("click", () => { stopReplay(); songsToReplay(); });
+$("r-stop").addEventListener("click", () => {
+  stopReplay();
+  if (APP && asked.get("take")) parent.postMessage("back", "*"); else songsToReplay();  // the window goes back to the take
+});
 $("r-moved").addEventListener("change", (event) => {
   replay.moved = event.target.checked ? replay.song.lean : 0;
   judgeReplay();
@@ -1576,7 +1709,7 @@ pannable($("r-roll"), replay);
 const tuning = { context: null, stream: null, node: null, heard: null, filled: 0, tunings: [], limits: null, chosen: 0,
                  only: null, reading: null, readAt: 0, wakeLock: null };
 const TUNED_KEPT = 1000;  // a reading stays this long (ms) once the string has died away, faded
-const tunedColors = { "on-it": "var(--ok)", near: "#b7950b", far: "var(--accent)" };
+const tunedColors = { "on-it": "var(--ok)", near: "var(--near)", far: "var(--far)" };
 async function startTuning() {
   stopTuning();
   const say = (text) => { $("t-wait").textContent = text; };
@@ -1647,6 +1780,8 @@ async function startTuning() {
   const select = $("t-tuning");
   select.replaceChildren(...answer.tunings.map((known) => element("option", known.name)));
   select.selectedIndex = tuning.chosen;
+  select.shown?.();
+  $("tunings").hidden = false;
   showStrings();
   $("tuner").hidden = false;
   sendPlucked(context);
@@ -1735,14 +1870,14 @@ $("t-tuning").addEventListener("change", (event) => {
   try { localStorage.setItem("zong-tuning", tuning.tunings[tuning.chosen].name); } catch (_) { /* not kept */ }
   showStrings();
 });
-$("mic").addEventListener("change", async (event) => {  // listened to from now on, on every tab, and the next time
+$("mic").addEventListener("change", async (event) => {  // listened to from now on, on this tab
   if (event.target.value === FIND) {
     try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((track) => track.stop()); }
     catch (_) { /* not allowed: still unnamed */ }
     await showMicrophones(null);
     return;
   }
-  try { localStorage.setItem("zong-mic", event.target.value); } catch (_) { /* not kept */ }
+  keepMicrophone(event.target.value, event.target.options[event.target.selectedIndex].textContent);
   if (tuning.context) startTuning();
   if (singing.context && singing.node) switchSingingMicrophone(singing.context);
 });
@@ -1785,7 +1920,7 @@ async function untilStopped() {
   stopTuning();
   window.close();
   const again = element("button", "Open it again");
-  again.style.padding = "10px 16px";
+  again.className = "main";
   again.addEventListener("click", () => location.reload());
   document.body.replaceChildren(element("h1", "Zong"),
                                 element("p", `${STOPPED} You can close this page.`, "hint"), again);
@@ -1814,9 +1949,12 @@ if (ONLY) {  // zong replay's page: the take it was asked for, and nothing else
   songsToReplay();
   startReplay();
 } else if (APP) {
-  document.querySelector("h1").hidden = document.querySelector(".tabs").hidden = true;
-  $("tune-hint").textContent = "Tune your guitar: pluck a string, one at a time, near the microphone. Click a string to keep "
-    + "to that one. Nothing is recorded.";
+  document.body.classList.add("app");
+  $("title").hidden = document.querySelector(".tabs").hidden = true;
+  $("tune-hint").textContent = "Pluck a string, one at a time. Click a string to keep to that one.";
+  $("r-stop").textContent = asked.get("take") ? "Back to the take" : "Another take";
+  asMenu($("mic"), "right");
+  asMenu($("t-tuning"), "");
   if (asked.get("take")) {  // straight to a take, without the songs to pick from
     $("record-view").hidden = true;
     $("replay-view").hidden = false;

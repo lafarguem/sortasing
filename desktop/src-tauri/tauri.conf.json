@@ -21,6 +21,9 @@
         "title": "Zong",
         "width": 860,
         "height": 800,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 19, "y": 24 },
         "minWidth": 460,
         "minHeight": 520
       }

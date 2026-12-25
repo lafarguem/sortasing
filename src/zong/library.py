@@ -281,6 +281,9 @@ class Library:
         """A song's takes, oldest first; with their melodies if asked."""
         return [_read(path, song, melody) for path in self.songs().get(song, [])]
 
+    def take(self, path: Path, song: str) -> Take:
+        return _read(path, song, melody=True)
+
     def save_metrics(self, path: Path, metrics: Metrics) -> None:
         self._save_tag(path, _METRICS, metrics.to_json())
 
@@ -326,6 +329,13 @@ class Library:
 
     def has_reference(self, song: str) -> bool:
         return (self.root / song / _REFERENCE).is_file()
+
+    def reference_changed(self, song: str) -> int | None:
+        """When its reference was last written, to tell whether it has been since."""
+        try:
+            return (self.root / song / _REFERENCE).stat().st_mtime_ns
+        except OSError:
+            return None
 
     def reference(self, song: str) -> Reference | None:
         try:

@@ -5,11 +5,12 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const $ = (id) => document.getElementById(id);
 
-let ready = false, recording = false, home = "";
+let ready = false, recording = false;
 let settingUp = false;  // you said to install everything: the models are downloaded without asking again
 let kinds = [];  // of files that hold recordings
 let filed = 0;  // how many of the takes shown are
-const cards = new Map();  // take id -> [what it shows, its element]: one that hasn't changed is left as it is
+let session = [], front = null, fronted = "";  // the takes since it was opened; the id of the one shown, and what of it is
+let doing = "";  // what's going on
 
 const send = (what, more = {}) => invoke("send", { asked: { do: what, ...more } }).catch(say);
 
@@ -39,6 +40,18 @@ function make(tag, text, name) {
   return made;
 }
 
+/** Whether a song's title has what's typed in it, whatever the case and accents. */
+const plain = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const named = (title, typed) => plain(title).includes(plain(typed.trim()));
+
+function finder(typed, found) {
+  const find = make("input");
+  Object.assign(find, { type: "search", placeholder: "Find a song", value: typed });
+  find.setAttribute("aria-label", "Find a song");
+  find.oninput = () => found(find.value);
+  return find;
+}
+
 function button(text, pressed) {
   const made = make("button", text);
   made.type = "button";
@@ -46,86 +59,204 @@ function button(text, pressed) {
   return made;
 }
 
+/** A button that opens a list to pick from. `options` gives them: what each says, what picking it does, whether it's the
+ * one now (undefined where there's no such thing), and what's added to it. */
+function menu(text, options, { label, right, opened } = {}) {
+  const box = make("div", undefined, "menu"), list = make("div", undefined, "list");
+  const press = button(text, () => (list.hidden ? open() : close()));
+  const away = (event) => { if (!box.contains(event.target)) close(); };
+  const close = () => { list.hidden = true; press.setAttribute("aria-expanded", false); document.removeEventListener("pointerdown", away); };
+  const fill = () => list.replaceChildren(...options().map(([name, act, now, more]) => {
+    const one = button(name, () => { close(); press.focus(); act(); });
+    one.setAttribute("role", now === undefined ? "menuitem" : "menuitemradio");
+    if (now !== undefined) one.setAttribute("aria-checked", now);
+    if (more) one.append(" ", make("span", more, "dim"));
+    return one;
+  }));
+  const open = () => {
+    fill();
+    list.hidden = false;
+    press.setAttribute("aria-expanded", true);
+    document.addEventListener("pointerdown", away);
+    (list.querySelector("[aria-checked=true]") || list.firstChild)?.focus();
+    opened?.();
+  };
+  press.setAttribute("aria-haspopup", "menu");
+  press.setAttribute("aria-expanded", false);
+  if (label) press.setAttribute("aria-label", `${label}: ${text}`);
+  list.setAttribute("role", "menu");
+  list.hidden = true;
+  box.classList.toggle("right", Boolean(right));
+  box.classList.toggle("pick", Boolean(label));
+  box.refill = () => { if (!list.hidden) fill(); };
+  box.addEventListener("keydown", (event) => {
+    if (list.hidden) return;
+    const all = [...list.children], step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (step) all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
+    else if (event.key === "Escape") { close(); press.focus(); } else return;
+    event.preventDefault();
+  });
+  box.append(press, list);
+  return box;
+}
+
 function showRecording(on) {
   recording = on;
   $("record").textContent = on ? "Stop" : "Record";
-  $("record").classList.toggle("on", on);
   $("record").disabled = !ready;
-  $("level").style.width = 0;
-  if (on) { $("clock").textContent = "0:00"; $("note").hidden = true; }
+  $("sound").hidden = !on;
+  if (on) { $("clock").textContent = "0:00"; $("note").hidden = true; levels.length = 0; say(""); drawWave(); }
+  showMicrophone();
+  showFront();
+}
+
+// How loud the take being recorded has been, the latest on the right.
+const levels = [];
+function drawWave(db) {
+  const canvas = $("wave"), wide = canvas.clientWidth, high = canvas.clientHeight, pen = canvas.getContext("2d");
+  if (db !== undefined) levels.push(Math.max(0, Math.min(1, (db + 55) / 50)));
+  const room = Math.floor(wide / 6);
+  if (levels.length > room) levels.splice(0, levels.length - room);
+  canvas.width = Math.round(wide * devicePixelRatio);
+  canvas.height = Math.round(high * devicePixelRatio);
+  pen.scale(devicePixelRatio, devicePixelRatio);
+  const color = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  for (let i = 0; i < room; i++) {
+    const level = levels[i], tall = level === undefined ? 3 : Math.max(3, level ** 1.5 * high);
+    pen.fillStyle = color(level === undefined ? "--line" : "--hot");
+    pen.beginPath();
+    pen.roundRect(i * 6, (high - tall) / 2, 3, tall, 1.5);
+    pen.fill();
+  }
+}
+
+// The microphone takes are recorded with. Singing along and the tuner have their own (phone.html).
+let mics = { microphones: [], chosen: null, usual: null }, picking = null;
+const USUAL = "The Mac's usual microphone";
+
+function showMicrophone(clipping = false) {
+  const { microphones, chosen, usual } = mics;
+  const here = !chosen || !microphones.length || microphones.some(({ name }) => name.toLowerCase().includes(chosen.toLowerCase()));
+  const shown = !chosen ? usual || USUAL : here ? chosen : `${chosen} (not connected)`;
+  if (recording) {
+    $("mic").replaceChildren(make("span", clipping ? "Too loud: turn the microphone down, or move away from it" : here ? shown : usual || USUAL,
+                                  clipping ? "failed" : "dim"));
+    return;
+  }
+  const pickOne = (name) => () => { mics.chosen = name; send("microphone", { name }); showMicrophone(); };
+  picking = menu(shown, () => [[USUAL, pickOne(null), !mics.chosen, mics.usual],
+    ...mics.microphones.map(({ name, note }) => [name, pickOne(name), name === mics.chosen, note])],
+    { label: "Microphone", opened: () => send("microphones") });
+  $("mic").replaceChildren(picking);
 }
 
 function question(take) {
-  const box = make("div", undefined, "choices");
+  const box = make("div", undefined, "choices"), list = make("div", undefined, "songs");
   const answer = (given) => send("answer", { take: take.id, answer: given });
-  take.options.forEach((name, i) => box.append(button(name, () => answer({ option: i }))));
-  const form = make("form"), name = make("input");
+  take.options.forEach((name, i) => {
+    const row = button("", () => answer({ option: i }));
+    row.append(make("strong", name));
+    list.append(row);
+  });
+  const form = make("form"), name = make("input"), row = make("div", undefined, "row wrap");
   name.placeholder = take.options.length ? "Another song" : "The song's name";
   name.setAttribute("aria-label", name.placeholder);
   name.maxLength = 200;
-  form.append(name, make("button", "File"));
+  form.append(name, make("button", "File", "main"));
   form.onsubmit = (e) => { e.preventDefault(); if (name.value.trim()) answer({ name: name.value.trim() }); };
-  box.append(form, button("Leave it in Unsorted", () => answer({ unsorted: true })));
-  if (take.optional) box.append(button("Skip it, and don't ask again", () => answer({ skip: true })));
+  row.append(button("Leave it in Unsorted", () => answer({ unsorted: true })));
+  if (take.optional) row.append(button("Skip it, and don't ask again", () => answer({ skip: true })));
+  box.append(list, form, row);
   return box;
 }
 
 function lines(heading, found, name) {
   if (!found.length) return [];
-  const list = make("ul");
+  const list = make("ul", undefined, "heard-lines");
   for (const line of found) {
     const item = make("li", `${line.time}  “${line.text}” `);
     item.append(make("span", line.off, name));
     list.append(item);
   }
-  return [make("p", heading, "dim"), list];
+  return [make("h2", heading), list];
 }
 
-function card(take) {
-  const made = make("article", undefined, "take"), head = make("header");
-  const started = new Date(take.started);
-  head.append(make("span", take.name ? `${take.name} · ${started.toLocaleDateString()}`
-                : started.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })),
-              make("span", clock(take.seconds)));
-  made.append(head);
+const WORK_ON = "Furthest from the melody", SPOT_ON = "Closest to the melody";
+const titled = (text) => make("h1", text, text.length > 22 ? "long" : "");
+/** "Rated 7.5/10 · pitch …", without the rating, which is shown on its own. */
+const detailed = (rating) => { const rest = rating.replace(/^Rated [\d.]+\/10( · )?/, ""); return rest && rest[0].toUpperCase() + rest.slice(1); };
+const asks = (take) => take.status === "question" || take.status === "short";
+const STATES = { filing: "Filing…", skipped: "Skipped", waiting: "Waiting to be filed", kept: "Waiting to be filed", failed: "Not filed",
+                 short: "Keep it?", question: "Which song?", unsure: "Not sure which song it is" };
+
+/** The take that fills the view: what became of it, or what there is to say about it. */
+function shownTake(take) {
+  const started = new Date(take.started), result = take.result, parts = [], row = make("div", undefined, "row wrap");
+  parts.push(make("p", `${take.name ? `${take.name} · ${started.toLocaleDateString()}`
+    : started.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${clock(take.seconds)}`, "dim"));
   if (take.status === "filed") {
-    const result = take.result;
-    made.append(make("h2", result.song + (result.take ? ` · take ${result.take} of ${result.of}` : "")));
-    if (result.rating) made.append(make("p", result.rating));
-    for (const note of result.notes) made.append(make("p", note, "dim"));
-    made.append(...lines("Furthest from the melody", result.furthest, "far"),
-                ...lines("Closest to the melody", result.closest, "close"));
-  } else if (take.status === "question") {
-    made.append(make("h2", "Which song is this?"), question(take));
-  } else if (take.status === "short") {
-    const row = make("div", undefined, "row");
-    row.append(button("Keep", () => send("keep", { take: take.id })),
-               button("Discard", () => send("discard", { take: take.id })));
-    made.append(make("h2", `Only ${Math.round(take.seconds)} s of playing. Keep this take?`), row);
-  } else if (take.status === "failed") {
-    made.append(make("p", `Couldn't file it: ${take.error}`));
+    const top = make("div", undefined, "titled");
+    top.append(titled(result.song));
+    if (typeof result.overall === "number") top.append(make("span", result.overall.toFixed(1), "figure"));
+    parts.push(top);
+    if (result.take) parts.push(make("p", `Take ${result.take} of ${result.of}`, "said"));
+    if (result.rating && detailed(result.rating)) parts.push(make("p", detailed(result.rating)));
+    for (const note of result.notes) parts.push(make("p", note, "dim"));
+    parts.push(...lines(WORK_ON, result.furthest, "far"), ...lines(SPOT_ON, result.closest, "close"));
+  } else if (take.status === "question") parts.push(titled("Which song is this?"), question(take));
+  else if (take.status === "short") {
+    parts.push(titled("Keep this take?"), make("p", `There's only ${Math.round(take.seconds)} s of playing in it.`));
+    const keep = button("Keep", () => send("keep", { take: take.id }));
+    keep.className = "main";
+    row.append(keep, button("Discard", () => send("discard", { take: take.id })));
   } else {
-    made.append(make("p", { filing: "Filing…", skipped: "Skipped", unsure: "Not sure which song this is: you'll be asked "
-      + "once the others are filed" }[take.status] || "Waiting to be filed", "dim"));
+    parts.push(titled(STATES[take.status] || STATES.waiting));
+    if (take.status === "failed") parts.push(make("p", take.error, "failed"));
+    if (take.status === "unsure") parts.push(make("p", "You'll be asked once the others are filed.", "dim"));
+    if (take.status === "filing") parts.push(make("p", doing, "dim doing"));
   }
-  return made;
+  const again = button(asks(take) ? "Record another" : "Record again", () => { hush(); send("record"); });
+  if (!asks(take)) again.className = "main";
+  (parts.at(-1).querySelector(".row") || row).append(again);  // a question has its own
+  if (take.status === "filed" && result.take) row.append(button("Open the song", () => { show("library"); openSong(result.song); }));
+  return row.children.length ? [...parts, row] : parts;
 }
 
 function showTakes(takes) {
-  for (const id of [...cards.keys()]) {
-    if (!takes.some((take) => take.id === id)) { cards.get(id)[1].remove(); cards.delete(id); }
+  const known = new Set(session.map((take) => take.id)), fresh = takes.filter((take) => !known.has(take.id));
+  const now = takes.find((take) => take.id === front), asking = takes.find(asks);
+  session = takes;
+  if (!now || !asks(now)) {
+    if (asking) front = asking.id; else if (fresh.length) front = fresh[fresh.length - 1].id; else if (!now) front = null;
   }
-  for (const take of takes) {  // the latest goes on top
-    const shown = JSON.stringify(take), before = cards.get(take.id);
-    if (before && before[0] === shown) continue;  // so a name being typed isn't lost
-    const made = card(take);
-    if (before) before[1].replaceWith(made); else $("takes").prepend(made);
-    cards.set(take.id, [shown, made]);
-  }
+  showFront();
 }
+
+function showFront() {
+  const take = ready && !recording ? session.find((one) => one.id === front) : undefined, shown = take ? JSON.stringify(take) : "";
+  $("stage").hidden = Boolean(take);
+  $("front").hidden = !take;
+  if (shown !== fronted) $("front").replaceChildren(...(take ? shownTake(take) : []));  // so a name being typed isn't lost
+  fronted = shown;
+  const others = recording ? [] : session.filter((one) => one !== take).reverse();  // the latest first
+  const list = make("div", undefined, "songs small");
+  for (const one of others) {
+    const row = button("", () => { front = one.id; showFront(); $("record-view").scrollTop = 0; }), result = one.result;
+    row.append(make("strong", one.status === "filed" ? result.song : one.name || STATES[one.status] || STATES.waiting),
+      make("span", one.status !== "filed" && one.name ? STATES[one.status] || STATES.waiting
+        : new Date(one.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), "dim"));
+    if (typeof result?.overall === "number") row.append(make("span", result.overall.toFixed(1), "score"));
+    list.append(row);
+  }
+  $("takes").replaceChildren(...(others.length ? [make("h2", take ? "Other takes" : "Since you opened Zong"), list] : []));
+}
+
+/** Whether there's something to do before it can record. */
+const setup = (on) => $("record-view").classList.toggle("setup", on);
 
 /** The one thing to do before it can record: `text` on its button. */
 function offer(text, act) {
+  setup(true);
   $("again").textContent = text;
   $("again").hidden = false;
   $("again").onclick = () => { $("again").hidden = true; $("note").hidden = true; act(); };
@@ -138,6 +269,7 @@ function progress(done) {
 }
 
 function install() {
+  setup(true);
   say("Installing…");
   progress();
   invoke("install").catch(failed);
@@ -150,11 +282,13 @@ function failed(why) {
 }
 
 function download() {
+  setup(true);
   say("Downloading the models…");
   progress();
   send("download");
 }
 
+let loudAt = -9, tooLoud = false;  // when it last clipped, in seconds of the take
 const heard = {
   install({ first }) {
     if (!first) return install();  // an update needs it
@@ -178,22 +312,31 @@ const heard = {
     say(`Downloading the models… ${Math.floor(done * 100)}%`);
     progress(done);
   },
-  ready({ library, microphone, recordings }) {
+  ready({ microphone, recordings }) {
     ready = true;
     kinds = recordings;
     progress(null);
-    home = `Recording from ${microphone || "your default microphone"}, into ${library}`;
-    say(home);
-    showRecording(false);
+    setup(false);
+    say("");
+    mics.chosen = microphone;
+    showRecording(recording);
+    send("microphones");
   },
-  setup({ why }) { ready = false; showRecording(false); say(why); },
-  recording() { showRecording(true); say("Recording"); },
+  setup({ why }) { ready = false; showRecording(false); setup(true); say(why); },
+  microphones(said) {
+    mics = said;
+    const list = picking?.querySelector(".list");
+    if (list && !list.hidden) picking.refill(); else showMicrophone();
+  },
+  recording() { front = null; showRecording(true); if (view !== "record") show("record"); },
   level({ seconds, db }) {
+    if (!recording) return;
     $("clock").textContent = clock(seconds);
-    $("level").style.width = `${Math.max(0, Math.min(1, (db + 60) / 60)) * 100}%`;
-    $("level").className = db > -1 ? "clipping" : db > -9 ? "loud" : "";
+    drawWave(db);
+    if (db > -1) loudAt = seconds;
+    if ((seconds - loudAt < 2) !== tooLoud) showMicrophone(tooLoud = !tooLoud);
   },
-  recorded() { showRecording(false); say(home); },
+  recorded() { loudAt = -9; tooLoud = false; showRecording(false); },
   takes({ takes }) {
     showTakes(takes);
     const now = takes.filter((take) => take.status === "filed").length;
@@ -209,9 +352,11 @@ const heard = {
     $("waiting").hidden = !count;
     $("waiting").textContent = `File ${count} take${count === 1 ? "" : "s"} recorded earlier`;
   },
-  step({ doing }) {
-    if (!recording) say(doing || home);
-    if ($("doing")) $("doing").textContent = doing || "";
+  step(said) {
+    doing = said.doing || "";
+    const places = document.querySelectorAll(".doing");
+    for (const place of places) place.textContent = doing;
+    if (ready && !recording) say($("front").querySelector(".doing") ? "" : doing);
   },
   note({ text }) { tell(text); },
   error({ text }) { tell(text); },
@@ -221,7 +366,7 @@ const heard = {
     ready = false;
     about.clear();
     looked.clear();
-    if (asked) { $("takes").replaceChildren(); cards.clear(); start(); return; }
+    if (asked) { session = []; front = null; showRecording(false); start(); return; }
     showRecording(false);
     say(`Zong stopped unexpectedly.\n${why}`);
     offer("Start again", start);
@@ -242,8 +387,9 @@ function show(name, asked = {}) {
   if (recording && name !== "record") return toast("Stop recording first.");
   view = name;
   toast("");
+  const under = name === "replay" ? "library" : name;  // a take is replayed from its song
   for (const tab of document.querySelectorAll("#tabs button")) {
-    if (tab.dataset.tab === name) tab.setAttribute("aria-current", "page"); else tab.removeAttribute("aria-current");
+    if (tab.dataset.tab === under) tab.setAttribute("aria-current", "page"); else tab.removeAttribute("aria-current");
   }
   const paged = ["sing", "replay", "tune"].includes(name);
   for (const known of ["record", "library", "phone", "settings"]) $(`${known}-view`).hidden = known !== name;
@@ -251,6 +397,7 @@ function show(name, asked = {}) {
   $("page-view").replaceChildren();
   for (const playing of document.querySelectorAll("audio")) playing.pause();
   if (paged) send("page", { tab: name, ...asked });
+  if (name === "record") showFront();
   if (name === "library") openLibrary();
   if (name === "phone") send("phone");
   if (name === "settings") send("settings");
@@ -276,10 +423,21 @@ function add(paths) {
 
 listen("tauri://drag-drop", ({ payload }) => add(payload.paths || []));
 
-for (const tab of document.querySelectorAll("#tabs button")) tab.onclick = () => show(tab.dataset.tab);
+for (const tab of document.querySelectorAll("#tabs button")) {
+  tab.onclick = () => {
+    const name = tab.dataset.tab, take = session.find((one) => one.id === front);
+    if (name === "record" && take && ["filed", "skipped", "failed"].includes(take.status)) front = null;  // it's been seen
+    if (name === "library" && view === "library" && !batch) backToSongs(); else show(name);
+  };
+}
+
+window.addEventListener("message", (event) => {  // the phone's page: done with the take it replays
+  if (event.source === $("page-view").firstChild?.contentWindow && event.data === "back") show("library");
+});
 
 async function start() {
   $("again").hidden = true;
+  setup(false);
   say("Starting…");
   try { await invoke("start"); } catch (e) { say(e); offer("Start again", start); }
 }

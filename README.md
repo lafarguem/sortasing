@@ -56,13 +56,16 @@ drag Zong into Applications.
   `zong`, if you use both.
 - **Recordings you already have** are added from the Library, or dropped onto the window: files, or a folder to pick
   the songs out of. The originals are left where they are.
-- **Add a song…**, above your songs, is for one you haven't recorded yet: type its name, pick the original among the
+- **Add… → A song from YouTube**, above your songs, is for one you haven't recorded yet: type its name, pick the original among the
   videos YouTube finds, and it's ready to sing along to. Your first take of it is then recognized by the original's
   lyrics.
-- **A song's reference** is set at the bottom of its page in the Library: found on YouTube, or a recording of yours,
-  with a tab from Songsterr or a Guitar Pro file, and which of its tracks to sing along to. **Set references…**, above
-  your songs, does several in one go. The first time, it installs yt-dlp for that (about 110 MB), which it then keeps
+- **A song's reference** has a page of its own, opened from the song's: found on YouTube, or a recording of yours, with
+  a tab from Songsterr or a Guitar Pro file, and which of its tracks to sing along to. **Add… → References for several
+  songs** does them in one go. The first time, it installs yt-dlp for that (about 110 MB), which it then keeps
   up to date by itself.
+- **Find a song,** above every list of songs, narrows it as you type, whatever the case and accents.
+- **Recording, singing along and tuning each have their own microphone,** picked there and kept for the next time. While
+  the one picked isn't connected, the Mac's usual one stands in for it.
 - **To record from your phone,** turn on the page in the Phone tab, and scan its QR code: it's the one `zong serve` puts up
   (see [Recording from your phone](#recording-from-your-phone)). It's then up whenever the app is open.
 - **It opens with a zong.** A click skips it, and Settings turns the sound off.
@@ -172,7 +175,7 @@ order they arrive, so naming the first take of a new song lets the next ones be 
   does (see Replaying a take).
 - The page's Tune tab tunes your guitar, as `zong tune` does (see Tuning your guitar), from the phone's microphone.
 - When the phone has more than one microphone (a headset's, an audio interface's), a list under the tabs picks
-  the one Record, Sing and Tune listen to, and the page remembers it. Picked while singing or tuning, it's listened
+  the one to listen to. Record, Sing and Tune each have their own, which the page remembers. Picked while singing or tuning, it's listened
   to at once; while recording, from the next take.
 - Ctrl+C stops it, and the page on your phone closes (or, where the browser won't let a page close itself, says
   it can be closed, and stops listening). A take being filed is finished first; one whose song you haven't said yet waits for
@@ -437,7 +440,7 @@ The Sing tab of `zong serve`'s page plays a song's reference recording, and draw
 melody as it scrolls by, as karaoke games do. Put headphones on, so the microphone hears you and your instrument,
 not the recording. Nothing is recorded.
 
-- The melody is drawn as a band in every octave, each in its own colour: blue in the octave its singer sings it in,
+- The melody is drawn as a band in every octave, each in its own colour: grey in the octave its singer sings it in,
   violet then purple in those above, teal in the one below (fainter than the singer's). When the melody leaps an
   octave, the colours change rows, so you see it in whichever octave you sing.
   Your notes are drawn at the pitch you sang them, so you see which octave you're in. They're green on the

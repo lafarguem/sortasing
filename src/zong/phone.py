@@ -460,7 +460,7 @@ class _Handler(BaseHTTPRequestHandler):
 
         songs, references = self.server.songs, self.server.references
         if path == "/library":
-            return self._json(200, available=references is not None, songs=shelf.songs(songs) if references else [])
+            return self._json(200, available=references is not None, songs=shelf.songs(songs, references()) if references else [])
         title, number = asked.get("title", [""])[0], asked.get("take", [""])[0]
         takes = songs.songs().get(title)
         if references is None or takes is None:

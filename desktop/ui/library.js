@@ -5,6 +5,7 @@ const library = $("library-view");
 const MEASURES = { overall: "Rating", pitch: "Pitch", timing: "Timing" };
 let opened = null;  // the song shown, as Python sent it; null for the list of songs
 let wanted = null;  // the title of the one asked for
+let onReference = false;  // whether it's the page of its reference that's shown
 let measure = "overall", byDate = true, search = "", songs = [];
 const unfolded = new Set();  // the takes whose details are shown
 
@@ -15,6 +16,7 @@ function openLibrary() {
 function openSong(title) {
   wanted = title;
   opened = null;
+  onReference = false;
   unfolded.clear();
   library.replaceChildren(make("p", "Opening…", "dim"));
   send("song", { title });
@@ -46,42 +48,40 @@ let later = null;
 function catchUp() { if (later && later.title === wanted) { opened = later; later = null; showSong(); } }
 
 function showSongs() {
-  const head = make("header", undefined, "head"), find = make("input"), list = make("div", undefined, "songs");
-  find.type = "search";
-  find.placeholder = "Find a song";
-  find.setAttribute("aria-label", "Find a song");
-  find.value = search;
+  const head = make("header", undefined, "head"), list = make("div", undefined, "songs");
+  const find = finder(search, (typed) => { search = typed; fill(); });
   const order = button(byDate ? "Latest first" : "A to Z", () => { byDate = !byDate; showSongs(); });
   order.title = "Change the order";
-  head.append(find, order, button("Add recordings…", async () => add(await pick("Recordings to add", kinds, true))),
-              button("Add a folder…", async () => add(await pick("A folder to pick the songs out of"))));
+  head.classList.add("row");
+  head.append(find, order, menu("Add…", () => [
+    ["A song from YouTube", () => { adding.hidden = false; title.focus(); }],
+    ["Recordings…", async () => add(await pick("Recordings to add", kinds, true))],
+    ["A folder of recordings…", async () => add(await pick("A folder to pick the songs out of"))],
+    ...(songs.length ? [["References for several songs", startBatch]] : [])], { right: true }));
   const adding = make("form", undefined, "adding");
   adding.hidden = true;
   const title = make("input"), artist = make("input");
   title.placeholder = "Song";
   artist.placeholder = "Who sings the original (optional)";
   for (const input of [title, artist]) input.setAttribute("aria-label", input.placeholder);
-  adding.append(title, artist, make("button", "Add it", "main"));
+  adding.append(title, artist, make("button", "Add it", "main"), button("Cancel", () => { adding.hidden = true; }));
   adding.onsubmit = (event) => {
     event.preventDefault();
     if (title.value.trim()) send("add-song", { title: title.value.trim(), artist: artist.value.trim() || null });
   };
-  head.append(button("Add a song…", () => { adding.hidden = !adding.hidden; if (!adding.hidden) title.focus(); }));
-  if (songs.length) head.append(button("Set references…", startBatch));
   const fill = () => {
-    const found = songs.filter((song) => song.title.toLowerCase().includes(search.toLowerCase()));
+    const found = songs.filter((song) => named(song.title, search));
     // Those to learn, with no takes yet, come first.
     if (byDate) found.sort((a, b) => !b.latest - !a.latest || (b.latest || "").localeCompare(a.latest || ""));
     list.replaceChildren(...found.map((song) => {
       const row = button("", () => openSong(song.title));
-      row.append(make("strong", song.title), make("span", (song.takes ? `${song.takes} take${song.takes === 1 ? "" : "s"}` : "no takes yet")
-        + `${song.latest ? ` · ${song.latest.slice(0, 10)}` : ""}${song.reference ? " · reference" : ""}`, "dim"));
+      row.append(make("strong", song.title), make("span", song.takes ? `${song.takes} take${song.takes === 1 ? "" : "s"}` : "to learn", "dim"),
+                 make("span", typeof song.rating === "number" ? song.rating.toFixed(1) : "", "score"));
       return row;
     }));
     if (!found.length) list.append(make("p", songs.length ? "No song by that name." : "No songs yet: record a take, and "
       + "it's filed here under its song. Or add a song, to learn it first.", "dim"));
   };
-  find.oninput = () => { search = find.value; fill(); };
   fill();
   library.replaceChildren(head, adding, list);
 }
@@ -96,8 +96,13 @@ heard["added-song"] = ({ title, new: added, why }) => {
 
 /** A song with no takes: what to do with it. */
 function toLearn(title, reference) {
-  const row = make("div", undefined, "row wrap");
-  if (reference?.contour) row.append(button("Sing along to it", () => show("sing", { song: title })));
+  const row = make("div", undefined, "row wrap learning");
+  if (reference?.contour) {
+    const sing = button("Sing along", () => show("sing", { song: title }));
+    sing.className = "main";
+    row.append(sing);
+  }
+  if (reference) row.append(toReference(title));
   return [make("p", reference ? "No takes yet: record one, and it's filed here by its lyrics."
     : "No takes yet. Pick its original below, to sing along to it, and for your takes to be rated against.", "dim"), row];
 }
@@ -113,54 +118,75 @@ function removing(title, reference) {
   return row;
 }
 
+const count = (number, thing) => `${number} ${thing}${number === 1 ? "" : "s"}`;
+
 function showSong() {
-  const { title, takes, lines: sung, reference, unrated } = opened;
-  const head = make("header", undefined, "head");
-  head.append(button("‹ Songs", backToSongs), make("h1", title));
-  const doing = make("p", unrated ? `${unrated} take${unrated === 1 ? " isn't" : "s aren't"} rated yet.` : "", "dim");
-  doing.id = "doing";
-  const against = make("p", !reference ? "Pitch is rated against the song's scale: it has no reference recording."
+  if (onReference) return showReference();
+  const { title, takes, lines: sung, reference, unrated } = opened, top = make("div", undefined, "titled");
+  const back = button("All songs", backToSongs), latest = [...takes].reverse().find((take) => typeof take[measure] === "number");
+  back.classList.add("back");
+  top.append(titled(title));
+  if (latest) top.append(make("span", latest[measure].toFixed(1), "figure"));
+  const left = make("p", unrated ? `${count(unrated, "take")} ${unrated === 1 ? "isn't" : "aren't"} rated yet.` : "", "dim doing");
+  const parts = [back, top, left];
+  if (takes.length) {
+    const row = make("div", undefined, "row"), measures = make("div", undefined, "segments");
+    measures.setAttribute("role", "group");
+    measures.setAttribute("aria-label", "What's shown");
+    for (const [key, name] of Object.entries(MEASURES)) {
+      const choice = button(name, () => { measure = key; showSong(); });
+      choice.setAttribute("aria-pressed", key === measure);
+      measures.append(choice);
+    }
+    row.append(measures);
+    if (reference?.contour) row.append(button("Sing along", () => show("sing", { song: title })));
+    row.append(toReference(title));
+    parts.push(...charted(takes), row, takesShown(title, takes, reference), ...linesShown(sung));
+  } else {
+    parts.push(...toLearn(title, reference), ...(reference ? [] : [referring(title, null)]), removing(title, reference));
+  }
+  library.replaceChildren(...parts);
+}
+
+/** The button to its reference's page, which says what's going on there. */
+function toReference(title) {
+  const said = about.get(title), going = said?.doing ? `Reference: ${said.doing}` : said?.unlike !== undefined || said?.waiting !== undefined
+    || said?.why || looked.has(title) ? "Reference: have a look" : "Reference";
+  const made = button(going, () => { onReference = true; showSong(); library.scrollTop = 0; });
+  made.classList.add("to-reference");
+  return made;
+}
+
+function showReference() {
+  const { title, reference } = opened, back = button(title, () => { onReference = false; showSong(); });
+  back.classList.add("back");
+  const against = make("p", !reference ? "Pitch is rated against the song's scale: it has no reference recording. With one, it's rated "
+      + "against the melody, and you can sing along to it."
     : reference.outdated ? `Its reference, ${reference.shown}, has to be set again: it was analyzed by an older version.`
-    : `Pitch is rated against the melody of ${reference.shown} (set ${reference.added}).`
-      + (reference.tab ? ` Singing along goes by its tab (“${reference.tab}”).` : ""), "dim against");
-  library.replaceChildren(head, doing, ...(takes.length ? [] : toLearn(title, reference)), ...charted(takes), ...(takes.length ? takesShown(title, takes, reference) : []),
-                          ...linesShown(sung), make("h2", "Reference"), ...(takes.length || reference ? [against] : []),
-                          referring(title, reference), ...(takes.length ? [] : [removing(title, reference)]));
+    : `Pitch is rated against this recording's melody (set ${reference.added}).`
+      + (reference.tab ? " Singing along goes by its tab." : ""), "against dim");
+  library.replaceChildren(back, titled("Reference"), against, referring(title, reference));
 }
 
 /** How the takes rated, first to latest: a line, with each take to point at. The takes listed below say the same. */
 function charted(takes) {
   const points = takes.filter((take) => take[measure] !== null && take[measure] !== undefined);
-  const pick = make("div", undefined, "segments");
-  pick.setAttribute("role", "group");
-  pick.setAttribute("aria-label", "What's drawn");
-  for (const [key, name] of Object.entries(MEASURES)) {
-    const choice = button(name, () => { measure = key; showSong(); });
-    choice.setAttribute("aria-pressed", key === measure);
-    pick.append(choice);
-  }
-  if (points.length < 2) return points.length || takes.length < 2 ? [] : [pick, make("p", `Fewer than two takes have a `
-    + `${MEASURES[measure].toLowerCase()} yet.`, "dim")];
-  const W = 640, H = 190, left = 26, right = 44, top = 14, bottom = 24;
+  if (points.length < 2) return [];
+  const scores = points.map((take) => take[measure]), lowest = Math.min(...scores), highest = Math.max(...scores);
+  const middle = (lowest + highest) / 2, reach = Math.max(1.5, (highest - lowest) / 2);  // what's between them fills it, but a small change stays small
+  const W = 764, H = 150, left = 8, right = 8, top = 26, bottom = 14;
   const x = (i) => left + (W - left - right) * i / (points.length - 1);
-  const y = (score) => top + (H - top - bottom) * (1 - score / 10);
+  const y = (score) => top + (H - top - bottom) * (0.5 - (score - middle) / (2 * reach));
   const svg = drawn("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img", tabindex: 0,
     "aria-label": `${MEASURES[measure]} of ${points.length} takes, from ${points[0][measure].toFixed(1)} to `
       + `${points[points.length - 1][measure].toFixed(1)} out of 10` });
-  for (const score of [0, 5, 10]) {
-    svg.append(drawn("line", { x1: left, x2: W - right, y1: y(score), y2: y(score), class: "grid" }),
-               drawn("text", { x: left - 8, y: y(score) + 4, "text-anchor": "end" }, score));
-  }
-  svg.append(drawn("text", { x: x(0), y: H - 6, "text-anchor": "middle" }, `#${points[0].number}`),
-             drawn("text", { x: x(points.length - 1), y: H - 6, "text-anchor": "middle" }, `#${points[points.length - 1].number}`));
   svg.append(drawn("path", { class: "line", d: points.map((take, i) => `${i ? "L" : "M"}${x(i)} ${y(take[measure])}`).join("") }));
   const last = points.length - 1, best = points.reduce((b, take, i) => (take[measure] >= points[b][measure] ? i : b), 0);
   if (points.length <= 40) points.forEach((take, i) => svg.append(drawn("circle", { cx: x(i), cy: y(take[measure]), r: 4, class: "dot" })));
-  svg.append(drawn("text", { x: x(last) + 10, y: y(points[last][measure]) + 4, class: "value" }, points[last][measure].toFixed(1)));
-  if (best !== last && x(last) - x(best) > 60) {
-    svg.append(drawn("text", { x: x(best), y: Math.max(11, y(points[best][measure]) - 10), "text-anchor": "middle", class: "value" },
-                     `best ${points[best][measure].toFixed(1)}`));
-  }
+  svg.append(drawn("circle", { cx: x(last), cy: y(points[last][measure]), r: 6, class: "last" }));
+  const named = (i, text, anchor) => svg.append(drawn("text", { x: anchor === "start" ? 2 : x(i), y: y(points[i][measure]) - 12, "text-anchor": anchor }, text));
+  if (best !== 0 && x(best) > 90) named(0, points[0][measure].toFixed(1), "start");
+  if (best !== last) named(best, `best ${points[best][measure].toFixed(1)}`, best ? "middle" : "start");
   const cross = drawn("line", { y1: top, y2: H - bottom, class: "cross", visibility: "hidden" });
   const ring = drawn("circle", { r: 6, class: "dot", visibility: "hidden" });
   svg.append(cross, ring);
@@ -194,7 +220,7 @@ function charted(takes) {
     if (event.key === "Enter") unfold(points[at].number, true);
   });
   box.append(svg, tip);
-  return [pick, box];
+  return [box];
 }
 
 function drawn(tag, attributes, text) {
@@ -214,32 +240,51 @@ function unfold(number, scroll) {
 function takesShown(title, takes, reference) {
   const list = make("div", undefined, "takes");
   for (const take of [...takes].reverse()) {
-    const row = make("details", undefined, "take"), top = make("summary");
+    const row = make("details"), top = make("summary"), play = make("button", undefined, "play");
     row.dataset.take = take.number;
-    const score = (key) => (take[key] === null || take[key] === undefined ? "–" : take[key].toFixed(1));
-    top.append(make("strong", `Take ${take.number}`), make("span", take.recorded, "dim"),
-               make("span", `${MEASURES[measure]} ${score(measure)}`, "score"));
+    play.type = "button";
+    play.setAttribute("aria-label", `Play take ${take.number}`);
+    play.onclick = (event) => {
+      event.preventDefault();  // it doesn't fold the take
+      const go = () => { const player = row.querySelector("audio"); if (player.paused) player.play().catch(() => {}); else player.pause(); };
+      if (!row.open) { row.open = true; opening(); }
+      go();
+    };
+    const opening = () => { if (row.children.length === 1) row.append(takeDetails(title, take, reference, row)); };
+    top.append(play, make("span", `Take ${take.number}`), make("span", take.recorded, "dim"),
+               make("span", typeof take[measure] === "number" ? take[measure].toFixed(1) : "–", "score"));
     row.append(top);
     row.addEventListener("toggle", () => {
       if (!row.open) { unfolded.delete(take.number); row.querySelector("audio")?.pause(); return; }
       unfolded.add(take.number);
-      if (row.children.length === 1) row.append(...takeDetails(title, take, reference));
+      opening();
     });
     if (unfolded.has(take.number)) row.open = true;
     list.append(row);
   }
-  return [make("h2", "Takes"), list];
+  return list;
 }
 
-function takeDetails(title, take, reference) {
-  const player = make("audio");
-  player.controls = true;
+function takeDetails(title, take, reference, row) {
+  const player = make("audio"), bar = make("div", undefined, "bar"), at = make("input"), now = make("span", "0:00"), all = make("span", "", "dim");
+  Object.assign(at, { type: "range", min: 0, max: 1, step: "any", value: 0 });
+  at.setAttribute("aria-label", "Where in the take");
+  const moved = () => { now.textContent = clock(player.currentTime); at.value = player.currentTime; at.style.setProperty("--at", at.value / at.max); };
+  player.onloadedmetadata = () => { at.max = player.duration; all.textContent = clock(player.duration); moved(); };
+  player.ontimeupdate = moved;
+  at.oninput = () => { player.currentTime = at.value; moved(); };
+  bar.append(now, at, all);
   player.preload = "metadata";
   player.src = window.__TAURI__.core.convertFileSrc(take.path);
-  player.onplay = () => { for (const other of library.querySelectorAll("audio")) if (other !== player) other.pause(); };
+  const playing = () => {
+    row.classList.toggle("playing", !player.paused);
+    row.querySelector(".play").setAttribute("aria-label", `${player.paused ? "Play" : "Pause"} take ${take.number}`);
+  };
+  player.onplay = () => { playing(); for (const other of library.querySelectorAll("audio")) if (other !== player) other.pause(); };
   player.onerror = () => toast("That take can't be played: is it still in your library?");
-  player.onpause = () => setTimeout(catchUp, 0);
-  const parts = [player, make("p", take.rating || (take.rated ? "" : "Not rated yet."))];
+  player.onpause = () => { playing(); setTimeout(catchUp, 0); };
+  const body = make("div", undefined, "take-body");
+  const parts = [player, bar, make("p", take.rating ? detailed(take.rating) : take.rated ? "" : "Not rated yet.")];
   for (const note of take.notes) parts.push(make("p", note, "dim"));
   const go = (list) => {  // to hear a line
     [...list.querySelectorAll("li")].forEach((item) => {
@@ -249,14 +294,15 @@ function takeDetails(title, take, reference) {
       item.onclick = () => { player.currentTime = Math.max(0, minutes * 60 + seconds - 1); player.play(); };
     });
   };
-  for (const part of [...lines("Furthest from the melody", take.furthest, "far"), ...lines("Closest to the melody", take.closest, "close")]) {
+  for (const part of [...lines(WORK_ON, take.furthest, "far"), ...lines(SPOT_ON, take.closest, "close")]) {
     if (part.tagName === "UL") go(part);
     parts.push(part);
   }
   if (reference && reference.replayed) {
     parts.push(button("Replay it over the melody", () => show("replay", { song: title, take: take.number })));
   }
-  return parts;
+  body.append(...parts);
+  return body;
 }
 
 function linesShown(sung) {
@@ -289,8 +335,21 @@ function refer(title) {
     return;
   }
   const shown = library.querySelector(".referring");
+  const going = library.querySelector(".to-reference");
   if (shown && opened && opened.title === title) shown.replaceWith(referring(title, opened.reference));
+  else if (going && opened?.title === title) going.replaceWith(toReference(title));
   else if (about.get(title)?.said || about.get(title)?.why) toast(`${title}: ${about.get(title).said || about.get(title).why}`);
+}
+
+const main = (text, pressed) => { const made = button(text, pressed); made.className = "main"; return made; };
+
+/** A line of settings: its name, what it is, and what can be done about it. */
+function option(name, value, ...actions) {
+  const line = make("div", undefined, "opt"), row = make("div", undefined, "row wrap"), said = make("span", undefined, "value");
+  said.append(value);
+  row.append(...actions);
+  line.append(make("span", name, "dim"), said, row);
+  return line;
 }
 
 function referring(title, reference) {
@@ -315,7 +374,7 @@ function referring(title, reference) {
   }
   if (said?.unlike !== undefined) {
     const row = make("div", undefined, "row");
-    row.append(button("Use it anyway", () => ask("keep-reference")),
+    row.append(main("Use it anyway", () => ask("keep-reference")),
                button("Don't", () => { about.delete(title); send("drop-reference", { title }); refer(title); }));
     box.append(make("p", said.unlike ? `Its lyrics sound like “${said.unlike}”, not “${title}”.`
                     : `Its lyrics hardly match your takes of “${title}”.`), row);
@@ -324,43 +383,44 @@ function referring(title, reference) {
   if (said?.why || said?.said) box.append(make("p", said.why || said.said, said.why ? "failed" : "dim"));
   if (found) { box.append(...videos(title, found, ask)); return box; }
 
-  const row = make("div", undefined, "row wrap");
-  if (reference?.outdated && reference.again) row.append(button("Set it again", () => ask("reference", reference.again)));
-  row.append(button(reference ? "Find another on YouTube" : "Find the original on YouTube", () => ask("search")),
-    button("Use a recording…", async () => {
-      const [file] = await pick(`A recording of “${title}”`, kinds);
-      if (file) ask("reference", { file });
-    }));
-  if (reference?.contour) {
-    row.append(button("Get its tab from Songsterr", () => ask("tab")),
-      button("Use a tab…", async () => {
-        const [file] = await pick(`A Guitar Pro tab of “${title}”`, ["gp"]);
-        if (file) ask("tab", { file });
-      }));
-    row.append(button("Pick a tab on Songsterr…", () => ask("wait-tab")));
-    if (reference.tab) row.append(button("Forget the tab", () => send("remove-tab", { title })));
+  const file = async () => {
+    const [picked] = await pick(`A recording of “${title}”`, kinds);
+    if (picked) ask("reference", { file: picked });
+  };
+  if (!reference) {
+    const row = make("div", undefined, "row wrap");
+    row.append(main("Find the original on YouTube", () => ask("search")), button("Use a recording…", file));
+    box.append(row);
+    return box;
   }
-  if (reference) {
-    row.append(button("Remove the reference", (event) => {  // twice, as it can take a minute to set again
-      const pressed = event.currentTarget;
-      if (pressed.dataset.sure) return send("remove-reference", { title });
-      pressed.dataset.sure = "yes";
-      pressed.textContent = "Remove it?";
-    }));
+  const again = reference.outdated && reference.again ? [button("Set it again", () => ask("reference", reference.again))] : [];
+  box.append(option("Recording", reference.shown, ...again, button("YouTube", () => ask("search")), button("A file…", file)));
+  if (reference.contour) {
+    box.append(option("Tab", reference.tab ? "It has one" : "None: singing along goes by the singer's melody",
+      menu(reference.tab ? "Another" : "Get one", () => [["The one Songsterr has", () => ask("tab")],
+        ["Pick one on Songsterr…", () => ask("wait-tab")],
+        ["A Guitar Pro file…", async () => {
+          const [picked] = await pick(`A Guitar Pro tab of “${title}”`, ["gp"]);
+          if (picked) ask("tab", { file: picked });
+        }]], { right: true }),
+      ...(reference.tab ? [button("Forget", () => send("remove-tab", { title }))] : [])));
   }
-  if (reference?.tab && reference.tracks.length > 1) {
-    const label = make("label", "Sing along to its track "), tracks = make("select");
-    for (const name of reference.tracks) tracks.append(new Option(name, name, false, name === reference.tab));
-    tracks.onchange = () => ask("tab", { track: tracks.value });
-    label.append(tracks);
-    box.append(label);
+  if (reference.tab) {
+    const others = reference.tracks.length > 1 ? [menu("Change", () => reference.tracks.map((name) =>
+      [name, () => ask("tab", { track: name }), name === reference.tab]), { right: true })] : [];
+    box.append(option("Track to sing", reference.tab, ...others));
   }
-  box.append(row);
+  box.append(button("Remove the reference", (event) => {  // twice, as it can take a minute to set again
+    const pressed = event.currentTarget;
+    if (pressed.dataset.sure) return send("remove-reference", { title });
+    pressed.dataset.sure = "yes";
+    pressed.textContent = "Remove it?";
+  }));
   return box;
 }
 
 function videos(title, { artist, videos: found }, ask) {
-  const list = make("div", undefined, "songs");
+  const list = make("div", undefined, "songs small");
   for (const video of found) {
     const row = button("", () => ask("reference", { link: video.link, artist })), text = make("span");
     text.append(make("strong", video.title), make("div", [video.channel, video.length, video.about].filter(Boolean).join(" · "),
@@ -429,13 +489,19 @@ function setPicked() {
 }
 
 function showBatch() {
-  const box = make("div", undefined, "batch referring"), head = make("header", undefined, "head");
-  head.append(button(batch.stage === "go" ? "‹ Songs" : "Cancel", leaveBatch), make("h1", "Set references"));
-  box.append(head, ...{ choose: batchChoice, pick: batchPick, go: batchProgress }[batch.stage]());
+  const box = make("div", undefined, "batch referring"), back = button(batch.stage === "go" ? "All songs" : "Cancel", leaveBatch);
+  back.classList.add("back");
+  box.append(back, titled("Set references"), ...{ choose: batchChoice, pick: batchPick, go: batchProgress }[batch.stage]());
   library.replaceChildren(box);
 }
 
 function batchChoice() {
+  const rows = [], none = make("p", "No song by that name.", "dim");
+  const find = finder("", (typed) => {
+    for (const [title, row] of rows) row.hidden = !named(title, typed);
+    none.hidden = rows.some(([, row]) => !row.hidden);
+  });
+  none.hidden = true;
   const list = make("div", undefined, "checks"), start = button("", () => {
     batch.titles = songs.map((song) => song.title).filter((title) => batch.titles.includes(title));
     batch.stage = "pick";
@@ -443,19 +509,20 @@ function batchChoice() {
     showBatch();
   });
   start.className = "main";
-  const count = () => { start.disabled = !batch.titles.length; start.textContent = `Pick ${batch.titles.length} original${batch.titles.length === 1 ? "" : "s"}`; };
+  const recount = () => { start.disabled = !batch.titles.length; start.textContent = `Pick ${batch.titles.length} original${batch.titles.length === 1 ? "" : "s"}`; };
   for (const song of songs) {
     const label = make("label"), box = make("input");
     box.type = "checkbox";
     box.checked = batch.titles.includes(song.title);
     box.onchange = () => {
       batch.titles = batch.titles.filter((title) => title !== song.title).concat(box.checked ? [song.title] : []);
-      count();
+      recount();
     };
     label.append(box, ` ${song.title} `, make("span", song.reference ? "has one: it would be replaced" : "", "dim"));
-    list.append(label);
+    rows.push([song.title, label]);
   }
-  count();
+  list.append(find, ...rows.map(([, row]) => row), none);
+  recount();
   return [make("p", "You pick the original of each song on YouTube. Then each is downloaded and followed, with its lyrics "
     + "and Songsterr's tab, about a minute a song, without asking again.", "dim"), list, start];
 }
@@ -482,7 +549,7 @@ function batchPick() {
 function batchProgress() {
   if (!batch.titles.length) return [make("p", "No original was picked: nothing was changed.", "dim")];
   const over = batch.titles.filter((title) => !about.get(title)?.doing), done = over.filter((title) => about.get(title)?.said);
-  const list = make("div", undefined, "songs");
+  const list = make("div", undefined, "songs small");
   for (const title of batch.titles) {
     const said = about.get(title) || {}, row = button("", () => { batch = null; openSong(title); }), text = make("span");
     text.append(make("strong", title), make("div", said.doing || said.said || said.why

@@ -395,6 +395,7 @@ def report(filed: Filed, references: rating.References) -> dict:
     if filed.rated is None:
         return result
     overall, details, compared = feedback.rating_parts(filed.rated, filed.earlier, references)
+    result["overall"] = overall
     result["rating"] = feedback.UNRATED if overall is None else " · ".join(
         [f"Rated {overall:.1f}/10", *details, *([compared] if compared else [])])
     if comparison := filed.rated.comparison:
