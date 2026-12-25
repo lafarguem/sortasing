@@ -38,7 +38,10 @@ def server(tmp_path):
 def request(server, method, path, body=None, headers=None):
     connection = http.client.HTTPSConnection("127.0.0.1", server.port, context=ssl._create_unverified_context(),
                                              timeout=30)  # the certificate is Zong's own, as the phone sees it
-    connection.request(method, path, body=body, headers=headers or {})
+    try:
+        connection.request(method, path, body=body, headers=headers or {})
+    except BrokenPipeError:
+        pass  # refused before it was all sent: the answer says why
     response = connection.getresponse()
     return response.status, response.read()
 
