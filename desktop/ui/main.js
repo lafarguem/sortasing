@@ -284,7 +284,7 @@ async function start() {
   try { await invoke("start"); } catch (e) { say(e); offer("Start again", start); }
 }
 
-$("record").onclick = () => send(recording ? "stop" : "record");
+$("record").onclick = () => { hush(); send(recording ? "stop" : "record"); };
 $("waiting").onclick = () => { $("waiting").hidden = true; send("file-waiting"); };
 window.addEventListener("load", () => {  // the other views' scripts too
   listen("zong", ({ payload }) => heard[payload.event]?.(payload)).then(start);

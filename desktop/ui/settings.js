@@ -66,6 +66,16 @@ heard.settings = ({ settings, defaults, microphones }) => {
   section("How takes are rated", make("p", "Changing these scores all your takes again, at once.", "dim"), points,
     button("Back to the defaults", () => { for (const input of points.querySelectorAll("input")) input.value = defaults[input.name]; edited = true; }));
 
+  const heard = make("label"), loud = make("input");  // the window's own, saved at once
+  loud.type = "checkbox";
+  loud.checked = !localStorage.getItem(opening.SILENT);
+  loud.oninput = (event) => {
+    event.stopPropagation();
+    if (loud.checked) localStorage.removeItem(opening.SILENT); else localStorage.setItem(opening.SILENT, "1");
+  };
+  heard.append(loud, " Play the zong");
+  section("When Zong opens", heard);
+
   const said = make("p", "", "said"), save = make("button", "Save", "main");
   said.id = "said";
   form.append(said, save);

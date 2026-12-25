@@ -135,3 +135,7 @@ fieldset label { display: block; margin-top: 10px; }
 .links { list-style: none; padding: 0; margin: 4px 0 16px; user-select: text; -webkit-user-select: text; overflow-wrap: anywhere;
          font: 13px ui-monospace, Menlo, monospace; }
 .links li { margin: 6px 0; }
+
+/* The opening (opening.js) */
+#opening { position: fixed; inset: 0; z-index: 10; width: 100vw; height: 100vh; background: var(--bg); }
+#opening.drawn { background: none; }

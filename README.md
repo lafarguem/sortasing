@@ -62,6 +62,7 @@ drag Zong into Applications.
   up to date by itself.
 - **To record from your phone,** turn on the page in the Phone tab, and scan its QR code: it's the one `zong serve` puts up
   (see [Recording from your phone](#recording-from-your-phone)). It's then up whenever the app is open.
+- **It opens with a zong.** A click skips it, and Settings turns the sound off.
 - **When a newer version is out,** it says so, and opens the page to download it from.
 
 ## Setup
