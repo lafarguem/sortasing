@@ -45,7 +45,7 @@ interface May {
 @Composable fun RecordPage(app: Zong, may: May, places: Places) = Column(Modifier.fillMaxSize()) {
     Box(Modifier.weight(1f).fillMaxWidth().padding(start = EDGE + 42.dp, end = EDGE, top = 12.dp).echo(colors, 14.dp, 24.dp)
         .clip(RoundedCornerShape(24.dp)).background(colors.fg).tap { may.recording { app.recorder.start() } }.semantics { contentDescription = "Record" }, Alignment.Center) {
-        Box(Modifier.size(132.dp).border(10.dp, colors.bg, CircleShape).padding(28.dp).background(colors.hot, CircleShape))
+        Box(Modifier.size(132.dp).border(10.dp, colors.hot, CircleShape).padding(18.dp).background(colors.hot, CircleShape))
     }
     Box(Modifier.padding(horizontal = EDGE, vertical = 8.dp)) { Microphones(app.microphone, Use.Record, Modifier.fillMaxWidth(), up = true) }
     Box(Modifier.fillMaxWidth().height(84.dp)) { Latest(app, places) }
