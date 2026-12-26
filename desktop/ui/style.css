@@ -290,7 +290,10 @@ tr.close .mark { color: var(--ok); }
 #tune-view header { justify-content: space-between; }
 .stage .playing .main { min-width: 104px; padding: 10px 22px; text-align: center; }
 #s-play { background: var(--soft); color: var(--fg); }
-#s-record { box-shadow: -5px 0 var(--hot), -10px 0 var(--echo2), -15px 0 var(--echo3); margin-left: 15px; }
+#s-record { --step: 5px; margin-left: 15px;
+            box-shadow: calc(-1 * var(--step)) 0 var(--hot), calc(-2 * var(--step)) 0 var(--echo2), calc(-3 * var(--step)) 0 var(--echo3); }
+#s-record:hover { --step: 8px; }
+#s-record:active { --step: 2px; }
 #s-record:disabled { box-shadow: none; }
 #s-take { min-width: 0; margin: 0; }
 #s-wait:empty { display: none; }
