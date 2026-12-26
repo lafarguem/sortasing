@@ -30,10 +30,10 @@ button:disabled { opacity: .45; }
 .destroys { color: var(--far); }
 /* The line under what's picked (underline() in main.js), over its echoes: they're seen as it slides. */
 :is(#tabs, .segments, .kinds) button { position: relative; }
-.under { position: absolute; left: 0; right: 0; top: 100%; height: var(--thick, 2px); pointer-events: none; }
-.under > i { position: absolute; left: 0; width: 100%; height: 100%; background: var(--echo3); }
-.under > i:nth-child(2) { background: var(--echo2); }
-.under > i:last-child { background: var(--hot); }
+.picked-line { position: absolute; left: 0; right: 0; top: 100%; height: var(--thick, 2px); pointer-events: none; }
+.picked-line > i { position: absolute; left: 0; width: 100%; height: 100%; background: var(--echo3); }
+.picked-line > i:nth-child(2) { background: var(--echo2); }
+.picked-line > i:last-child { background: var(--hot); }
 .main, .slab { background: var(--fg); color: var(--bg); border: 0; border-radius: 8px; padding: 9px 20px; font-weight: 700;
                transition: box-shadow .15s ease-out; }
 .main:hover:not(:disabled) { box-shadow: -5px 0 var(--hot), -10px 0 var(--echo2), -15px 0 var(--echo3); }
@@ -325,7 +325,12 @@ tr.close .mark { color: var(--ok); }
 #s-record:disabled { box-shadow: none; }
 #s-take { min-width: 0; margin: 0; }
 #s-take button:has(progress) { position: relative; border-color: transparent; }
-#s-take progress { position: absolute; left: 0; bottom: -2px; width: 100%; height: 3px; margin: 0; }
+#s-take progress { position: absolute; left: 0; bottom: -2px; width: 100%; height: 3px; margin: 0; transform-origin: top; transition: transform .2s ease-out; }
+/* It opens the take: pointed at, its arrow goes ahead, and how far along it is gets thicker. */
+#s-take .opens::after { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 8px 0 9px; border: solid currentColor; border-width: 2px 2px 0 0; rotate: 45deg;
+                        vertical-align: 1.5px; opacity: .55; transition: translate .22s cubic-bezier(.3, .7, .2, 1), opacity .2s, border-color .2s; }
+#s-take .opens:is(:hover, :focus-visible)::after { translate: 5px; opacity: 1; border-color: var(--hot); }
+#s-take .opens:is(:hover, :focus-visible) progress { transform: scaleY(1.7); }
 #s-wait:empty { display: none; }
 .stage.recording .playing { visibility: hidden; }
 /* To play or record it; once it's begun, to move in it. */

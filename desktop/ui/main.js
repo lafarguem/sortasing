@@ -63,12 +63,12 @@ const still = matchMedia("(prefers-reduced-motion: reduce)");
 const SLIDE = "cubic-bezier(.3, .7, .2, 1)", BEHIND = [460, 340, 240];  // how long each takes, the red one last: it's in front
 
 /** Where the line of these words is, even on its way: for `underline`, once they've changed. */
-const underlined = (words) => [...words?.querySelectorAll(".under > i") || []].map((line) => line.getBoundingClientRect());
+const underlined = (words) => [...words?.querySelectorAll(".picked-line > i") || []].map((line) => line.getBoundingClientRect());
 
 /** Underlines the one that's picked, from where the line `was`. The words may be others than then, that say the same. */
 function underline(words, was = []) {
-  const on = words.querySelector("[aria-pressed=true], [aria-current]"), under = make("span", undefined, "under");
-  words.querySelector(".under")?.remove();
+  const on = words.querySelector("[aria-pressed=true], [aria-current]"), under = make("span", undefined, "picked-line");
+  words.querySelector(".picked-line")?.remove();
   if (!on) return;
   under.append(...BEHIND.map(() => make("i")));
   on.append(under);

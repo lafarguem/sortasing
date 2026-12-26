@@ -65,6 +65,7 @@ function showSung() {
   }
   const { take: number, overall } = take.result || {}, rated = typeof overall === "number" ? ` · ${overall.toFixed(1)}` : "";
   const open = button(take.status === "filed" ? `Take ${number}${rated}` : take.status === "failed" ? "The take wasn't filed" : "Rating your take…", () => openSung(take));
+  open.classList.add("opens");
   if (take.status === "filing") open.append(progressOf(take));
   place.replaceChildren(open);
 }
