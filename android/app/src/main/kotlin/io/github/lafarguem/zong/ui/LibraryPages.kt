@@ -1,8 +1,10 @@
 package io.github.lafarguem.zong.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -152,11 +154,14 @@ import kotlinx.coroutines.launch
     val line = colors.line
     val scroll = rememberLazyListState()
     var titled by remember { mutableIntStateOf(Int.MAX_VALUE) }  // how tall its name is
-    val past by remember { derivedStateOf { scroll.firstVisibleItemIndex > 0 || scroll.firstVisibleItemScrollOffset > titled } }
+    val (from, over) = with(LocalDensity.current) { 44.dp.toPx() to 72.dp.toPx() }
+    val past by remember(from, over) { derivedStateOf {  // from when its last line starts to go, to a little after it's gone
+        if (scroll.firstVisibleItemIndex > 0) 1f else ((scroll.firstVisibleItemScrollOffset - (titled - from).coerceAtLeast(0f)) / over).coerceIn(0f, 1f)
+    } }
     Returning(scroll, { shown ->
         Back { places.song = null }
-        if (shown > 0f) Text(song.title, Type.name, modifier = Modifier.graphicsLayer { alpha = shown }, lines = 1)
-    }, past) { LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(top = BAR)) {
+        Text(song.title, Type.name, modifier = Modifier.graphicsLayer { alpha = shown(); translationY = (1 - shown()) * 16.dp.toPx() }, lines = 1)
+    }, { past }) { LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(top = BAR)) {
         item {
             Column(Modifier.padding(horizontal = EDGE)) {
                 Text(song.title, Type.page, modifier = Modifier.onSizeChanged { titled = it.height })
@@ -187,8 +192,8 @@ import kotlinx.coroutines.launch
 private val BAR = 44.dp
 
 /** A page with a bar at its top, which goes away with what's scrolled and comes back as soon as it's scrolled the other way.
- * `past` what the page starts with, the bar says what it is: it's told how far that has appeared. */
-@Composable private fun Returning(scroll: LazyListState, bar: @Composable RowScope.(Float) -> Unit, past: Boolean, page: @Composable () -> Unit) {
+ * As what the page starts with goes `past`, from 0 to 1, the bar says what it is: it's told how far that has appeared. */
+@Composable private fun Returning(scroll: LazyListState, bar: @Composable RowScope.(shown: () -> Float) -> Unit, past: () -> Float, page: @Composable () -> Unit) {
     val high = with(LocalDensity.current) { BAR.toPx() }
     val scope = rememberCoroutineScope()
     var away by remember { mutableFloatStateOf(0f) }  // how much of it is out of sight, in pixels
@@ -207,17 +212,17 @@ private val BAR = 44.dp
             return Velocity.Zero
         }
     } }
-    val shown by animateFloatAsState(if (past) 1f else 0f, quick(), label = "past")
+    val shown = animateFloatAsState(past(), spring(Spring.DampingRatioNoBouncy, 400f), label = "past")  // it follows the finger, and takes its time after a fling
     val (bg, line) = colors.bg to colors.line
     Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(moving)) {
         page()
         Row(Modifier.offset { IntOffset(0, if (scroll.canScrollBackward) -away.roundToInt() else 0) }.fillMaxWidth().height(BAR)
             .drawBehind {
                 drawRect(bg)
-                drawRect(line, Offset(0f, size.height - 1), Size(size.width, 1f), alpha = shown)
+                drawRect(line, Offset(0f, size.height - 1), Size(size.width, 1f), alpha = shown.value)
             }
             .pointerInput(Unit) {}  // what's under it isn't tapped through it
-            .padding(horizontal = EDGE), verticalAlignment = Alignment.CenterVertically) { bar(shown) }
+            .padding(horizontal = EDGE), verticalAlignment = Alignment.CenterVertically) { bar { shown.value } }
     }
 }
 
