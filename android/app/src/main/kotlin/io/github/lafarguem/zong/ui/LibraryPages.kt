@@ -1,19 +1,30 @@
 package io.github.lafarguem.zong.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -25,12 +36,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,6 +63,8 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import io.github.lafarguem.zong.Zong
 import io.github.lafarguem.zong.library.Filed
@@ -56,6 +73,7 @@ import io.github.lafarguem.zong.library.Song
 import io.github.lafarguem.zong.library.Stage
 import io.github.lafarguem.zong.library.Take
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @Composable fun LibraryPages(app: Zong, may: May, places: Places) {
@@ -132,11 +150,16 @@ import kotlinx.coroutines.launch
 @Composable private fun SongPage(app: Zong, places: Places, song: Song?) {
     if (song == null) return Gone(places)
     val line = colors.line
-    Column(Modifier.fillMaxSize()) { LazyColumn(Modifier.weight(1f)) {
+    val scroll = rememberLazyListState()
+    var titled by remember { mutableIntStateOf(Int.MAX_VALUE) }  // how tall its name is
+    val past by remember { derivedStateOf { scroll.firstVisibleItemIndex > 0 || scroll.firstVisibleItemScrollOffset > titled } }
+    Returning(scroll, { shown ->
+        Back { places.song = null }
+        if (shown > 0f) Text(song.title, Type.name, modifier = Modifier.graphicsLayer { alpha = shown }, lines = 1)
+    }, past) { LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(top = BAR)) {
         item {
             Column(Modifier.padding(horizontal = EDGE)) {
-                Back { places.song = null }
-                Text(song.title, Type.page)
+                Text(song.title, Type.page, modifier = Modifier.onSizeChanged { titled = it.height })
                 Text(takes(song), Type.body, colors.dim, Modifier.padding(top = 6.dp))
                 Ratings(song, places.kind, { places.kind = it }, Modifier.padding(top = 28.dp)) { places.take = Shown.Filed(song.title, it.file) }
                 if (song.canSing) Slab("Sing along", Modifier.fillMaxWidth().padding(top = 32.dp), colors.hot, app.recorder.now == null, Icons.Sing) {
@@ -159,6 +182,43 @@ import kotlinx.coroutines.launch
         }
         item { Box(Modifier.height(24.dp)) }
     } }
+}
+
+private val BAR = 44.dp
+
+/** A page with a bar at its top, which goes away with what's scrolled and comes back as soon as it's scrolled the other way.
+ * `past` what the page starts with, the bar says what it is: it's told how far that has appeared. */
+@Composable private fun Returning(scroll: LazyListState, bar: @Composable RowScope.(Float) -> Unit, past: Boolean, page: @Composable () -> Unit) {
+    val high = with(LocalDensity.current) { BAR.toPx() }
+    val scope = rememberCoroutineScope()
+    var away by remember { mutableFloatStateOf(0f) }  // how much of it is out of sight, in pixels
+    val moving = remember(high) { object : NestedScrollConnection {
+        var settling: Job? = null
+
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            settling?.cancel()
+            away = (away - consumed.y).coerceIn(0f, high)
+            return Offset.Zero
+        }
+
+        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+            val room = scroll.firstVisibleItemIndex > 0 || scroll.firstVisibleItemScrollOffset >= high  // else there would be nothing in its place
+            if (away > 0f && away < high) settling = scope.launch { animate(away, if (room && away > high / 2) high else 0f, animationSpec = quick()) { at, _ -> away = at } }
+            return Velocity.Zero
+        }
+    } }
+    val shown by animateFloatAsState(if (past) 1f else 0f, quick(), label = "past")
+    val (bg, line) = colors.bg to colors.line
+    Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(moving)) {
+        page()
+        Row(Modifier.offset { IntOffset(0, if (scroll.canScrollBackward) -away.roundToInt() else 0) }.fillMaxWidth().height(BAR)
+            .drawBehind {
+                drawRect(bg)
+                drawRect(line, Offset(0f, size.height - 1), Size(size.width, 1f), alpha = shown)
+            }
+            .pointerInput(Unit) {}  // what's under it isn't tapped through it
+            .padding(horizontal = EDGE), verticalAlignment = Alignment.CenterVertically) { bar(shown) }
+    }
 }
 
 private fun takes(song: Song) = when (song.takes.size) { 0 -> "No takes yet"; 1 -> "1 take"; else -> "${song.takes.size} takes" }
