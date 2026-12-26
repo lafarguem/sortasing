@@ -159,6 +159,7 @@ body:has(#strip:not([hidden])) #toast { bottom: 96px; }
 #sound { position: absolute; left: 0; right: 0; top: calc(var(--room) * .9); transform: translateY(-100%); }
 #clock { margin-bottom: calc(var(--room) * .06); }
 #wave { color: var(--hot); border-color: var(--line); }
+.resting #clock { color: var(--line); }
 #mic { margin-top: 28px; }
 #status { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; max-width: 34em; margin-top: 18px; }
 #status:empty { display: none; }

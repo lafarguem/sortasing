@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 import numpy as np
+from mutagen import File, MutagenError
 from mutagen.mp4 import MP4
 
 from zong import zong_core
@@ -35,6 +36,14 @@ def load(path: Path, rate: int = SAMPLE_RATE, channels: int = 1,
                 "-f", "f32le", "-ac", str(channels), "-ar", str(rate), "-"])
     samples = np.frombuffer(out, np.float32)
     return samples if channels == 1 else samples.reshape(-1, channels).T.copy()
+
+
+def seconds(path: Path) -> float:
+    """How long a recording says it is; 0 if it can't be read."""
+    try:
+        return File(path).info.length
+    except (MutagenError, OSError, AttributeError):  # AttributeError: File() gives None for what it doesn't know
+        return 0.0
 
 
 def playing_bounds(samples: np.ndarray) -> tuple[float, float]:

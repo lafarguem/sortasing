@@ -1,11 +1,13 @@
 """The desktop app's side of Zong (desktop.py), driven as the app drives it."""
 
 import json
+import re
 import shutil
 import subprocess
 import sys
 import threading
 import time
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -137,6 +139,36 @@ def test_closing_leaves_an_unnamed_take_waiting_and_the_next_time_files_it(app, 
     window.wait(lambda: window.status() == "question")
     assert window.last("waiting")["count"] == 0
     again.close()
+
+
+def test_takes_waiting_from_before_are_listed_and_each_is_filed_or_deleted(app, zong, tmp_path):
+    app.close()
+    app._lock.close()
+    for name in ("2026-09-22_18-30-00.wav", "2026-09-22_18-40-00.wav"):
+        shutil.copy(recording(tmp_path, name), zong.library.incoming / name)
+
+    again = desktop.App(window := Window())
+    again.open()
+    listed = window.last("takes")["takes"]
+    assert [(take["id"][:19], take["status"]) for take in listed] == [("2026-09-22_18-30-00", "kept"), ("2026-09-22_18-40-00", "kept")]
+    assert all(take["seconds"] > 1 for take in listed) and window.last("waiting")["count"] == 2
+
+    again.do({"do": "discard", "take": listed[0]["id"]})
+    window.wait(lambda: window.last("waiting")["count"] == 1)
+    assert [path.name for path in zong.library.waiting()] == [listed[1]["id"]]
+    assert [take["id"] for take in window.last("takes")["takes"]] == [listed[1]["id"]]
+
+    again.do({"do": "keep", "take": listed[1]["id"]})
+    assert window.last("waiting")["count"] == 0
+    window.wait(lambda: window.status() == "question")
+    again.close()
+
+
+def test_no_two_scripts_of_the_window_give_the_same_name_to_different_things():
+    ui = Path(__file__).parent.parent / "desktop" / "ui"  # they share one scope: the last would silently replace the others
+    named = Counter(name for script in [*ui.glob("*.js"), *(ui.parent.parent / "src/zong/shared").glob("*.js")]
+                    for name in re.findall(r"^(?:async )?(?:function|const|let|class) (\w+)", script.read_text(), re.MULTILINE))
+    assert [name for name, times in named.items() if times > 1] == []
 
 
 def test_closing_while_recording_keeps_the_take(app, zong):

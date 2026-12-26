@@ -173,7 +173,8 @@ function closeButton(pressed) {
 function showRecording(on) {
   recording = on;
   $("record").textContent = on ? "Stop" : "Record";
-  $("sound").hidden = !on;
+  $("sound").classList.toggle("resting", !on);
+  if (!on && !singingTake) { levels.length = 0; showLevel(0); }
   if (on) { $("note").hidden = true; say(""); }
   showTaking();
   showMicrophone();
@@ -208,6 +209,7 @@ function showLevel(seconds, db) {
   if (levels.length > LOUDEST) levels.shift();
   for (const canvas of [$("wave"), $("strip-wave")]) if (canvas.clientWidth) drawWave(canvas);
 }
+new ResizeObserver(() => showLevel()).observe($("wave"));  // as it comes in sight, too
 function drawWave(canvas) {
   const wide = canvas.clientWidth, high = canvas.clientHeight, pen = canvas.getContext("2d"), room = Math.floor(wide / 6);
   const first = Math.max(0, levels.length - room), { color, borderColor } = getComputedStyle(canvas);
@@ -283,6 +285,12 @@ const asks = (take) => take.status === "question" || take.status === "short";
 const STATES = { filing: "Filing…", skipped: "Skipped", waiting: "Waiting to be filed", kept: "Waiting to be filed", failed: "Not filed",
                  short: "Keep it?", question: "Which song?", unsure: "Not sure which song" };
 
+/** When it was: the time, after the day if it isn't today. */
+function recordedAt({ started }) {
+  const at = new Date(started), day = at.toDateString() === new Date().toDateString() ? {} : { day: "numeric", month: "short" };
+  return at.toLocaleString([], { ...day, hour: "2-digit", minute: "2-digit" });
+}
+
 /** How far along a take being filed is. */
 function progressOf(take) {
   const bar = make("progress");
@@ -294,10 +302,11 @@ function progressOf(take) {
 /** To the next take there's something to say about, if there's one: what's said of this one is done. */
 function goOn(take) {
   const next = session.find((one) => one.id !== take.id && asks(one));
-  if (next) openTake(next.id);
+  if (next) turnTo(next.id);
 }
 
-function openTake(id) {
+/** Shows one of the new takes on the whole page, or their list again. */
+function turnTo(id) {
   front = id;
   showFront();
   $("record-view").scrollTop = 0;
@@ -315,10 +324,10 @@ function listenTo(take) {
 /** A take on a page of its own: hearing it, and what became of it, or what there is to say about it. */
 function shownTake(take) {
   const started = new Date(take.started), result = take.result, row = make("div", undefined, "row wrap");
-  const back = button("Back", () => openTake(null)), parts = [back];
+  const back = button("Back", () => turnTo(null)), parts = [back];
   back.classList.add("back");
   parts.push(make("p", `${take.name ? `${take.name} · ${started.toLocaleDateString()}`
-    : started.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${clock(take.seconds)}`, "dim"));
+    : recordedAt(take)} · ${clock(take.seconds)}`, "dim"));
   if (take.status === "filed") {
     const top = make("div", undefined, "titled");
     top.append(titled(result.song));
@@ -341,8 +350,14 @@ function shownTake(take) {
     if (take.status === "filing") parts.push(make("p", doing, "dim doing"), progressOf(take));
   }
   if (!asks(take)) {
+    const unfiled = take.status === "kept" || take.status === "failed" && !take.name;
+    if (unfiled) {
+      const file = button(take.status === "failed" ? "Try again" : "File it", () => send("keep", { take: take.id }));
+      file.className = "main";
+      row.append(file);
+    }
     const again = button("Record again", () => { hush(); if (taking()) refuse(BUSY); else send("record"); });
-    again.className = "main";
+    if (!unfiled) again.className = "main";
     row.append(again);
   }
   const unsorted = take.status === "filed" && !result.take;
@@ -379,16 +394,24 @@ function showFront() {
   const listed = take || recording ? [] : [...session].reverse().sort((a, b) => asks(b) - asks(a));  // those asking, then the latest
   const list = make("div", undefined, "songs small");
   for (const one of listed) {
-    const row = button("", () => openTake(one.id)), result = one.result;
+    const row = button("", () => turnTo(one.id)), result = one.result;
     row.classList.toggle("asking", asks(one));
     row.append(make("strong", one.status === "filed" ? result.song : one.song || one.name || STATES[one.status] || STATES.waiting),
       make("span", one.status !== "filed" && (one.song || one.name) ? STATES[one.status] || STATES.waiting
-        : new Date(one.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), "dim"));
+        : recordedAt(one), "dim"));
     if (typeof result?.overall === "number") row.append(make("span", result.overall.toFixed(1), "score"));
     if (one.status === "filing") row.append(progressOf(one));
     list.append(row);
   }
-  $("takes").replaceChildren(...(listed.length ? [make("h2", "New takes"), list] : []));
+  $("takes").replaceChildren(...(listed.length ? [make("h2", "New takes"), list] : take || recording ? [] : recentSongs()));
+}
+
+/** The songs sung last, when there are no new takes. */
+function recentSongs() {
+  const recent = (songs || []).filter((song) => song.latest).sort((a, b) => b.latest.localeCompare(a.latest)).slice(0, 3);
+  const list = make("div", undefined, "songs small");
+  list.append(...recent.map((song) => songRow(song, () => { show("library"); openSong(song.title); })));
+  return recent.length ? [make("h2", "Recent songs"), list] : [];
 }
 
 /** Whether there's something to do before it can record. */

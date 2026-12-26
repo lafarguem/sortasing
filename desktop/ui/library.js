@@ -78,6 +78,7 @@ function backToSongs() {
 
 heard.songs = (said) => {
   songs = said.songs;
+  if (view === "record") showFront();  // the recent ones are there
   if (batch) { if (!library.querySelector(".batch")) showBatch(); return; }  // a name being typed isn't lost
   if (wanted && songs.some((song) => song.title === wanted)) return;  // one was opened meanwhile
   wanted = opened = null;
@@ -94,6 +95,14 @@ let later = null;
 function catchUp() { if (later && later.title === wanted) { opened = later; later = null; showSong(); } }
 
 let listed = null;  // where the list of songs is
+/** A song in a list: how many takes it has, and how the latest rated. */
+function songRow(song, pressed) {
+  const row = button("", pressed);
+  row.append(make("strong", song.title), make("span", song.takes ? `${song.takes} take${song.takes === 1 ? "" : "s"}` : "to learn", "dim"),
+             make("span", typeof song.rating === "number" ? song.rating.toFixed(1) : "", "score"));
+  return row;
+}
+
 function showSongs() {
   const head = make("header", undefined, "head");
   const find = finder(search, (typed) => { search = typed; fillSongs(); });
@@ -131,12 +140,7 @@ function fillSongs() {
   const found = songs.filter((song) => named(song.title, search));
   // Those to learn, with no takes yet, come first.
   if (byDate) found.sort((a, b) => !b.latest - !a.latest || (b.latest || "").localeCompare(a.latest || ""));
-  listed.replaceChildren(...found.map((song) => {
-    const row = button("", () => openSong(song.title));
-    row.append(make("strong", song.title), make("span", song.takes ? `${song.takes} take${song.takes === 1 ? "" : "s"}` : "to learn", "dim"),
-               make("span", typeof song.rating === "number" ? song.rating.toFixed(1) : "", "score"));
-    return row;
-  }));
+  listed.replaceChildren(...found.map((song) => songRow(song, () => openSong(song.title))));
   if (!found.length) listed.append(make("p", songs.length ? "No matches." : "No songs yet.", "dim"));
 }
 

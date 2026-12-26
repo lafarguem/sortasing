@@ -3,7 +3,7 @@
 It's told {"do": …}:
   hello                    say everything again (the window was reloaded)
   record / stop            record a take, then file it
-  keep / discard  (take)   a take too short to be sure it's one
+  keep / discard  (take)   a take too short to be sure it's one, or one waiting to be filed: file it, or to the Trash
   answer  (take, answer)   which song a take is (see phone.Session.answer())
   file-waiting             file the takes waiting to be
   download                 the models, after "models"
@@ -313,8 +313,12 @@ class App:
             self.say("recording")
 
     def count_waiting(self) -> None:
-        """Takes waiting that this session doesn't show as being dealt with."""
-        self.say("waiting", count=len(self._left()))
+        """Takes waiting to be filed that nothing is being done with. Those recorded before the app opened are listed too."""
+        left = self._left()
+        for path, recorded, _ in left:
+            if self.session.status(path.name) is None:
+                self.session.add(path, recorded, audio.seconds(path), "kept", self.songs.noted(path).song)
+        self.say("waiting", count=len(left))
 
     def _left(self) -> list[tuple[Path, datetime, str]]:
         return [found for found in filing.waiting(self.songs)
@@ -347,17 +351,12 @@ class App:
             self.record()
         elif what == "answer":
             self.session.answer(take, asked.get("answer"))
-        elif what == "keep" and self.session.status(take) == "short":
-            self._file(self.songs.incoming / take)
+        elif what == "keep" and self.session.status(take) in ("short", "kept", "failed") and (raw := self.songs.incoming / take).exists():
+            self._file(raw)
+            self.count_waiting()
         elif what == "file-waiting":
-            for path, recorded, _ in self._left():
-                try:
-                    seconds = len(audio.load(path)) / audio.SAMPLE_RATE
-                except audio.AudioError as e:
-                    self.say("error", text=f"Can't read {path.name}: {e}")
-                    continue
-                self.session.add(path, recorded, seconds, "waiting", self.songs.noted(path).song)
-                self.filer.takes.put(path)
+            for path, _, _ in self._left():
+                self._file(path)
             self.count_waiting()
 
     def record(self) -> None:
