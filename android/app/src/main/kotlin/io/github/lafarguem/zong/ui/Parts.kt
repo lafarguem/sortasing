@@ -114,18 +114,33 @@ fun Modifier.echo(colors: Colors, step: Dp, radius: Dp) = drawBehind {
             Text(name(picked), Type.strong, if (enabled) colors.fg else colors.dim, Modifier.weight(1f, fill = false), lines = 1)
             if (choice) Icon(Icons.Chevron, colors.dim, 14.dp)
         }
-        if (open) Popup(if (up) (if (atEnd) Alignment.BottomEnd else Alignment.BottomStart) else (if (atEnd) Alignment.TopEnd else Alignment.TopStart),
-            IntOffset(0, 0), { open = false }, PopupProperties(focusable = true)) {
-            Column(Modifier.padding(vertical = 44.dp).shadow(16.dp, RoundedCornerShape(12.dp)).background(colors.front).padding(vertical = 8.dp).widthIn(min = 210.dp).width(IntrinsicSize.Max)) {
-                for (option in if (up) options.reversed() else options) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).tap { open = false; onPick(option) }.padding(start = 14.dp, end = 24.dp),
-                    Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    Box(Modifier.size(7.dp).background(if (option == picked) colors.hot else Color.Transparent, CircleShape))
-                    Text(name(option), Type.strong)
-                }
-            }
+        if (open) Options(up, atEnd, { open = false }) {
+            for (option in if (up) options.reversed() else options) Option(name(option), option == picked) { open = false; onPick(option) }
         }
     }
 }
+
+/** Words to tap for what can be done, each by its name. */
+@Composable fun Actions(text: String, enabled: Boolean, vararg actions: Pair<String, () -> Unit>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Link(text, enabled = enabled) { open = true }
+        if (open) Options(up = true, atEnd = true, { open = false }) { for ((name, act) in actions) Option(name) { open = false; act() } }
+    }
+}
+
+@Composable private fun Options(up: Boolean, atEnd: Boolean, onClose: () -> Unit, options: @Composable () -> Unit) =
+    Popup(if (up) (if (atEnd) Alignment.BottomEnd else Alignment.BottomStart) else (if (atEnd) Alignment.TopEnd else Alignment.TopStart),
+        IntOffset(0, 0), onClose, PopupProperties(focusable = true)) {
+        Column(Modifier.padding(vertical = 44.dp).shadow(16.dp, RoundedCornerShape(12.dp)).background(colors.front).padding(vertical = 8.dp).widthIn(min = 210.dp).width(IntrinsicSize.Max)) { options() }
+    }
+
+/** `picked`: whether it's the one that is, where one of them is. */
+@Composable private fun Option(name: String, picked: Boolean? = null, onClick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).tap(onClick = onClick).padding(start = if (picked == null) 24.dp else 14.dp, end = 24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        if (picked != null) Box(Modifier.size(7.dp).background(if (picked) colors.hot else Color.Transparent, CircleShape))
+        Text(name, Type.strong)
+    }
 
 @Composable fun Microphones(microphone: Microphone, use: Use, modifier: Modifier = Modifier, up: Boolean = false, enabled: Boolean = true, atEnd: Boolean = false) =
     Menu(microphone.inputs, microphone.input(use), { it.name }, modifier, up, enabled, atEnd) { microphone.choose(use, it) }

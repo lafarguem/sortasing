@@ -3,13 +3,16 @@ package io.github.lafarguem.zong.ui
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -97,26 +100,31 @@ fun Coming.said() = when (stage) {
     val said = app.preparer.said[title]
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) app.preparer.readTab(title, it) }
     val idle = said?.busy != true
-    Heading(about.name, "Original") { Delete { app.songs.removeOriginal(title); app.preparer.changed(); onClose() } }
-    Rule()
+    val tab = about.tab
+    Heading(title, "Original") { Delete { app.songs.removeOriginal(title); app.preparer.changed(); onClose() } }
     Column {
-        Text("Tab", Type.small, colors.dim)
-        Text(about.tab?.name ?: "None", Type.name, modifier = Modifier.padding(top = 2.dp), lines = 2)
-        if (said != null) Text(said.what, Type.small, if (said.busy) colors.dim else colors.far, Modifier.padding(top = 6.dp))
-        if (about.tab != null && about.tab.tracks.size > 1) Choice("Melody track") {
-            Menu(about.tab.tracks, about.tab.track, { it }, enabled = idle, atEnd = true) { app.preparer.pickTrack(title, about.tab, it) }
+        Part("Recording", about.name) { Link("Replace", onClick = onReplace) }
+        Part("Tab", said?.what ?: tab?.name ?: "None", if (said?.busy == false) colors.far else colors.fg) {
+            Actions(if (tab == null) "Add" else "Change", idle, "Find on Songsterr" to { app.preparer.findTab(title) }, "Guitar Pro file" to { pick.launch(arrayOf("*/*")) },
+                *(if (tab == null) emptyArray() else arrayOf("Remove" to { app.preparer.removeTab(title) })))
         }
-        Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
-            Slab("Songsterr", Modifier.weight(1f), colors.line, idle) { app.preparer.findTab(title) }
-            Slab("Guitar Pro file", Modifier.weight(1f), colors.line, idle) { pick.launch(arrayOf("*/*")) }
+        if (tab != null && tab.tracks.size > 1) Part("Melody", tab.track) {
+            Actions("Change", idle, *tab.tracks.map { it to { app.preparer.pickTrack(title, tab, it) } }.toTypedArray())
         }
-        if (about.tab != null) Link("Remove the tab", Modifier.padding(top = 12.dp), enabled = idle) { app.preparer.removeTab(title) }
     }
-    Rule()
-    Slab("Replace the original", Modifier.fillMaxWidth(), colors.line, onClick = onReplace)
 }
 
-@Composable private fun Rule() = Box(Modifier.fillMaxWidth().height(1.dp).background(colors.line))
+/** A part of the original: its name, what it is, and what can be done about it. */
+@Composable private fun Part(name: String, what: String, color: Color = colors.fg, action: @Composable () -> Unit) {
+    val line = colors.line
+    Row(Modifier.fillMaxWidth().drawBehind { drawRect(line, size = Size(size.width, 1.dp.toPx())) }.heightIn(min = 84.dp).padding(vertical = 14.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+            Text(name, Type.small, colors.dim)
+            Text(what, Type.strong, color, lines = 2)
+        }
+        action()
+    }
+}
 
 /** Finds a recording on YouTube, or picks one on this phone. */
 @Composable private fun Finder(app: Zong, song: String?, onAdded: (String) -> Unit) {

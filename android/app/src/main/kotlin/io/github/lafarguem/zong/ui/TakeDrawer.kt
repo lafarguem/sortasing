@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -181,7 +184,9 @@ import java.io.IOException
             .semantics { contentDescription = if (listening.wanted) "Pause" else "Play" }, Alignment.Center) {
             Icon(if (listening.wanted) Icons.Pause else Icons.Play, if (busy) colors.dim else colors.ink, 22.dp)
         }
-        Canvas(Modifier.weight(1f).height(40.dp)) {
+        Canvas(Modifier.weight(1f).height(56.dp).semantics { contentDescription = "Where it is" }
+            .pointerInput(listening) { detectTapGestures { listening.seek(it.x / size.width) } }
+            .pointerInput(listening) { detectHorizontalDragGestures { event, _ -> event.consume(); listening.seek(event.position.x / size.width) } }.padding(vertical = 8.dp)) {
             val loud = shape
             if (loud == null) {
                 drawRoundRect(line, Offset(0f, center.y - 2.dp.toPx()), Size(size.width, 4.dp.toPx()), CornerRadius(4.dp.toPx()))
@@ -203,21 +208,35 @@ import java.io.IOException
     var seconds by mutableFloatStateOf(0f); private set
     var file by mutableStateOf<File?>(null); private set
     private var player: MediaPlayer? = null
+    private var moving = false  // to `at`: it isn't there yet
 
     fun play(from: File) {
         if (!wanted) return
         file = from
         val player = player ?: MediaPlayer().also { player = it }.apply {
             setOnCompletionListener { wanted = false; at = 0f; seekTo(0) }
+            setOnSeekCompleteListener { moving = false }
             setOnErrorListener { _, _, _ -> fail("It can't be played"); true }
             try { setDataSource(from.path); prepare() } catch (_: IOException) { return fail("It can't be played") }
+            if (at > 0) move(this)
         }
         seconds = player.duration / 1000f
         failed = null
         player.start()
     }
 
-    fun look() { player?.let { if (it.isPlaying) at = it.currentPosition.toFloat() / maxOf(1, it.duration) } }
+    /** `to`: from 0 to 1. It's played from there once it plays, if it doesn't. */
+    fun seek(to: Float) {
+        at = to.coerceIn(0f, 1f)
+        player?.let(::move)
+    }
+
+    private fun move(player: MediaPlayer) {
+        moving = true
+        player.seekTo((at * player.duration).toLong(), MediaPlayer.SEEK_CLOSEST)
+    }
+
+    fun look() { player?.let { if (it.isPlaying && !moving) at = it.currentPosition.toFloat() / maxOf(1, it.duration) } }
     fun pause() { wanted = false; player?.takeIf { it.isPlaying }?.pause() }
     fun fail(why: String) { close(); failed = why }
     fun close() { wanted = false; player?.release(); player = null }

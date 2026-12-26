@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
@@ -67,6 +70,9 @@ import kotlinx.coroutines.launch
         for ((page, name) in listOf("Songs", "Takes").withIndex()) Box(Modifier.fillMaxHeight().tap { scope.launch { lists.animateScrollToPage(page) } }, Alignment.Center) {
             Text(name, Type.page, if (page == lists.targetPage) colors.fg else colors.dim)
         }
+        Box(Modifier.weight(1f).offset(x = 11.dp), Alignment.CenterEnd) {
+            if (lists.targetPage == 0) Box(Modifier.size(46.dp).tap { places.original = Adding(null) }.semantics { contentDescription = "Add a song" }, Alignment.Center) { Icon(Icons.Plus, colors.fg, 24.dp) }
+        }
     }
     HorizontalPager(lists, Modifier.weight(1f), beyondViewportPageCount = 1) { page ->
         if (page == 0) Songs(app, places, scrolls[0]) else Takes(app, places, scrolls[1])
@@ -103,9 +109,8 @@ import kotlinx.coroutines.launch
 @Composable private fun Songs(app: Zong, places: Places, scroll: LazyListState) {
     var asked by rememberSaveable { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxSize(), scroll) {
-        item { Column(Modifier.padding(horizontal = EDGE)) {
+        item { Column(Modifier.padding(horizontal = EDGE).padding(bottom = 10.dp)) {
             if (app.songs.all.isEmpty()) Nothing(app, places, "No songs yet.") else Field(asked, "Find a song") { asked = it }
-            Link("Add a song", Modifier.padding(top = 6.dp)) { places.original = Adding(null) }
         } }
         items(app.songs.all.filter { it.title.contains(asked.trim(), ignoreCase = true) }, Song::title) { song ->
             val coming = app.originals.coming(song.title)
