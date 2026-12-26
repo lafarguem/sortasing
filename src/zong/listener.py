@@ -76,4 +76,4 @@ class Listener:
         """The words under the notes of the song's tab were got."""
 
     def tab_words_failed(self, song: str, why: str) -> None:
-        """They couldn't be."""
+        """They couldn't be, nor its notes: the tab stays as it was."""

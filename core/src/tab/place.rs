@@ -31,6 +31,15 @@ const LEAST_PROMINENCE: f64 = 8.0;
 const CLOSE: f64 = 0.85;
 const LEAD: &str = r"\b(lead|main)\W*vocal|\bvocals?\W*\(?(lead|main)\b";
 const BACKING: &str = r"\b(backing|back|harmony|choir|additional|doubled?)\W*vocal|\bvocals?\W*\(?(backing|harmony|doubled?)\b|\bbvs?\b";
+// A band without a click speeds up and slows down, and the tab doesn't: on 2 songs of 9, the notes were up to 0.6 and 1.5 s from
+// the singer's, by turns early and late. So each note may be moved further than the one before, or less, at a cost that grows
+// with how suddenly: DRIFT seconds of notes on the singer's, to move by a second within a second.
+const DRIFT: f64 = 40.0;
+const MOST_DRIFT: i64 = 100; // moments of the grid, either way
+// It has to be worth it: the drift found with some of the notes must put this much more of the others on the singer's. It was
+// 0.05 on those 2 songs, and nothing or less on the 7 others, which keep the tab's own time.
+const WORTH: f64 = 0.02;
+const TOGETHER: usize = 8; // notes left out at a time to see that
 const OCTAVE: usize = 12;
 const A4: i32 = 69; // its MIDI number
 
@@ -78,7 +87,13 @@ pub fn place(tracks: Vec<Track>, contour: &[u8], named: Option<String>) -> Resul
     let voice: Vec<f64> = sung.iter().copied().filter(|p| !p.is_nan()).collect();
     let written: Vec<f64> = best.track.notes.iter().map(|note| f64::from(note.pitch - A4) + best.key as f64).collect();
     let moved = best.key as i32 + OCTAVE as i32 * ((median(&voice) - median(&written)) / OCTAVE as f64).round_ties_even() as i32;
-    let at = |seconds: f64| hundredths(seconds * best.stretch + best.shift);
+    let laid: Vec<(f64, f64, i32)> =
+        best.track.notes.iter().map(|note| (note.start * best.stretch + best.shift, note.end * best.stretch + best.shift, note.pitch - A4 + moved)).collect();
+    let drift = drift(&laid, &sung);
+    let at = |seconds: f64| {
+        let steady = seconds * best.stretch + best.shift;
+        hundredths(steady + drifted(&drift, steady))
+    };
     let word = |word: &TabWord| TabWord {
         text: word.text.clone(),
         start: at(word.start),
@@ -94,6 +109,83 @@ pub fn place(tracks: Vec<Track>, contour: &[u8], named: Option<String>) -> Resul
         tracks: names,
         words: best.track.words.as_ref().map(|words| words.iter().map(word).collect()),
     }))
+}
+
+/// How far each of the notes (when it starts, when it ends, its pitch) has to be moved to follow a band whose tempo drifts, and
+/// from when. Empty if the tab's own time does as well.
+fn drift(notes: &[(f64, f64, i32)], sung: &[f64]) -> Vec<(f64, f64)> {
+    let moves = 2 * MOST_DRIFT as usize + 1;
+    let by = |i: usize| (i as i64 - MOST_DRIFT) as f64 * GRID;
+    // For each of the 12 notes, how long it has been sung up to each moment.
+    let long: Vec<Vec<f64>> = (0..OCTAVE as i32)
+        .map(|note| {
+            let on = sung.iter().map(|pitch| if !pitch.is_nan() && (pitch.round_ties_even() as i32 - note).rem_euclid(OCTAVE as i32) == 0 { HOP } else { 0.0 });
+            std::iter::once(0.0)
+                .chain(on.scan(0.0, |total, more| {
+                    *total += more;
+                    Some(*total)
+                }))
+                .collect()
+        })
+        .collect();
+    let until = |note: &[f64], seconds: f64| note[((seconds / HOP).round().max(0.0) as usize).min(note.len() - 1)];
+    // How long each note is on the singer's, moved by each of the moves.
+    let fits: Vec<Vec<f64>> = notes
+        .iter()
+        .map(|&(start, end, pitch)| {
+            let note = &long[pitch.rem_euclid(OCTAVE as i32) as usize];
+            (0..moves).map(|i| until(note, end + by(i)) - until(note, start + by(i))).collect()
+        })
+        .collect();
+    let starts: Vec<f64> = notes.iter().map(|note| note.0).collect();
+    let held: f64 = (0..2)
+        .map(|half| {
+            let left_out = |k: usize| (k / TOGETHER) % 2 == half;
+            let moved = follow(&starts, &fits, &left_out);
+            (0..notes.len()).filter(|&k| left_out(k)).map(|k| fits[k][moved[k]] - fits[k][MOST_DRIFT as usize]).sum::<f64>()
+        })
+        .sum();
+    if held < WORTH * notes.iter().map(|(start, end, _)| end - start).sum::<f64>() {
+        return Vec::new();
+    }
+    follow(&starts, &fits, &|_| false).into_iter().zip(starts).map(|(i, start)| (start, by(i))).collect()
+}
+
+/// The moves, one a note, that put the notes on the singer's for longest, but for what moving them suddenly costs. Those
+/// `left_out` go along with the others.
+fn follow(starts: &[f64], fits: &[Vec<f64>], left_out: &dyn Fn(usize) -> bool) -> Vec<usize> {
+    let moves = fits[0].len();
+    let fit = |k: usize, i: usize| if left_out(k) { 0.0 } else { fits[k][i] };
+    let mut best: Vec<f64> = (0..moves).map(|i| fit(0, i)).collect();
+    let mut from: Vec<Vec<usize>> = Vec::with_capacity(starts.len());
+    for k in 1..starts.len() {
+        let cost = DRIFT * GRID * GRID / (starts[k] - starts[k - 1]).max(0.1);
+        let before = |i: usize| {
+            let through = |j: usize| best[j] - cost * (i.abs_diff(j) as f64).powi(2);
+            (0..moves).map(|j| (j, through(j))).fold((i, through(i)), |most, one| if one.1 > most.1 { one } else { most })
+        };
+        let (came, reached): (Vec<usize>, Vec<f64>) = (0..moves).map(before).unzip();
+        best = reached.into_iter().enumerate().map(|(i, reached)| reached + fit(k, i)).collect();
+        from.push(came);
+    }
+    let mut at = (0..moves).fold(moves / 2, |most, i| if best[i] > best[most] { i } else { most });
+    let mut path = vec![at];
+    for came in from.iter().rev() {
+        at = came[at];
+        path.push(at);
+    }
+    path.reverse();
+    path
+}
+
+/// How far what's at `seconds` is moved: between two notes, by between what they are.
+fn drifted(drift: &[(f64, f64)], seconds: f64) -> f64 {
+    let after = drift.partition_point(|(start, _)| *start <= seconds);
+    match (after.checked_sub(1).map(|before| drift[before]), drift.get(after)) {
+        (None, None) => 0.0,
+        (None, Some(&(_, by))) | (Some((_, by)), None) => by,
+        (Some((start, by)), Some(&(end, then))) => by + (then - by) * (seconds - start) / (end - start),
+    }
 }
 
 /// Those with that name, or else with that in their name.

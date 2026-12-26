@@ -196,8 +196,10 @@ fn sing(lyrics: &Value, bars: &mut [Vec<Beat>]) -> bool {
         return false;
     };
     // "a-way" is two syllables, "a+lot" two words on one note; a hyphen alone holds the syllable before.
-    let pattern = Regex::new(r"[^\s-]+-?").expect("it's written right");
-    let mut syllables = pattern.find_iter(first["text"].as_str().unwrap_or_default()).map(|found| found.as_str().replace('+', " "));
+    // "[Verse 1]" is for who reads it: it isn't sung.
+    let (pattern, label) = (Regex::new(r"[^\s-]+-?").expect("it's written right"), Regex::new(r"\[[^\]]*\]").expect("it's written right"));
+    let text = label.replace_all(first["text"].as_str().unwrap_or_default(), " ");
+    let mut syllables = pattern.find_iter(&text).map(|found| found.as_str().replace('+', " "));
     let from = first["offset"].as_u64().map_or(0, |bar| bar.saturating_sub(1)) as usize;
     for beat in bars.iter_mut().skip(from).flatten().filter(|beat| beat.pitch.is_some() && !beat.tied) {
         beat.syllable = syllables.next();

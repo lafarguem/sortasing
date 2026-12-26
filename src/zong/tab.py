@@ -10,6 +10,9 @@ the song is made of. The tab comes from Songsterr (songsterr.py), or from a Guit
   fingered, voice and all) or its exact tempo. All are found by laying each track over the melody heard in the
   recording (along.contour()), slid in time, up to 5% faster or slower, in each of the 12 keys: the track and
   the place where the most of its notes fall on the same note as the singer's, whatever the octave (core/src/tab/place.rs).
+- A band without a click drifts, and the tab doesn't. Its notes then follow the singer's, a little earlier or later as the
+  song goes, where that clearly does better. On 9 songs, 2 drifted, by up to 0.7 and 1.5 s: the words shown came within
+  half a second of being heard for 94% and 91% of them, up from 38% and 78%. The 7 others keep the tab's own time.
 - Repeats are played out as written (a section between repeat signs, the times it says, and on each time the
   alternate ending for it, from Songsterr). A Guitar Pro file with alternate endings or jumps (D.S., coda…) isn't
   read: where it goes next isn't followed here.
@@ -19,6 +22,8 @@ from pathlib import Path
 
 from zong import zong_core
 from zong.along import packed
+
+LAID = 2  # how place() does it: a tab laid otherwise is to be laid again (originals.refresh_tab())
 
 
 class TabError(Exception):

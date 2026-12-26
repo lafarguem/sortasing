@@ -278,6 +278,7 @@ class App:
         self._jobs["window"].put(("prepare", {}))
         self._jobs["window"].put(("phone", {}))
         self._jobs["ahead"].put(("compare", {}))
+        self._jobs["online"].put(("tabs", {}))
         threading.Thread(target=self._check_models, daemon=True).start()  # loads torch: not to be waited for
 
     def _check_models(self) -> None:
@@ -513,6 +514,19 @@ class App:
                 shelf.song(self.songs, title, marks, Listener())
             except Exception:  # it's said when the song is opened
                 traceback.print_exc()
+
+    def _tabs(self) -> None:
+        """Lays again the tabs an older Zong laid, as it does better since."""
+        for title in originals.outdated_tabs(self.songs):
+            if self._closing.is_set():
+                return
+            if title in self._referring:  # another is being set
+                continue
+            self._referring.add(title)
+            try:
+                originals.refresh_tab(self.songs, title, Listener())
+            finally:
+                self._referring.discard(title)
 
     def _song(self, title: str | None) -> None:
         if title is None:  # none is looked at any more

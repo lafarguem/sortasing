@@ -4,6 +4,7 @@ over the melody heard in a recording."""
 import json
 import zipfile
 
+import numpy as np
 import pytest
 from test_melody import sing
 from test_originals import harbor, set_original, text  # noqa: F401 (a fixture)
@@ -120,6 +121,23 @@ def test_the_voice_is_found_and_laid_over_the_recording(tmp_path):
     for (start, end, pitch), (a, b, p) in zip(notes(placed), sung):
         assert start == pytest.approx(a, abs=0.08) and end == pytest.approx(b, abs=0.08)
         assert pitch == p  # the written note, in the singer's octave: not what was heard, 30 cents off it
+
+
+def test_the_notes_follow_a_band_whose_tempo_drifts_and_keep_the_tabs_time_if_it_doesnt(tmp_path, rng):
+    # A melody that doesn't repeat itself, as moved by one of its rounds it would fit as well.
+    voice = [[(rng.randrange(57, 70), "Quarter") for _ in range(4)] for _ in range(60)]
+    [track] = tab.tracks(gp(tmp_path / "song.gp", {"Singer": voice}))
+
+    def sung(seconds, drift):
+        return seconds + 2 + drift * np.sin(seconds / 20)
+
+    for drift in (0, 0.7):
+        was = [(sung(a, drift), sung(b, drift), p - 69) for a, b, p in notes(track)]
+        placed = tab.place([track], heard(was, 130))
+        off = [abs(start - a) for (start, *_), (a, *_) in zip(notes(placed), was)]
+        assert np.median(off) < 0.05 and np.quantile(off, 0.95) < 0.15
+        if not drift:  # each as far from the next as it's written
+            assert all(b.start - a.start == pytest.approx(0.5, abs=0.011) for a, b in zip(placed.notes, placed.notes[1:]))
 
 
 def test_a_tab_written_as_fingered_under_a_capo_is_moved_to_the_recordings_key(tmp_path):

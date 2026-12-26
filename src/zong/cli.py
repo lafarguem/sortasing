@@ -124,11 +124,11 @@ class Terminal(Listener):
 
     def tab_words(self, song: str, words: int) -> None:
         console.print(f"[green]✓[/green] The lyrics of “{escape(song)}” go by the words under the notes of "
-                      f"Songsterr's tab ({words} words).")
+                      f"its tab ({words} words).")
 
     def tab_words_failed(self, song: str, why: str) -> None:
-        console.print(f"[dim]Couldn't get the words of Songsterr's tab of “{escape(song)}” ({escape(why)}): "
-                      "its lyrics stay timed by the words heard.[/dim]")
+        console.print(f"[dim]Couldn't get the tab of “{escape(song)}” again ({escape(why)}): "
+                      "it stays as it was.[/dim]")
 
 
 terminal = Terminal()
@@ -1168,7 +1168,8 @@ def serve(
     for song in originals.sung_along(songs):  # originals set before their lyrics were looked for
         if "text" not in (songs.original(song).lyrics or {}):  # none yet, or kept before their text was
             originals.write_lyrics(songs, song, settings.genius_token, terminal)
-    originals.refresh_tabs(songs, terminal)
+    for song in originals.outdated_tabs(songs):
+        originals.refresh_tab(songs, song, terminal)
     sing = along.Session(lambda title: originals.to_sing_along(songs, title), originals.sung_along(songs),
                          started=lambda title: console.print(f"[green]♪[/green] {datetime.now():%H:%M} Singing along "
                                                              f"to {escape(title)} from your phone"))

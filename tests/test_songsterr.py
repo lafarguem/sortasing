@@ -14,6 +14,7 @@ from test_originals import harbor, set_original, text  # noqa: F401 (a fixture)
 from test_tab import heard, notes
 
 from zong import originals, songsterr, tab, zong_core
+from zong.listener import Listener
 
 GUITAR = [64, 59, 55, 50, 45, 40]  # the highest string first, as Songsterr lists them
 SENT = {"songId": 27, "revisionId": 5184162, "image": "v5-2-1-GEwclkOmjsFXZOxQ", "title": "Harbor Lights",
@@ -285,6 +286,8 @@ def test_the_words_under_a_voices_notes_are_read_syllable_by_syllable():
     assert said(voice)[-1][3] == [("to", 8.0), ("night", 9.0)]
     [plain] = read(track([[beat((1, 1), note(60, 1))]]))
     assert plain.words is None
+    labelled = {**sung_track(), "newLyrics": [{**line, "text": f"[Verse 1]\n{line['text']}"} for line in LYRICS]}
+    assert said(read(labelled)[0]) == said(voice)  # what's for who reads it takes no note
 
 
 def test_songsterr_is_asked_for_a_songs_tab(monkeypatch):
@@ -350,6 +353,22 @@ def test_shed_original_asks_songsterr_before_the_bookmark_and_times_the_lyrics_b
     assert [w[1] for w in timed] == [w[1] for w in original.tab["words"]]  # each when its note starts
     long = next(w for w in timed if len(w[0]) > 3)  # written on two notes: lit up in two parts
     assert [letters for letters, _ in long[3]] == [2, len(long[0])] and long[3][0][1] == long[1] < long[3][1][1]
+
+    assert originals.outdated_tabs(harbor.library) == []
+    old = {**original.tab, "notes": [[1.0, 1.5, 0.0]], "words": [], "name": "Harbor Lights by The Originals"}
+    harbor.library.set_tab("Harbor Lights", {k: v for k, v in old.items() if k != "laid"})  # by an older Zong
+    assert originals.outdated_tabs(harbor.library) == ["Harbor Lights"]
+
+    def unreachable(song_id):
+        raise tab.TabError("it can't be reached")
+
+    with monkeypatch.context() as offline:
+        offline.setattr(songsterr, "fetch", unreachable)
+        originals.refresh_tab(harbor.library, "Harbor Lights", Listener())
+    assert originals.outdated_tabs(harbor.library) == ["Harbor Lights"]  # as it was, to try again the next time
+    originals.refresh_tab(harbor.library, "Harbor Lights", Listener())
+    assert harbor.library.original("Harbor Lights").tab == {**original.tab, "name": old["name"]}
+    assert originals.outdated_tabs(harbor.library) == []
 
     harbor("original", "harbor", "--no-tab")  # without the tab, by the words heard again
     assert all(len(w) == 3 for line in originals.to_sing_along(harbor.library, "Harbor Lights").lines for w in line["words"])

@@ -120,9 +120,11 @@ def not_the_melody(tab: str, song: str, track: str | None = None) -> str:
 def keep_tab(songs: Library, song: str, placed, source: str, shown: str, name: str | None = None) -> str:
     """Keeps a tab laid over the song's recording (tab.Placed), from `source` (a file, a link), with the `name` it has
     there: what to say."""
+    from zong.tab import LAID
+
     words = [[word.text, word.start, word.end, [[part.text, part.start] for part in word.syllables]] for word in placed.words or []]
     songs.set_tab(song, {"file": source, "name": name, "track": placed.track, "notes": [[n.start, n.end, n.pitch] for n in placed.notes],
-                         "share": round(placed.share, 3), "key": placed.key, "tracks": placed.tracks, "words": words})
+                         "share": round(placed.share, 3), "key": placed.key, "tracks": placed.tracks, "words": words, "laid": LAID})
     time_lyrics(songs, song)  # by the words under the tab's notes, if it writes them
     key = "" if not placed.key else (f", written {abs(placed.key)} semitone{'' if abs(placed.key) == 1 else 's'} "
                                      f"{'under' if placed.key > 0 else 'over'} the recording (a capo?)")
@@ -191,30 +193,39 @@ def sings_something_else(songs: Library, song: str, sung: melody.Melody) -> tupl
     return unlike is not None, unlike.likeliest if unlike else None
 
 
-def refresh_tabs(songs: Library, listener: Listener) -> None:
-    """Gets again the tabs from Songsterr that were kept before Zong read the words under their notes."""
+def outdated_tabs(songs: Library) -> list[str]:
+    """The songs whose tab was laid over the recording by an older Zong, and can be again: it's on Songsterr, or its file is
+    still there."""
     from zong import songsterr, tab as tabs
 
-    for song in sung_along(songs):
-        original = songs.original(song)
-        kept = original.tab or {}
-        song_id = songsterr.song_id(str(kept.get("file", "")))
-        if song_id is None or "words" in kept:
-            continue
-        try:
-            with listener.step(f"Getting the lyrics from Songsterr's tab of “{song}”…"):
-                tab = songsterr.fetch(song_id)
-                found = songsterr.tracks(songsterr.download(tab))
-                named = kept.get("track") if any(t.name == kept.get("track") for t in found) else None
-                placed = tabs.place(found, original.contour, named)
-        except tabs.TabError as e:
-            listener.tab_words_failed(song, str(e))
-            continue
-        if placed is None:  # the tab has changed, and no longer fits: the one kept stays, as it is
-            songs.set_tab(song, {**kept, "words": []})
-            continue
-        keep_tab(songs, song, placed, kept["file"], "")
-        listener.tab_words(song, len(placed.words or []))
+    def outdated(tab: dict) -> bool:
+        source = str(tab.get("file", ""))
+        return tab.get("laid") != tabs.LAID and (songsterr.song_id(source) is not None or Path(source).expanduser().is_file())
+
+    return [song for song in sung_along(songs) if (tab := songs.original(song).tab) and outdated(tab)]
+
+
+def refresh_tab(songs: Library, song: str, listener: Listener) -> None:
+    """Lays a song's tab over its recording again, the same track of it. If it can't be got, the one kept stays as it is."""
+    from zong import songsterr, tab as tabs
+
+    original = songs.original(song)
+    kept = original.tab or {}
+    song_id = songsterr.song_id(kept["file"])
+    try:
+        with listener.step(f"Laying the tab of “{song}” over its recording again…"):
+            found = tabs.tracks(Path(kept["file"]).expanduser()) if song_id is None else songsterr.tracks(songsterr.download(songsterr.fetch(song_id)))
+            named = kept.get("track") if any(t.name == kept.get("track") for t in found) else None
+            placed = tabs.place(found, original.contour, named)
+    except tabs.TabError as e:
+        listener.tab_words_failed(song, str(e))
+        return
+    if placed is None:  # the tab has changed, and no longer fits
+        songs.set_tab(song, {"words": [], **kept, "laid": tabs.LAID})
+        return
+    keep_tab(songs, song, placed, kept["file"], "", kept.get("name"))
+    if placed.words:
+        listener.tab_words(song, len(placed.words))
 
 
 # Singing along to it

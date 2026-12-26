@@ -477,6 +477,8 @@ not the recording. Nothing is recorded.
   Fire, 31.4 s against 32.4 s): then the tracks' names say which leads ("Lead Vocals"), and Zong says which
   other track fit nearly as well. `--track backing` (part of a track's name) takes that one instead. On one of the
   songs, the singer's pitch through a written note was within half a semitone of it for 73% of the notes.
+  Where the band speeds up and slows down, the notes follow it (2 songs of 9 did, by up to 0.7 and 1.5 s): tabs
+  got before Zong did this are laid again when the app or `zong serve` starts.
   `--no-tab` goes back to the melody heard. The tab goes with the original: set another recording,
   and give the tab again. Repeats and alternate endings are followed; a Guitar Pro file with alternate endings or
   jumps (D.S., coda) isn't read.
