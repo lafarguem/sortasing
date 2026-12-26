@@ -1,12 +1,12 @@
-// The Sing, Replay and Tune views. What's done in them is shared with the phone's page (src/zong/shared): here are the songs
-// to pick from, and the menus.
+// The Sing, Replay and Tune views. What's done in them is shared with the phone's page (src/zong/shared): here are the
+// menus, and what becomes of a take sung along.
 "use strict";
 
 const mac = Mac({ at: () => server, gone: "Zong isn't responding. Close it and open it again.",
                   goneMeanwhile: "Zong isn't responding. Close it and open it again.",
                   allow: "Zong can't use the microphone. Allow it in System Settings → Privacy & Security → Microphone" });
 const listening = { sing: Microphone("sing", { usual: () => mics.chosen }), tune: Microphone("tune", { usual: () => mics.chosen }) };
-const singing = Singing($("sing"), mac, listening.sing, () => showSing(), {
+const singing = Singing($("sing"), mac, listening.sing, leaveSing, "Back to the song", {
   began() { singingTake = true; sung = null; showSung(); beginTaking(); showTaking(); },
   heard: showLevel,
   ended() { singingTake = false; sung = new Set(session.map((take) => take.id)); showTaking(); },
@@ -26,26 +26,11 @@ async function showListening(use, relisten, ...places) {
   }
 }
 const showListenings = () => {
-  showListening("sing", singing.relisten, $("sing-mic"), $("s-mic"));
+  showListening("sing", singing.relisten, $("s-mic"));
   showListening("tune", tuning.relisten, $("tune-mic"));
 };
 for (const mic of Object.values(listening)) mic.changed = showListenings;
 navigator.mediaDevices?.addEventListener("devicechange", showListenings);
-
-let singable = "";  // what's typed to find one
-function fillSingable() {
-  const list = $("sing-songs"), known = songs?.filter((song) => song.sung), found = known?.filter((song) => named(song.title, singable));
-  $("sing-find").hidden = known?.length === 0;
-  if (!known) return list.replaceChildren(...bones(6, "song"));
-  list.replaceChildren(...found.map((song) => {
-    const row = button("", () => show("sing", { song: song.title }));
-    row.append(make("strong", song.title));
-    return row;
-  }));
-  if (!known.length) list.append(make("p", "No songs to sing along to yet. Open a song in the Library and set its reference.", "dim"));
-  else if (!found.length) list.append(make("p", "No matches.", "dim"));
-}
-$("sing-find").append(finder("", (typed) => { singable = typed; fillSingable(); }));
 
 let sung = null;  // the takes there were before the one just sung, until another song is
 /** What becomes of the take just sung, under the song. */
@@ -62,17 +47,19 @@ function showSung() {
   place.replaceChildren(button(`Take ${number}${rated}`, () => { show("library"); openSong(song); }));
 }
 
-/** The songs to sing along to, or one of them: the one being recorded stays. */
+/** Sings along to a song: the one being recorded stays. */
 function showSing(title) {
   if (singingTake) return;
   sung = null;
   showSung();
-  $("sing-list").hidden = Boolean(title);
-  $("sing").hidden = !title;
   $("sing-view").scrollTop = 0;
-  if (title) return singing.start(title);
-  singing.stop();
-  fillSingable();
+  singing.start(title);
+}
+
+function leaveSing() {
+  const title = singing.title();
+  show("library");
+  if (wanted !== title) openSong(title);
 }
 
 function showTunings() {

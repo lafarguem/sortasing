@@ -44,8 +44,8 @@ date from PyPI.
 ## The desktop app
 
 Zong is also a Mac app. It records takes, files them and shows how they rated; its other tabs are your library
-(each song's takes to play, how they've gone over time, and line by line), singing along, replaying a take over the
-melody, a tuner, and the settings. It needs a Mac with Apple Silicon and macOS 14, but neither Homebrew nor a
+(each song's takes to play, how they've gone over time, and line by line, singing along, and replaying a take over the
+melody), a tuner, and the settings. It needs a Mac with Apple Silicon and macOS 14, but neither Homebrew nor a
 terminal. Download the `.dmg` from the [latest release](https://github.com/lafarguem/zong/releases/latest) and
 drag Zong into Applications.
 

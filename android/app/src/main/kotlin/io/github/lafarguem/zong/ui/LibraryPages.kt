@@ -50,11 +50,16 @@ import io.github.lafarguem.zong.library.Take
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-@Composable fun LibraryPages(app: Zong, places: Places) {
+@Composable fun LibraryPages(app: Zong, may: May, places: Places) {
     val lists = rememberPagerState { 2 }  // Songs, then Takes
     val scrolls = remember { listOf(LazyListState(), LazyListState()) }
     BackHandler(places.song != null) { places.song = null }
-    places.song?.let { SongPage(app, places, app.songs[it]) } ?: Lists(app, places, lists, scrolls)
+    val song = places.song
+    when {
+        song == null -> Lists(app, places, lists, scrolls)
+        places.singing -> SingPage(app, may, places)
+        else -> SongPage(app, places, app.songs[song])
+    }
 }
 
 /** Your songs and your takes, side by side: swipe from one to the other, or tap its name. */
@@ -78,7 +83,7 @@ import kotlinx.coroutines.launch
 }
 
 /** What's said where there's nothing yet, and how to pair with the Mac, if that's what's missing. */
-@Composable fun Nothing(app: Zong, places: Places, why: String) = Column(Modifier.padding(vertical = 24.dp), Arrangement.spacedBy(20.dp)) {
+@Composable private fun Nothing(app: Zong, places: Places, why: String) = Column(Modifier.padding(vertical = 24.dp), Arrangement.spacedBy(20.dp)) {
     Text(why, Type.body, colors.dim)
     if (app.sync.link == null) Slab("Pair with your Mac", Modifier.fillMaxWidth()) { places.tab = Tab.Settings }
 }
@@ -124,9 +129,9 @@ import kotlinx.coroutines.launch
                 song.rating?.let { Text(outOfTen(it), Type.figure) }
             }
             Chart(song.takes, Modifier.fillMaxWidth().padding(horizontal = EDGE).padding(bottom = 16.dp)) { places.take = Shown.Filed(song.title, it.file) }
-            if (song.canSing) Slab("Sing along", Modifier.fillMaxWidth().padding(horizontal = EDGE), soft = true, enabled = app.recorder.now == null) {
+            if (song.canSing) Slab("Sing along", Modifier.fillMaxWidth().padding(horizontal = EDGE), enabled = app.recorder.now == null) {
                 app.singing.open(song.title)
-                places.tab = Tab.Sing
+                places.singing = true
             }
             OriginalRow(app, places, song)
         }

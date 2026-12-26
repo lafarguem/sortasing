@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,7 +18,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -34,31 +31,8 @@ import io.github.lafarguem.zong.sound.Use
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-@Composable fun SingPages(app: Zong, may: May, places: Places) {
-    if (app.singing.title == null) SongsToSing(app, places) else SingPage(app, may, places)
-}
-
-@Composable private fun SongsToSing(app: Zong, places: Places) {
-    var asked by rememberSaveable { mutableStateOf("") }
-    val songs = app.songs.all.filter { it.canSing }
-    LaunchedEffect(songs.isNotEmpty()) { if (songs.isNotEmpty()) app.models.pitch.get() }
-    LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            Column(Modifier.padding(start = EDGE, end = EDGE, top = 12.dp, bottom = 12.dp)) {
-                Text("Sing along", Type.page)
-                if (songs.isEmpty()) Nothing(app, places, "No song has a reference yet.")
-                else Field(asked, "Find a song") { asked = it }
-                if (songs.isNotEmpty() && app.models.pitch.got < 1f) GettingTracker(app)
-            }
-        }
-        items(songs.filter { it.title.contains(asked.trim(), ignoreCase = true) }, { it.title }) { song ->
-            Box(Modifier.fillMaxWidth().tap { app.singing.open(song.title) }.padding(horizontal = EDGE, vertical = 12.dp)) { Text(song.title, Type.title, lines = 1) }
-        }
-    }
-}
-
 /** The pitch tracker is on its way: you can sing meanwhile, but not see how. */
-@Composable private fun GettingTracker(app: Zong) = Column(Modifier.padding(top = 16.dp)) {
+@Composable private fun GettingTracker(app: Zong) = Column(Modifier.padding(horizontal = EDGE, vertical = 12.dp)) {
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text(if (app.models.pitch.failed) "Pitch tracking couldn't be downloaded" else "Downloading pitch tracking", Type.small, colors.dim)
         if (app.models.pitch.failed) Link("Try again") { app.models.pitch.get() } else Text("${(app.models.pitch.got * 345).roundToInt()} of 345 MB", Type.small, colors.dim)
@@ -66,13 +40,15 @@ import kotlin.math.roundToInt
     if (!app.models.pitch.failed) Progress(app.models.pitch.got, Modifier.padding(top = 8.dp))
 }
 
-@Composable private fun SingPage(app: Zong, may: May, places: Places) {
+/** Singing along to a song: its melody scrolls by, with what you sing. */
+@Composable fun SingPage(app: Zong, may: May, places: Places) {
     val singing = app.singing
     val session = singing.session
     var sound by remember { mutableStateOf(false) }
     val roll = remember(session) { session?.let { Roll(it.score) } }
     var now by remember(session) { mutableDoubleStateOf(session?.player?.at() ?: 0.0) }
-    BackHandler(!singing.recording) { if (sound) sound = false else singing.close() }
+    BackHandler { if (sound) sound = false else places.singing = false }
+    LaunchedEffect(Unit) { app.models.pitch.get() }
     if (session != null) LaunchedEffect(session, singing.playing) {
         do { withFrameNanos { now = session.player.at() } } while (singing.playing)
         now = session.player.at()
@@ -86,6 +62,7 @@ import kotlin.math.roundToInt
             }
             if (session != null) Voice(session, now)
         }
+        if (app.models.pitch.got < 1f) GettingTracker(app)
         if (singing.failed) {
             Box(Modifier.weight(1f).fillMaxWidth().padding(EDGE), Alignment.CenterStart) { Text("Couldn't open the song.", Type.title, colors.dim) }
             Slab("Try again", Modifier.fillMaxWidth().padding(horizontal = EDGE, vertical = 12.dp)) { singing.open(singing.title!!) }

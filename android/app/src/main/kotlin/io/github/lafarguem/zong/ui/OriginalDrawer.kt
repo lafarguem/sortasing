@@ -42,7 +42,7 @@ fun Coming.said() = when (stage) {
 @Composable fun OriginalRow(app: Zong, places: Places, song: Song) {
     val coming = app.originals.coming(song.title)
     val going = coming?.stage == Stage.Getting || coming?.stage == Stage.Listening
-    if (coming == null && song.original == null) return Link("Add the original", Modifier.padding(horizontal = EDGE, vertical = 6.dp)) { places.original = Adding(song.title) }
+    if (coming == null && song.original == null) return Slab("Add the original", Modifier.fillMaxWidth().padding(horizontal = EDGE, vertical = 8.dp), soft = true) { places.original = Adding(song.title) }
     Row("Original", coming?.said() ?: song.original!!.name, null, urgent = coming?.stage == Stage.Unlike || coming?.stage == Stage.Failed,
         progress = if (going) app.originals.progress(coming!!) else null) { places.original = Adding(song.title) }
 }

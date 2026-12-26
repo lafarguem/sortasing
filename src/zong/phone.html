@@ -822,7 +822,7 @@ async function playTake(title, number, button) {
 
 // The songs to sing along to, and the takes to replay: what's done with one is shared with the window (shared/).
 const listening = { record: Microphone("record"), sing: Microphone("sing"), tune: Microphone("tune") };
-const singing = Singing($("sing"), mac, listening.sing, goBack);
+const singing = Singing($("sing"), mac, listening.sing, goBack, "Another song");
 const replaying = Replaying($("replay"), mac, goBack, ONLY ? "" : "Back");
 const tuning = Tuning($("tuner"), mac, listening.tune, showTunings);
 

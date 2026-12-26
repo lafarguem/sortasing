@@ -234,7 +234,6 @@ tr.close .mark { color: var(--ok); }
 .take-bone { height: 22px; margin: 17px 0; }
 
 /* Sing, Replay and Tune: what's particular to the window */
-#sing-find input { width: 100%; margin: 18px 0 14px; }
 #tune-view header { justify-content: space-between; }
 .stage .playing .main { min-width: 104px; padding: 10px 22px; text-align: center; }
 #s-record { box-shadow: -5px 0 var(--hot), -10px 0 var(--echo2), -15px 0 var(--echo3); margin-left: 15px; }

@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import io.github.lafarguem.zong.Zong
 import kotlinx.coroutines.launch
 
-enum class Tab(val icon: Drawing) { Record(Icons.Record), Library(Icons.Library), Sing(Icons.Sing), Tune(Icons.Tune), Settings(Icons.Settings) }
+enum class Tab(val icon: Drawing) { Record(Icons.Record), Library(Icons.Library), Tune(Icons.Tune), Settings(Icons.Settings) }
 
 /** A take, shown in a drawer over any page: one of the Mac's library, or one still on this phone. */
 sealed interface Shown {
@@ -57,6 +57,7 @@ data class Adding(val title: String?)
 @Stable class Places {
     var tab by mutableStateOf(Tab.Record)
     var song by mutableStateOf<String?>(null)  // the one open in the Library
+    var singing by mutableStateOf(false)  // …along to it: see SingPage
     var scanning by mutableStateOf(false)  // the Mac's code, in Settings
     var take by mutableStateOf<Shown?>(null)
     var original by mutableStateOf<Adding?>(null)
@@ -82,14 +83,29 @@ fun <T> quick() = spring<T>(Spring.DampingRatioNoBouncy, 700f)
         scope.launch { open.animateTo(0f, quick()) }
     }
 
+    fun showRecording() {
+        if (full) scope.launch { open.animateTo(1f, quick()) } else {
+            places.tab = Tab.Library
+            places.song = app.singing.title
+            places.singing = true
+        }
+    }
+
+    val singing = places.singing && places.tab == Tab.Library
+    LaunchedEffect(singing, app.singing.recording) {
+        if (!singing && !app.singing.recording) {
+            places.singing = false
+            app.singing.close()
+        }
+    }
+
     fun go(tab: Tab) {
         places.take = null
         places.original = null
         places.scanning = false
         when {
             tab == Tab.Record && full -> scope.launch { open.animateTo(1f, quick()) }
-            tab == places.tab && tab == Tab.Library -> places.song = null
-            tab == places.tab && tab == Tab.Sing && !app.singing.recording -> app.singing.close()
+            tab == places.tab && tab == Tab.Library -> if (places.singing) places.singing = false else places.song = null
             else -> places.tab = tab
         }
     }
@@ -99,20 +115,17 @@ fun <T> quick() = spring<T>(Spring.DampingRatioNoBouncy, 700f)
             top = maxOf(CLEAR, WindowInsets.statusBars.asPaddingValues().calculateTopPadding()), bottom = under + ICONS + if (recording != null && !(full && places.tab == Tab.Record)) STRIP else 0.dp)) {
             when (places.tab) {
                 Tab.Record -> RecordPage(app, may, places)
-                Tab.Library -> LibraryPages(app, places)
-                Tab.Sing -> SingPages(app, may, places)
+                Tab.Library -> LibraryPages(app, may, places)
                 Tab.Tune -> TunePage(app, may)
                 Tab.Settings -> SettingsPages(app, may, places)
             }
         }
-        BackHandler(places.tab != Tab.Record && !(places.tab == Tab.Library && places.song != null) && !(places.tab == Tab.Settings && places.scanning) && !(places.tab == Tab.Sing && app.singing.title != null && !app.singing.recording)) {
-            places.tab = if (recording != null && places.tab == Tab.Library) Tab.Sing else Tab.Record
+        BackHandler(places.tab != Tab.Record && !(places.tab == Tab.Library && places.song != null) && !(places.tab == Tab.Settings && places.scanning)) {
+            if (recording != null && places.tab == Tab.Library) showRecording() else places.tab = Tab.Record
         }
         places.original?.let { OriginalDrawer(app, places, it, under + ICONS + if (recording != null) STRIP else 0.dp) }
         places.take?.let { TakeDrawer(app, places, it, under + ICONS + if (recording != null) STRIP else 0.dp) }
-        if (recording != null) Red(recording, open, full, under + ICONS, app.microphone, onOpen = {
-            if (full) scope.launch { open.animateTo(1f, quick()) } else places.tab = Tab.Sing
-        }, onShrink = ::shrink, onShrinking = { if (places.tab == Tab.Record) places.tab = Tab.Library }, onStop = app.singing::finish)
+        if (recording != null) Red(recording, open, full, under + ICONS, app.microphone, onOpen = ::showRecording, onShrink = ::shrink, onShrinking = { if (places.tab == Tab.Record) places.tab = Tab.Library }, onStop = app.singing::finish)
         Row(Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, ((under + ICONS).toPx() * (open.value * 5).coerceAtMost(1f)).toInt()) }
             .fillMaxWidth().height(under + ICONS).shadeAbove(colors.shade).background(colors.front).mark(places.tab, recording != null).padding(bottom = under), Arrangement.SpaceEvenly) {
             for (tab in Tab.entries) {

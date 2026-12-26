@@ -42,7 +42,6 @@ function backToSongs() {
 
 heard.songs = (said) => {
   songs = said.songs;
-  if (view === "sing") fillSingable();
   if (batch) { if (!library.querySelector(".batch")) showBatch(); return; }  // a name being typed isn't lost
   if (wanted && songs.some((song) => song.title === wanted)) return;  // one was opened meanwhile
   wanted = opened = null;
@@ -109,15 +108,19 @@ heard["added-song"] = ({ title, new: added, why }) => {
   send("search", { title });
 };
 
+function toSing(title) {
+  const made = button("Sing along", () => show("sing", { song: title }));
+  made.className = "main";
+  return made;
+}
+
 /** A song with no takes: what to do with it. */
 function toLearn(title, reference) {
   const row = make("div", undefined, "row wrap learning");
   if (reference?.contour) {
-    const sing = button("Sing along", () => show("sing", { song: title }));
-    sing.className = "main";
-    row.append(sing);
+    row.append(toSing(title));
   }
-  if (reference) row.append(toReference(title));
+  if (reference) row.append(toReference(title, reference));
   return [make("p", "No takes yet.", "dim"), row];
 }
 
@@ -149,8 +152,8 @@ function showSong() {
       measures.append(choice);
     }
     row.append(measures);
-    if (reference?.contour) row.append(button("Sing along", () => show("sing", { song: title })));
-    row.append(toReference(title));
+    if (reference?.contour) row.append(toSing(title));
+    row.append(toReference(title, reference));
     parts.push(...charted(takes), row, takesShown(title, takes, reference), ...linesShown(sung));
   } else {
     parts.push(...toLearn(title, reference), ...(reference ? [] : [referring(title, null)]), removing(title, reference));
@@ -159,9 +162,9 @@ function showSong() {
 }
 
 /** The button to its reference's page, which says what's going on there. */
-function toReference(title) {
+function toReference(title, reference) {
   const said = about.get(title), going = said?.doing ? `Reference: ${said.doing}` : said?.unlike !== undefined || said?.waiting !== undefined
-    || said?.why || looked.has(title) ? "Check the reference" : "Reference";
+    || said?.why || looked.has(title) ? "Check the reference" : reference ? "Reference" : "Add the reference";
   const made = button(going, () => { onReference = true; showSong(); library.scrollTop = 0; });
   made.classList.add("to-reference");
   return made;

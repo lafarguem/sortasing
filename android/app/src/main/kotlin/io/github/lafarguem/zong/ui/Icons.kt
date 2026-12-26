@@ -22,7 +22,6 @@ class Drawing(data: String, val thick: Float = 2.7f, val dot: Float? = null) {
 object Icons {
     val Record = Drawing("M2.8 12a9.2 9.2 0 1 0 18.4 0a9.2 9.2 0 1 0 -18.4 0", dot = 3.6f)
     val Library = Drawing("M4.5 4v16M10 4v16M15 4.6l4.4 15")
-    val Sing = Drawing("M12 2.4a3.4 3.4 0 0 1 3.4 3.4v4.8a3.4 3.4 0 0 1 -6.8 0v-4.8a3.4 3.4 0 0 1 3.4 -3.4zM4.8 11a7.2 7.2 0 0 0 14.4 0M12 18.2v3.4")
     val Tune = Drawing("M7.4 2.6v6.6a4.6 4.6 0 0 0 9.2 0V2.6M12 13.8v7.6")
     val Chevron = Drawing("M4 8l8 8l8 -8")
     val Play = Drawing("M7 4.5l12 7.5l-12 7.5z")

@@ -5,7 +5,7 @@
 
 /** Drawn in `box`. `leave`: what "Another song" does. With `recorder`, you can record yourself while you sing: it's told when
  * it `began()`, how loud it `heard(seconds, db)` you, and that it `ended()`. */
-function Singing(box, mac, mic, leave, recorder) {
+function Singing(box, mac, mic, leave, leaving, recorder) {
   const $ = (id) => document.getElementById(id);
   const { fitPicture, followVoice, melodyNear, drawPicture, voiceAt, scoreText, showTuning, showLine } = Picture;
   const NOTHING = () => ({
@@ -21,7 +21,7 @@ function Singing(box, mac, mic, leave, recorder) {
     under: `<span id="s-clock" class="dim"></span>`,
     beside: recorder ? `<button type="button" id="s-record" class="main">Record</button>` : "",
     buttons: `
-    <button type="button" id="s-stop" class="under leave">Another song</button>
+    <button type="button" id="s-stop" class="under leave">${leaving}</button>
     <button type="button" id="s-more" class="under more phone-only" aria-expanded="false" aria-controls="s-sound">Sound</button>`,
     after: `${recorder ? `<div id="s-take" class="row" role="status"></div>` : ""}
   <div id="s-sound" class="sound">

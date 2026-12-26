@@ -171,7 +171,11 @@ function beginTaking() {
   showLevel(0);
 }
 
-const stopTaking = () => (singingTake ? singing.finish() : send("stop"));
+async function stopTaking() {
+  if (!singingTake) return send("stop");
+  await singing.finish();
+  if (view !== "sing") singing.stop();  // it isn't there to go back to
+}
 
 // How long the take being recorded is, and how loud it has been, the latest on the right.
 const levels = [], LOUDEST = 400;
@@ -523,7 +527,7 @@ function show(name, asked = {}) {
   views[view].leave?.();
   view = name;
   toast();
-  const under = name === "replay" ? "library" : name;  // a take is replayed from its song
+  const under = name === "replay" || name === "sing" ? "library" : name;  // both are opened from a song
   for (const tab of document.querySelectorAll("#tabs button")) {
     if (tab.dataset.tab === under) tab.setAttribute("aria-current", "page"); else tab.removeAttribute("aria-current");
   }
