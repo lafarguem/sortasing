@@ -1,11 +1,16 @@
-# Pushing a vX.Y.Z tag runs the checks (checks.yml) and builds the desktop app, then creates a GitHub release with the app's .dmg
-# and publishes Formula/zong.rb to lafarguem/homebrew-tap. `gh workflow run release.yml` only checks and builds.
+# packaging/release.sh, run on a Mac, tests Zong, builds the app and puts it in a draft release, then pushes the vX.Y.Z tag. This runs
+# the other checks (checks.yml), then publishes that release, and Formula/zong.rb to lafarguem/homebrew-tap. It takes no Mac of
+# GitHub's: there's seldom one free. `gh workflow run release.yml` only checks; with `-f tag=vX.Y.Z`, it publishes that one.
 name: release
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag whose draft release to publish
+        type: string
 
 permissions:
   contents: read
@@ -14,59 +19,39 @@ jobs:
   checks:
     uses: ./.github/workflows/checks.yml
 
-  app:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Build the app, with Zong's version
-        working-directory: desktop
-        run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' ../pyproject.toml)
-          npx --yes @tauri-apps/cli@2 build --config "{\"version\": \"$version\"}"
-
-      - name: Check its Rust code  # here, as it only compiles once what the app includes is there
-        run: |
-          rustup toolchain install 1.92.0 --profile minimal --component clippy
-          rustup run 1.92.0 cargo clippy --release --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: app
-          path: desktop/src-tauri/target/release/bundle/dmg/*.dmg
-          if-no-files-found: error
-
   release:
-    needs: [checks, app]
-    if: startsWith(github.ref, 'refs/tags/v')  # not when only the tests are run
+    needs: checks
+    if: inputs.tag || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
+      TAG: ${{ inputs.tag || github.ref_name }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
-      - name: Check the tag matches pyproject.toml
+      - name: Check the tag matches pyproject.toml, and the app is there
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME doesn't match version $version in pyproject.toml"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG doesn't match version $version in pyproject.toml"
+            exit 1
+          fi
+          if ! gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx "Zong_${version}_aarch64.dmg"; then
+            echo "::error::$TAG has no release with the app: packaging/release.sh makes it"
             exit 1
           fi
 
-      - uses: actions/download-artifact@v8
-        with:
-          name: app
-          path: app
-
-      - name: Create the GitHub release
-        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes app/*.dmg
+      - name: Publish the GitHub release
+        run: gh release edit "$TAG" --draft=false --latest
 
       - name: Render the formula
         run: |
-          url="https://github.com/$GITHUB_REPOSITORY/archive/refs/tags/$GITHUB_REF_NAME.tar.gz"
+          url="https://github.com/$GITHUB_REPOSITORY/archive/refs/tags/$TAG.tar.gz"
           sha=$(curl -sSfL "$url" | sha256sum | cut -d' ' -f1)
           sed -e "s|@URL@|$url|" -e "s|@SHA256@|$sha|" packaging/zong.rb.in > zong.rb
           cat zong.rb
@@ -90,7 +75,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Formula/zong.rb formula_renames.json
-          git commit -m "zong ${GITHUB_REF_NAME#v}"
+          git diff --cached --quiet || git commit -m "zong ${TAG#v}"
           git push
 
       - name: Explain a skipped publish

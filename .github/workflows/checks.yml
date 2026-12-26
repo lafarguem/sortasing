@@ -1,4 +1,5 @@
-# The tests, linters and type checks, on what's pushed to main and on pull requests; release.yml runs them too.
+# The Rust core's and the Android app's checks, on what's pushed to main and on pull requests; release.yml runs them too. The
+# Python ones need a Mac, and GitHub seldom has one free: packaging/release.sh runs them, on yours.
 name: checks
 
 on:
@@ -11,39 +12,6 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    # On an Apple Silicon Mac with Homebrew's Python, like the installed formula. Of the models, only the
-    # pitch one (181 MB) is downloaded, for the tests that rate synthetic takes; those that need the others
-    # (1.7 GB) skip themselves.
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Install ffmpeg, uv, and the Python the formula uses
-        run: brew install ffmpeg uv python@3.14
-
-      - name: Keep the pitch model from one run to the next
-        uses: actions/cache@v6
-        with:
-          # The whole cache: a model's own folder only links to its files, kept in a store all models share.
-          path: ~/.cache/huggingface/hub
-          key: huggingface-rmvpe
-
-      - name: Run the tests
-        env:
-          UV_PYTHON_DOWNLOADS: never
-        run: |
-          export UV_PYTHON="$(brew --prefix python@3.14)/bin/python3.14"
-          uv sync --frozen
-          uv run --frozen python -c "from huggingface_hub import hf_hub_download; from zong import rmvpe; hf_hub_download(rmvpe.HF_REPO, rmvpe.WEIGHTS)"
-          uv run --frozen pytest
-
-      - name: Lint and check the types
-        if: success() || failure()  # said even if a test fails
-        run: |
-          uv run --frozen ruff check src tests
-          uv run --frozen pyright
-
   rust:
     runs-on: ubuntu-latest
     steps:

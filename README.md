@@ -613,21 +613,17 @@ uv run zong --help
 What rates a take and recognizes its song, once the models have read it, is in Rust (`core/`), for the Mac and the
 Android app alike. `uv` builds it again whenever it has changed; `cargo test --release` in `core/` runs its tests.
 
-`.github/workflows/checks.yml` runs all of this, Clippy and rustfmt, and the Android app's tests and build, on what's
-pushed to main and on pull requests.
+`.github/workflows/checks.yml` runs the core's tests, Clippy and rustfmt, and the Android app's tests and build, on what's
+pushed to main and on pull requests. The Python tests need a Mac, and GitHub seldom has one free: run them on yours.
 
 ## Releasing
 
-Pushing a version tag runs `.github/workflows/release.yml`. It runs those checks, the tests on an Apple
-Silicon Mac with Homebrew's Python 3.14 (what the formula installs, and what `.python-version`
-pins for development). If they pass, it creates a GitHub release and publishes an updated
-formula (rendered from `packaging/zong.rb.in`) to
-[`lafarguem/homebrew-tap`](https://github.com/lafarguem/homebrew-tap).
-
-1. Bump `version` in `pyproject.toml` and refresh the lockfile: `uv lock`
-2. Commit the bump: `git commit -am "Release v0.2.0"`
-3. Tag and push: `git tag v0.2.0 && git push origin main --tags`
-4. Watch it run: `gh run watch`
+From main, on an Apple Silicon Mac, with everything committed: `sh packaging/release.sh 0.25.0`. It sets the version, builds the
+Mac app, and runs the Python tests, the linters and the type checks. If they pass, it pushes the version's commit and its
+tag, with the app in a draft release. `.github/workflows/release.yml` then runs the other checks, and if they pass,
+publishes that release and an updated formula (rendered from `packaging/zong.rb.in`) to
+[`lafarguem/homebrew-tap`](https://github.com/lafarguem/homebrew-tap). `gh run watch` follows it, and
+`gh workflow run release.yml -f tag=v0.25.0` does it again.
 
 Users then get it with `brew upgrade zong`.
 
