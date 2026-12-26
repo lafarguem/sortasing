@@ -38,10 +38,10 @@ class Stems:
         return self._16k(self.mix)
 
     def _16k(self, samples: np.ndarray) -> np.ndarray:
-        import julius
         import torch
+        from julius.resample import resample_frac
 
-        return julius.resample_frac(torch.from_numpy(samples), self.rate, audio.SAMPLE_RATE).numpy()
+        return resample_frac(torch.from_numpy(samples), self.rate, audio.SAMPLE_RATE).numpy()
 
 
 @functools.cache
@@ -65,17 +65,17 @@ def separate(src: Path, start: float = 0.0, seconds: float | None = None,
 
 def separate_samples(mix: np.ndarray, rate: int, progress: Callable[[float], None] = lambda share: None) -> Stems:
     """Split samples (mono, or channels × samples) into voice and instrument."""
-    import julius
     import torch
+    from julius.resample import resample_frac
 
     demucs = separator()
     mix = np.atleast_2d(mix).astype(np.float32)
     if mix.shape[0] == 1:
         mix = np.repeat(mix, 2, axis=0)
     if rate != demucs.samplerate:
-        mix = julius.resample_frac(torch.from_numpy(mix), rate, demucs.samplerate).numpy()
+        mix = resample_frac(torch.from_numpy(mix), rate, demucs.samplerate).numpy()
     demucs.update_parameter(callback=lambda now: progress(now["segment_offset"] / now["audio_length"]))
     _, stems = demucs.separate_tensor(torch.from_numpy(mix), demucs.samplerate)
     vocals = stems.pop("vocals").mean(0)
-    accompaniment = sum(stems.values()).mean(0)
+    accompaniment = torch.stack(list(stems.values())).sum(0).mean(0)
     return Stems(mix.mean(0), vocals.numpy(), accompaniment.numpy(), demucs.samplerate)

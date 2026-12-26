@@ -184,10 +184,10 @@ fn settle(words: &mut [Place], start: f64) {
     let mut long: Vec<f64> = words.iter().skip(1).map(|(_, _, start, end)| end - start).filter(|long| *long > 0.0).collect();
     long.sort_by(f64::total_cmp);
     let usual = long.get(long.len() / 2).copied().unwrap_or(0.3).min(0.7);
-    if let Some(first) = words.first_mut() {
-        if first.2 < start - 0.5 {
-            first.2 = start.min(first.3 - usual).max(0.0);
-        }
+    if let Some(first) = words.first_mut()
+        && first.2 < start - 0.5
+    {
+        first.2 = start.min(first.3 - usual).max(0.0);
     }
 }
 

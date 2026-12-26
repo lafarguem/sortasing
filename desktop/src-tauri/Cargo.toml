@@ -2,7 +2,7 @@
 name = "zong-desktop"
 version = "0.0.0" # the release workflow gives the app Zong's own
 description = "Zong's desktop app"
-edition = "2021"
+edition = "2024"
 license = "MIT"
 
 [build-dependencies]

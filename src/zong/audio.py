@@ -60,7 +60,7 @@ class Recording:
     def __init__(self, path: Path, channels: int, rate: int):
         self._holding = held(path)
         self._file = self._holding.__enter__()
-        self._wav = wave.open(self._file, "wb")
+        self._wav = wave.open(self._file, "wb")  # noqa: SIM115 (closed with the recording)
         self._wav.setnchannels(channels)
         self._wav.setsampwidth(2)
         self._wav.setframerate(rate)

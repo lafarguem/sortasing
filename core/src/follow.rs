@@ -212,8 +212,8 @@ impl Laying {
         for word in words {
             let columns = moments(word.original, theirs.len());
             let (first, last) = moments(word.take, mine.len());
-            for row in first..last {
-                worded[row].push(columns);
+            for row in worded.iter_mut().take(last).skip(first) {
+                row.push(columns);
             }
         }
         Self { mine, theirs, seconds, middle: (step - 1) as f64 / 2.0 * HOP, worded }
@@ -373,10 +373,10 @@ fn along(laid: &Laid, sung: &[f64], melody: &[f64], notes: Option<&[Note]>, line
         let around = if stretch.len() > 1 { (stretch[1].0 - first.0) / 2.0 } else { HOP / 2.0 };
         let from = ((first.0 - around) / HOP).ceil().max(0.0) as usize;
         let to = (((last.0 + around) / HOP) as usize + 1).min(sung.len());
-        for frame in from..to {
+        for (frame, shown) in contour.iter_mut().enumerate().take(to).skip(from) {
             let there = between(stretch, frame as f64 * HOP, |knot| knot);
             let at = ((there / HOP).round_ties_even().max(0.0) as usize).min(melody.len() - 1);
-            contour[frame] = hundredths(melody[at] + up) as f32;
+            *shown = hundredths(melody[at] + up) as f32;
         }
         let sung_at = |seconds: f64| hundredths(between(stretch, seconds, |(take, original)| (original, take)));
         for note in notes.unwrap_or_default() {

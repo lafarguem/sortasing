@@ -39,9 +39,9 @@ def suggest(names: list[str], connections: dict[str, str], current: str | None, 
     for kind in _PREFERRED:
         if found := [name for name in names if connections.get(name) == kind]:
             return found[0]
-    if not connections:  # macOS didn't say: go by name
-        if found := [name for name in names if any(k in name for k in ("MacBook", "iMac", "Built-in"))]:
-            return found[0]
+    named = [name for name in names if any(k in name for k in ("MacBook", "iMac", "Built-in"))]
+    if named and not connections:  # macOS didn't say: go by name
+        return named[0]
     usable = [name for name in names if connections.get(name) not in (_BLUETOOTH, _VIRTUAL)]
     if system_default in usable:
         return system_default

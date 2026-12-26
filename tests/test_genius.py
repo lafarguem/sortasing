@@ -101,7 +101,7 @@ PAGE = """<html><body><div id="lyrics-root">
 <a href="/1/note"><span>The harbor lights are low<br>And I&#x27;m</span></a> going <i>home</i><br><br>[Chorus: Bea &amp; Al]<br>
 Oh, the tide (The tide)</div>
 <div data-exclude-from-selection="true"><div id="ad"><img src="x.png">You might also like</div></div>
-<div data-lyrics-container="true" class="a">Carry me​<br>[Outro]</div>
+<div data-lyrics-container="true" class="a">Carry me\u200b<br>[Outro]</div>
 </div><footer>About Genius<br>Sign up</footer></body></html>"""
 
 

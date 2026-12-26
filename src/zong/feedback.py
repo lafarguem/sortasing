@@ -100,7 +100,7 @@ def score_text(rated: Rated, key: str, marks: zong_core.Marks, figures: bool = T
                     f"{lean(rated.comparison.lean)})")
         sits = "" if rated.metrics.pitch_lean_cents is None else f" · {lean(rated.metrics.pitch_lean_cents)}"
         return f"pitch {score:.1f}/10 ({rated.metrics.pitch_cents:.0f}¢ off{sits})"
-    if key == "timing":
+    if key == "timing" and rated.metrics.tempo_spread is not None:
         return f"timing {score:.1f}/10 (tempo ±{100 * rated.metrics.tempo_spread:.1f}%)"
     return f"rated {score:.1f}/10"
 

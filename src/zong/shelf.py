@@ -3,10 +3,9 @@
 import hashlib
 from pathlib import Path
 
-from zong import feedback, filing, library as lib, melody, rating, originals as originals, zong_core
+from zong import feedback, filing, library as lib, melody, originals as originals, rating, zong_core
 from zong.library import Library, Take
 from zong.listener import Listener
-
 
 _rated: dict[Path, tuple[tuple, feedback.Rated | None, bool]] = {}  # a take -> as of when, how it rated, sung along?
 _sung_along: dict[tuple[Path, str], tuple[int | None, bool]] = {}  # a song -> as of when, and whether it can be

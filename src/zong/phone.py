@@ -161,7 +161,7 @@ class Session:
         with self._changed:
             entry = self._takes.get(take)
             if not entry or entry["status"] != "question" or not (
-                    _valid(answer, len(entry["options"])) or answer == {"delete": True} or entry.get("optional") and answer == {"skip": True}):
+                    _valid(answer, len(entry["options"])) or answer == {"delete": True} or (entry.get("optional") and answer == {"skip": True})):
                 return False
             self._answers[take] = answer
             # The Filer may be at another one: what's asked is over all the same.
@@ -336,7 +336,7 @@ class Server(ThreadingHTTPServer):
         # HTTPServer's own also looks this Mac's name up on the network (socket.getfqdn), which nothing here needs,
         # and which can take half a minute on a network where such lookups time out.
         socketserver.TCPServer.server_bind(self)
-        self.server_name, self.server_port = self.server_address[:2]
+        self.server_name, self.server_port = str(self.server_address[0]), self.server_address[1]
 
     def handle_error(self, request, client_address) -> None:
         pass  # a phone that went away, or refused the certificate: nothing to do about it here
@@ -529,7 +529,7 @@ class _Handler(BaseHTTPRequestHandler):
         """The page itself: its key is in the link."""
         if not self._allowed(key):
             return self._reply(403, "text/plain; charset=utf-8",
-                               "Open the link `zong serve` shows (or scan its QR code).".encode())
+                               b"Open the link `zong serve` shows (or scan its QR code).")
         self._reply(200, "text/html; charset=utf-8", page('data-from="app"' if self.server.from_app else ""))
 
     def do_OPTIONS(self) -> None:

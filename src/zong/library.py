@@ -96,45 +96,53 @@ class Original:
         return f"{self.title} ({self.file})" if self.title else self.file
 
 
-class _Tags:
-    """A take's own tags: ID3 in an mp3, iTunes-style atoms in an m4a."""
-
+class _Mp3Tags:
     def __init__(self, path: Path):
-        self.path, self.mp4 = path, path.suffix.lower() == ".m4a"
-        if self.mp4:
-            self.file = MP4(path)
-            if self.file.tags is None:
-                self.file.add_tags()
-        else:
-            try:
-                self.file = ID3(path)
-            except ID3NoHeaderError:  # a file that's never been tagged
-                self.file = ID3()
+        self._path = path
+        try:
+            self._file = ID3(path)
+        except ID3NoHeaderError:  # a file that's never been tagged
+            self._file = ID3()
 
     def __getitem__(self, desc: str) -> str:
-        if self.mp4:
-            values = self.file.tags.get(f"----:com.apple.iTunes:{desc}")
-            return bytes(values[0]).decode() if values else ""
-        frames = self.file.getall(f"TXXX:{desc}")
+        frames = self._file.getall(f"TXXX:{desc}")
         return frames[0].text[0] if frames else ""
 
     def __setitem__(self, desc: str, text: str) -> None:
-        if self.mp4:
-            self.file.tags[f"----:com.apple.iTunes:{desc}"] = [MP4FreeForm(text.encode(), AtomDataType.UTF8)]
-        else:
-            self.file.setall(f"TXXX:{desc}", [TXXX(encoding=3, desc=desc, text=text)])
+        self._file.setall(f"TXXX:{desc}", [TXXX(encoding=3, desc=desc, text=text)])
 
     def describe(self, title: str, album: str, date: str) -> None:
-        """What music apps show: the title, album and date."""
-        if self.mp4:
-            self.file.tags["©nam"], self.file.tags["©alb"], self.file.tags["©day"] = [title], [album], [date]
-        else:
-            self.file.setall("TIT2", [TIT2(encoding=3, text=title)])
-            self.file.setall("TALB", [TALB(encoding=3, text=album)])
-            self.file.setall("TDRC", [TDRC(encoding=3, text=date)])
+        self._file.setall("TIT2", [TIT2(encoding=3, text=title)])
+        self._file.setall("TALB", [TALB(encoding=3, text=album)])
+        self._file.setall("TDRC", [TDRC(encoding=3, text=date)])
 
     def save(self) -> None:
-        self.file.save() if self.mp4 else self.file.save(self.path)
+        self._file.save(self._path)
+
+
+class _M4aTags:
+    def __init__(self, path: Path):
+        self._file = MP4(path)
+        if self._file.tags is None:
+            self._file.add_tags()
+
+    def __getitem__(self, desc: str) -> str:
+        values = self._file.tags.get(f"----:com.apple.iTunes:{desc}")
+        return bytes(values[0]).decode() if values else ""
+
+    def __setitem__(self, desc: str, text: str) -> None:
+        self._file.tags[f"----:com.apple.iTunes:{desc}"] = [MP4FreeForm(text.encode(), AtomDataType.UTF8)]
+
+    def describe(self, title: str, album: str, date: str) -> None:
+        self._file.tags["©nam"], self._file.tags["©alb"], self._file.tags["©day"] = [title], [album], [date]
+
+    def save(self) -> None:
+        self._file.save()
+
+
+def _tags(path: Path) -> _Mp3Tags | _M4aTags:
+    """A take's own tags: ID3 in an mp3, iTunes-style atoms in an m4a. describe() sets what music apps show."""
+    return _M4aTags(path) if path.suffix.lower() == ".m4a" else _Mp3Tags(path)
 
 
 def contents(folder: Path) -> list[Path]:
@@ -202,7 +210,7 @@ def take_time(path: Path) -> datetime | None:
 
 def _read(path: Path, song: str, melody: bool = False) -> Take:
     try:
-        tags = _Tags(path)
+        tags = _tags(path)
     except MutagenError:
         return Take(path, song, "", None)
 
@@ -414,7 +422,7 @@ class Library:
             files.replace_text(self.root / song / _ABOUT, json.dumps({"artist": artist}, ensure_ascii=False))
 
     def _save_tag(self, path: Path, desc: str, text: str) -> None:
-        tags = _Tags(path)
+        tags = _tags(path)
         tags[desc] = text
         tags.save()
 
@@ -477,11 +485,16 @@ class Library:
         singer alone. Raises audio.AudioError if that can't be played, ValueError if it isn't one."""
         if not (isinstance(data.get("melody"), dict) and isinstance(data.get("contour"), list) and Melody.from_json(json.dumps(data["melody"]))):
             raise ValueError("it has no melody")
-        str(data["file"]), datetime.fromisoformat(data["added"])
+        _ = str(data["file"]), datetime.fromisoformat(data["added"])  # a KeyError or ValueError if they aren't there
         with self._parts(song) as made:
             for part, new in zip((band, voice), made, strict=True):
                 audio.to_mp3(part, new)
         self._write_original(song, data)
+
+    def _data_to_change(self, song: str) -> dict:
+        if (data := self.original_data(song)) is None:
+            raise ValueError(f"“{song}” has no original anymore")
+        return data
 
     def _write_original(self, song: str, data: dict) -> None:
         files.replace_text(self.root / song / _ORIGINAL, json.dumps(data, ensure_ascii=False, separators=(",", ":")))
@@ -490,7 +503,7 @@ class Library:
         """The song's melody as a tab writes it: {"file", "track", "notes": [[start, end (in the original
         recording), semitones from A440]…], "share", "key"} (tab.Placed); None removes it. It goes with the
         original: setting another one drops it, as its notes are timed in that recording."""
-        data = self.original_data(song)
+        data = self._data_to_change(song)
         if tab is None:
             data.pop("tab", None)
         else:
@@ -501,7 +514,7 @@ class Library:
         """The song's lyrics as written, to show while singing along instead of the words heard in the recording:
         {"from": the page they're from, "lines": as along.written() times them (none: they weren't the
         recording's)}. They go with the original, as a tab does."""
-        data = self.original_data(song)
+        data = self._data_to_change(song)
         data["lyrics"] = lyrics
         self._write_original(song, data)
 
@@ -574,7 +587,7 @@ class Library:
         while (folder / f"{stem}.mp3").exists() or (folder / f"{stem}.m4a").exists():
             stem, n = f"{recorded:{_STAMP}}_{n}", n + 1
 
-        tags = _Tags(take)
+        tags = _tags(take)
         tags.describe(f"{song or 'Unsorted take'} ({recorded:%Y-%m-%d})", song or UNSORTED, f"{recorded:%Y-%m-%dT%H:%M}")
         tags[_TRANSCRIPT] = "\n".join(lines)
         for desc, value in ((_GENIUS_ID, genius_id and str(genius_id)), (_ARTIST, artist),

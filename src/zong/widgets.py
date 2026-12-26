@@ -13,7 +13,7 @@ _SLIDER_WIDTH = 36
 
 
 @contextlib.contextmanager
-def _keys(scripted: Iterator[str] | None) -> Iterator[Callable[[], str]]:
+def _keys(scripted: Iterator[str] | None) -> Iterator[Callable[[], str | None]]:
     if scripted is None:
         with terminal.keys() as next_key:
             yield next_key
@@ -68,7 +68,7 @@ def slide(console: Console, label: str, value: float, low: float, high: float, s
 
     with _keys(keys) as next_key, Live(render(), console=console, transient=True, auto_refresh=False) as live:
         while (key := next_key()) != "enter":
-            change = {"left": -1, "h": -1, "right": 1, "l": 1, "down": -5, "up": 5}.get(key, 0)
+            change = {"left": -1, "h": -1, "right": 1, "l": 1, "down": -5, "up": 5}.get(key or "", 0)
             value = min(max(round((value + change * step) / step) * step, low), high)
             live.update(render(), refresh=True)
     console.print(Text.assemble(f"{label} ", (show(value), "bold cyan")))

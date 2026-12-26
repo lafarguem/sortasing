@@ -50,7 +50,7 @@ def song(sent, song_id: int | None = None) -> zong_core.SongsterrSong:
     its `song_id`, what the API answered. Raises TabError."""
     try:
         return zong_core.songsterr_song(json.dumps(sent), song_id)
-    except zong_core.Unusable as e:
+    except zong_core.Unusable as e:  # pyright: ignore[reportGeneralTypeIssues] (generated)
         raise TabError(str(e)) from None
 
 
@@ -126,7 +126,7 @@ def tracks(found: list[tuple[zong_core.SongsterrTrack, dict]]) -> list[zong_core
     """What was downloaded, read (core/src/tab/songsterr.rs). Raises TabError."""
     try:
         return zong_core.songsterr_tracks([track for track, _ in found], [json.dumps(written) for _, written in found])
-    except zong_core.Unusable as e:
+    except zong_core.Unusable as e:  # pyright: ignore[reportGeneralTypeIssues] (generated)
         raise TabError(str(e)) from None
 
 
@@ -139,7 +139,7 @@ def bookmarklet(port: int = PORT) -> str:
     """The bookmark, clicked on a song's tab on songsterr.com: it opens a small window of Zong's page with where
     the tab is, which hands it on, and closes once the tab is found (a window a script opened may close itself)."""
     script = """(function () {
-  var page = 'http://127.0.0.1:%d/';
+  var page = 'http://127.0.0.1:PORT/';
   var popup = null;
   function fail(why) { if (popup) popup.close(); alert('Zong: ' + why); }
   var ids = location.pathname.match(/-s(\\d+)/g);
@@ -173,7 +173,7 @@ def bookmarklet(port: int = PORT) -> str:
     var fresh = read(new DOMParser().parseFromString(html, 'text/html'));
     fresh ? send(fresh) : again();
   }).catch(again);
-})();""" % port
+})();""".replace("PORT", str(port))
     return "javascript:" + quote(re.sub(r"\s*\n\s*", " ", script), safe="")
 
 
@@ -300,7 +300,7 @@ class Waiting(ThreadingHTTPServer):
 
     def server_bind(self) -> None:  # not HTTPServer's, which looks this Mac's name up (socket.getfqdn): slow, unneeded
         socketserver.TCPServer.server_bind(self)
-        self.server_name, self.server_port = self.server_address[:2]
+        self.server_name, self.server_port = str(self.server_address[0]), self.server_address[1]
 
     def handle_error(self, request, client_address) -> None:
         pass

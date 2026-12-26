@@ -126,7 +126,7 @@ def test_starting_doesnt_look_up_the_macs_name(tmp_path, monkeypatch):
 
 
 def test_nobody_else_can_send_takes(server, tmp_path):
-    status, answer = upload(server, recorded(tmp_path, "sine=frequency=196", 5), key="guess")
+    status, _ = upload(server, recorded(tmp_path, "sine=frequency=196", 5), key="guess")
     assert status == 403 and server.songs.waiting() == []
 
 

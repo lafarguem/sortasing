@@ -104,7 +104,7 @@ def why_not_a_song(path: Path, listener: Listener) -> str | None:
 
 def silent(samples: np.ndarray) -> bool:
     """Whether a recording holds nothing at all, as when the microphone isn't allowed."""
-    return samples.size == 0 or abs(samples).max() < 1e-4
+    return samples.size == 0 or bool(abs(samples).max() < 1e-4)
 
 
 def playing_seconds(samples: np.ndarray, start: float, end: float) -> float:
@@ -137,7 +137,7 @@ def listen(src: Path, recorded: datetime, songs: Library, language: str | None, 
     # say) reads the same: an mp3 isn't exactly what it was made from, and Whisper can hear the difference.
     take = songs.encode(src, start, end, take_format)
     try:
-        metrics = sung = None
+        metrics = sung = stems = None
         go_on()
         with models.using:
             hearing = Hearing(end - start, progress, separated=isolate_voice)
@@ -154,7 +154,7 @@ def listen(src: Path, recorded: datetime, songs: Library, language: str | None, 
             with listener.step("Transcribing the lyrics…"), hearing.step(hearing.hearing) as part:
                 lines = transcribe.transcribe(voice, language, part)
             go_on()
-            if isolate_voice:
+            if stems:
                 with listener.step("Rating the take…"), hearing.step(hearing.measuring):
                     track = rating.pitch_track(stems)
                     metrics = rating.analyze(stems, track)

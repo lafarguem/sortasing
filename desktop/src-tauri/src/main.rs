@@ -258,10 +258,10 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("Zong couldn't open its window")
         .run(|app, event| {
-            if let RunEvent::Exit = event {
-                if let Some(mut uv) = app.state::<Working>().0.lock().unwrap().take() {
-                    let _ = uv.kill();
-                }
+            if let RunEvent::Exit = event
+                && let Some(mut uv) = app.state::<Working>().0.lock().unwrap().take()
+            {
+                let _ = uv.kill();
             }
         });
 }

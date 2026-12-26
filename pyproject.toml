@@ -19,7 +19,42 @@ dependencies = [
 zong = "zong.cli:app"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pyright>=1.1", "pytest>=8", "pytest-xdist>=3", "ruff>=0.14"]
+
+[tool.ruff]
+line-length = 160
+extend-exclude = ["src/zong/zong_core.py"]  # generated
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "C4", "SIM", "RUF", "PLE"]
+ignore = [
+    "E501",    # comments and messages may be long
+    "E731",    # a lambda with a name
+    "B905",    # zip() of lists known to be as long
+    "RUF001", "RUF002", "RUF003",  # “ ”, ’ and × are meant
+    "SIM105",  # try, except: pass, with why beside it
+    "RUF005",  # [*a, *b] or a + b
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["F811", "B008", "RUF012", "RUF043"]  # fixtures imported from another test, and shorthand
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["zong.library.Note"]  # frozen
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+
+[tool.pyright]
+include = ["src/zong"]
+ignore = ["src/zong/zong_core.py"]
+venvPath = "."
+venv = ".venv"
+# What may be None is checked where it comes in, not again at each use.
+reportArgumentType = false
+reportOptionalMemberAccess = false
+reportOptionalSubscript = false
+reportIncompatibleVariableOverride = false  # a handler's own kind of server
 
 [build-system]
 requires = ["hatchling"]

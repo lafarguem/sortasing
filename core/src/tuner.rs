@@ -205,7 +205,7 @@ fn products(samples: &[f64], width: usize, longest: usize) -> Vec<f64> {
 /// The ends of a real sound's spectrum are real: rounding may have left something else, which the way back refuses.
 fn settle(spectrum: &mut [Complex<f64>], count: usize) {
     spectrum[0].im = 0.0;
-    if count % 2 == 0 {
+    if count.is_multiple_of(2) {
         spectrum[count / 2].im = 0.0;
     }
 }

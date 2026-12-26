@@ -236,7 +236,8 @@ class Session:
         if recording is None:
             return False
         raw = recording.finish()
-        self._recorded(raw, recording.started)
+        if self._recorded:
+            self._recorded(raw, recording.started)
         return True
 
     def stop(self) -> None:

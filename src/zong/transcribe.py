@@ -7,6 +7,7 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from types import SimpleNamespace
+from typing import Any
 
 import numpy as np
 
@@ -59,7 +60,7 @@ def _telling(progress: Callable[[float], None] | None):
     if progress is None:
         yield
         return
-    module = sys.modules["mlx_whisper.transcribe"]  # not mlx_whisper.transcribe, which is the function
+    module: Any = sys.modules["mlx_whisper.transcribe"]  # not mlx_whisper.transcribe, which is the function
     before, module.tqdm = module.tqdm, SimpleNamespace(tqdm=lambda total, **_: _Bar(progress, total))
     try:
         yield
@@ -86,7 +87,8 @@ def transcribe(samples: np.ndarray, language: str | None = None,
             condition_on_previous_text=False,  # stops one misheard line from snowballing
             word_timestamps=True,  # to tell which note is sung on which word (melody.py)
         )
+    segments: Any = result["segments"]
     said = [zong_core.Said(text=line["text"], words=[
         zong_core.SaidWord(text=word["word"], start=float(word["start"]), end=float(word["end"])) for word in line.get("words", [])])
-        for line in result["segments"]]
+        for line in segments]
     return [Line(line.text, [Word(word.text, word.start, word.end) for word in line.words]) for line in zong_core.sung(said)]

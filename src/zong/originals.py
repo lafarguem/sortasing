@@ -11,7 +11,7 @@ from zong.library import Library, Take
 from zong.listener import Listener
 
 if TYPE_CHECKING:
-    from zong import along, isolate, replay, songsterr
+    from zong import along, isolate, replay
 
 MIN_WORDS = zong_core.limits().fewest_words  # heard in an original, or there's no melody to follow
 TRACK_HINT = ": --track picks a track by its name instead"  # in what keep_tab() says, for the terminal
@@ -147,12 +147,11 @@ def tab_name(song: str, tab: dict) -> str:
     return f"{name}, on Songsterr" if name else "Songsterr"
 
 
-def lay_songsterr(songs: Library, song: str, tab: "songsterr.Song", contour: list, track: str | None,
+def lay_songsterr(songs: Library, song: str, tab: "zong_core.SongsterrSong", contour: list, track: str | None,
                   listener: Listener) -> tuple[str | None, str]:
     """Downloads a tab from Songsterr and lays it over the song's recording: what to say if it was kept (else
     None), and why not. Raises tab.TabError."""
-    from zong import songsterr
-    from zong import tab as tabs
+    from zong import songsterr, tab as tabs
 
     shown = f"Songsterr's tab of “{tab.title}”" + (f" by {tab.artist}" if tab.artist else "")
     listener.tab_found(shown)
@@ -169,8 +168,7 @@ def lay_songsterr(songs: Library, song: str, tab: "songsterr.Song", contour: lis
 def find_on_songsterr(songs: Library, song: str, contour: list, track: str | None,
                       listener: Listener) -> tuple[str | None, str]:
     """Looks for the song's tab on Songsterr, and lays the first that fits over its recording, as lay_songsterr()."""
-    from zong import songsterr
-    from zong import tab as tabs
+    from zong import songsterr, tab as tabs
 
     artist = songs.artist(song)
     try:
@@ -195,8 +193,7 @@ def sings_something_else(songs: Library, song: str, sung: melody.Melody) -> tupl
 
 def refresh_tabs(songs: Library, listener: Listener) -> None:
     """Gets again the tabs from Songsterr that were kept before Zong read the words under their notes."""
-    from zong import songsterr
-    from zong import tab as tabs
+    from zong import songsterr, tab as tabs
 
     for song in sung_along(songs):
         original = songs.original(song)
@@ -288,7 +285,7 @@ def replay_notes(shown: "replay.Replay") -> list[str]:
     from zong import replay
 
     notes = []
-    away = lambda semitones: f"{melody._semitones(abs(semitones))} {'under' if semitones < 0 else 'over'}"  # noqa: E731
+    away = lambda semitones: f"{melody._semitones(abs(semitones))} {'under' if semitones < 0 else 'over'}"
     if shown.key:
         notes.append(f"Your instrument plays {away(shown.key)} the original, so the melody was shifted to match.")
     if shown.apart:

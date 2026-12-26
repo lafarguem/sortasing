@@ -1,6 +1,7 @@
 """Singing along to a song's original (along.py): its melody as it's kept, and your pitch read as the
 microphone's sound comes. The pitch tracker is made up: it hears the note `voice` says, as sure as it says."""
 
+from itertools import pairwise
 from types import SimpleNamespace
 
 import numpy as np
@@ -57,7 +58,7 @@ def test_a_voice_its_unsure_of_is_told_apart_and_none_isnt_read(voice):
     live = along.Live(44_100)
     voice.sure = 0.3
     assert {(pitch, sure) for _, pitch, sure in live.feed(hum(0.3, 44_100))} == {(0.0, 0.3)}
-    assert 0.3 < along.SURE
+    assert along.SURE > 0.3
     voice.sure = 0.1
     assert {pitch for _, pitch, _ in live.feed(hum(0.3, 44_100))} == {None}
 
@@ -73,11 +74,11 @@ def test_the_lines_come_with_when_theyre_sung():
     assert [line["text"] for line in lines] == LINES
     first = lines[0]
     assert first["start"] == first["words"][0][1] and first["end"] == first["words"][-1][2]
-    assert all(a["start"] < b["start"] for a, b in zip(lines, lines[1:]))
+    assert all(a["start"] < b["start"] for a, b in pairwise(lines))
 
 
 def test_the_melody_moves_to_the_octave_your_voice_sits_in():
-    take = lambda *pitches: melody.Melody([], [], [(i, i + 1, pitch) for i, pitch in enumerate(pitches)], None)  # noqa: E731
+    take = lambda *pitches: melody.Melody([], [], [(i, i + 1, pitch) for i, pitch in enumerate(pitches)], None)
     assert along.octaves([0.0, 2.0, None, 4.0], [take(-14.0, -11.0), take(-8.0)]) == -1
     assert along.octaves([0.0, 2.0, None, 4.0], [take(3.0)]) == 0
     assert along.octaves([0.0, 2.0], []) == 0
@@ -136,7 +137,7 @@ def test_a_written_word_nobody_heard_is_put_next_to_those_heard():
     assert start[0] == first and start[2] == then[1] and 0 < then[1] - start[1] <= 0.41  # right before the next
     before, end = lines[1]["words"][-2:]
     assert end[0] == last and end[1] == before[2] and end[2] <= lines[2]["start"]  # right after the one before
-    for a, b in zip(lines, lines[1:]):
+    for a, b in pairwise(lines):
         assert a["end"] <= b["start"]
 
 

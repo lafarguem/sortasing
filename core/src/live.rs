@@ -9,7 +9,7 @@ const LAG_SECONDS: f64 = 0.12; // a moment is read once this much has been heard
 const MIN_SECONDS: f64 = 0.2; // heard before the first reading
 const FAINT: f32 = 0.2; // how sure the tracker must be of a voice
 const PITCHES: usize = 360; // it tells apart, 20 cents from one to the next…
-const LOWEST_CENTS: f64 = 1997.3794084376191; // …from this far over 10 Hz
+const LOWEST_CENTS: f64 = 1997.379408437619; // …from this far over 10 Hz
 
 /// What the tracker is to be given: 128 bands, each `moments` long, in 32-bit floats, as bytes.
 #[derive(uniffi::Record)]

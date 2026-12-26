@@ -31,7 +31,7 @@ def tracks(path: Path) -> list[zong_core.Track]:
         return zong_core.guitar_pro(path.read_bytes())
     except OSError as e:
         raise TabError(f"it can't be opened ({e.strerror})") from None
-    except zong_core.Unusable as e:
+    except zong_core.Unusable as e:  # pyright: ignore[reportGeneralTypeIssues] (generated)
         raise TabError(str(e)) from None
 
 
@@ -41,5 +41,5 @@ def place(found: list[zong_core.Track], contour: list[float | None], named: str 
     TabError if none has). None if no track fits."""
     try:
         return zong_core.place(found, packed(contour), named)
-    except zong_core.Unusable as e:
+    except zong_core.Unusable as e:  # pyright: ignore[reportGeneralTypeIssues] (generated)
         raise TabError(str(e)) from None

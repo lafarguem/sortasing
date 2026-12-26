@@ -19,8 +19,24 @@ from rich.prompt import Confirm, FloatPrompt, IntPrompt, Prompt
 from rich.table import Table
 from rich.text import Text
 
-from zong import audio, config, feedback, filing, genius, library as lib, melody, microphones, models, phone, rating
-from zong import originals, tuner, widgets, youtube, zong_core
+from zong import (
+    audio,
+    config,
+    feedback,
+    filing,
+    genius,
+    library as lib,
+    melody,
+    microphones,
+    models,
+    originals,
+    phone,
+    rating,
+    tuner,
+    widgets,
+    youtube,
+    zong_core,
+)
 from zong.feedback import Rated
 from zong.filing import Choice, Filed, Heard
 from zong.library import Library, Take
@@ -223,7 +239,7 @@ def rec(
     except (ValueError, sd.PortAudioError) as e:  # no such device, or it can't record that way (e.g. --channels)
         console.print(f"[red]Can't record from “{escape(device or 'your default microphone')}”: {escape(str(e))}."
                       "[/red] Plug it in, or pick another microphone with `zong init` or --device.")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
     finally:
         if recording.exists():
             recording.rename(raw)
@@ -470,13 +486,13 @@ def replay_take(
             shown = originals.replay_of(song, number, len(takes), chosen, original)
     except audio.AudioError as e:
         console.print(f"[red]Can't read {escape(chosen.path.name)}: {escape(str(e))}[/red]")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
     try:
         server = replay.Server(shown, port)
     except OSError as e:
         console.print(f"[red]Can't use port {port}: {escape(e.strerror or str(e))}.[/red] Leave --port out, and "
                       "any free one is used.")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
     link = f"http://127.0.0.1:{server.server_port}/"
     console.print(f"[green]▶[/green] [bold]{escape(song)}[/bold], {escape(shown.take)}, over its melody: {link}")
     for note in originals.replay_notes(shown):
@@ -510,7 +526,7 @@ def tune(
         for known in tuner.TUNINGS:
             if not e.matches or known.name in e.matches:
                 console.print(f"  {known.name}  [dim]{' '.join(known.strings)}[/dim]")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
     if not _interactive():
         console.print("zong tune shows the tuner in a terminal: run it in one.")
         raise typer.Exit(1)
@@ -520,7 +536,7 @@ def tune(
     except (ValueError, sd.PortAudioError) as e:
         console.print(f"[red]Can't listen to “{escape(device or 'your default microphone')}”: {escape(str(e))}."
                       "[/red] Plug it in, or pick another microphone with `zong init` or --device.")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
 
 
 @app.command()
@@ -551,8 +567,8 @@ def progress(
     takes, ratings, original = _rate_all(songs, song)
 
     table = Table("#", "Recorded", "Rating", "Pitch", "Timing", title=escape(song), title_justify="left")
-    for number, (take, r) in enumerate(zip(takes, ratings), 1):
-        recorded = _when(take.path) + (" [dim]sung along[/dim]" if take.sung_along else "")
+    for number, (one, r) in enumerate(zip(takes, ratings), 1):
+        recorded = _when(one.path) + (" [dim]sung along[/dim]" if one.sung_along else "")
         if r is None:
             table.add_row(str(number), recorded, "–", "–", "–")
             continue
@@ -565,7 +581,7 @@ def progress(
             lean = "" if r.metrics.pitch_lean_cents is None else f" · {feedback.lean(r.metrics.pitch_lean_cents)}"
             pitch = (f"{s['pitch']:.1f}  [dim]{r.metrics.pitch_cents:.0f}¢ off{' the scale' if original else ''}"
                      f"{lean}[/dim]")
-        timing = "–" if s["timing"] is None else f"{s['timing']:.1f}  [dim]±{100 * r.metrics.tempo_spread:.1f}%[/dim]"
+        timing = "–" if s["timing"] is None or r.metrics.tempo_spread is None else f"{s['timing']:.1f}  [dim]±{100 * r.metrics.tempo_spread:.1f}%[/dim]"
         overall = "–" if s["overall"] is None else f"[bold]{s['overall']:.1f}[/bold]"
         table.add_row(str(number), recorded, overall, pitch, timing)
     console.print(table)
@@ -665,7 +681,7 @@ def _line_trend(history: melody.History, marks: zong_core.Marks) -> str:
 
 
 def _melody_score(cents: float, marks: zong_core.Marks) -> float:
-    return rating.scores(rating.Metrics(None, None), marks, melody_cents=abs(cents))["pitch"]
+    return rating.scores(rating.Metrics(None, None), marks, melody_cents=abs(cents))["pitch"] or 0.0
 
 
 def _song_compared(songs: Library, song: str) -> tuple[list[tuple[int, Take, melody.Comparison]], lib.Original]:
@@ -839,7 +855,7 @@ def _set_original(songs: Library, song: str | None, recording: Path | None, link
                     recording, title = youtube.download(link, Path(scratch))
         except youtube.YouTubeError as e:
             console.print(f"[red]Couldn't get it from YouTube: {escape(str(e))}[/red]")
-            raise typer.Exit(1)
+            raise typer.Exit(1) from None
         sung, contour, stems = _follow_melody(recording, title or recording.name, language)
     song = _original_for(sung.lines, song, songs)
     if song is None:
@@ -871,7 +887,7 @@ def _new_song(songs: Library, name: str, recording: Path | None, link: str | Non
         song = songs.add_song(name)
     except ValueError as e:
         console.print(str(e))
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
     try:
         kept = _set_original(songs, song, recording, link, not (recording or link), language, settings)
     finally:
@@ -972,7 +988,7 @@ def _set_tab(songs: Library, song: str, file: Path | Literal["songsterr"] | None
             placed = tabs.place(tabs.tracks(file), current.contour, track)
     except tabs.TabError as e:
         console.print(f"[red]Can't read {escape(file.name)}: {escape(str(e))}.[/red]")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
     if placed is None:
         console.print(f"[red]{escape(originals.not_the_melody(file.name, song, track))}[/red]")
         raise typer.Exit(1)
@@ -985,8 +1001,7 @@ def _tab_from_songsterr(songs: Library, song: str, contour: list, track: str | N
     Whether one was kept."""
     import webbrowser
 
-    from zong import songsterr
-    from zong import tab as tabs
+    from zong import songsterr, tab as tabs
 
     def lay(tab) -> tuple[str | None, str]:
         return originals.lay_songsterr(songs, song, tab, contour, track, terminal)
@@ -1018,7 +1033,7 @@ def _tab_from_songsterr(songs: Library, song: str, contour: list, track: str | N
     except OSError as e:
         console.print(f"[red]Can't wait for a tab on port {songsterr.PORT}: {escape(e.strerror or str(e))}.[/red] "
                       "Is another zong original --songsterr waiting?")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
     local = f"http://127.0.0.1:{songsterr.PORT}/"
     console.print(f"Open the tab of “{escape(song)}” on songsterr.com, and click the [bold]To Zong[/bold] bookmark "
                   f"(the page that just opened shows how to add it: {local}). Ctrl+C stops.")
@@ -1060,7 +1075,7 @@ def _pick_original(song: str, songs: Library) -> str | None:
 
 def _pick_video(videos: list[youtube.Video]) -> youtube.Video | str | None:
     """The video you pick, or else the artist you'd look for instead (None: neither)."""
-    about = [" · ".join(part for part in (video.channel, video.seconds and feedback.clock(video.seconds), video.description)
+    about = [" · ".join(part for part in (video.channel, feedback.clock(video.seconds) if video.seconds else None, video.description)
                         if part) for video in videos]
     if _interactive():
         chosen = widgets.pick(console, [video.title for video in videos] + ["Search again with another artist…",
@@ -1176,7 +1191,7 @@ def serve(
     except OSError as e:
         console.print(f"[red]Can't use port {port}: {escape(e.strerror or str(e))}.[/red] "
                       f"Try another: zong serve --port {port + 1}")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
     console.print("[bold]On your phone, open this page[/bold] (on the same Wi-Fi as this Mac):")
     console.print(_qr(phone.code(links[0], cert)))
     console.print(links[0], soft_wrap=True)
@@ -1429,7 +1444,7 @@ def _offer_move(old: Path, new: Path) -> None:
         console.print(f"[red]Couldn't move everything: {escape(str(e))}[/red] What moved is in {escape(lib.tilde(new))}, "
                       f"the rest still in {escape(lib.tilde(old))}. Nothing was saved: finish in Finder, then run "
                       "zong init again.")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
     console.print(f"[green]✓[/green] Moved your recordings to {escape(lib.tilde(new))}")
 
 

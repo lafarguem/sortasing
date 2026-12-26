@@ -16,7 +16,7 @@ import pytest
 from conftest import SONGS, add_take, hearing, mishear, recording
 from test_melody import LINES, sing
 
-from zong import config, desktop, filing, isolate, library, models, recorder, originals, rmvpe, shelf, songsterr, youtube
+from zong import config, desktop, filing, isolate, library, models, originals, recorder, rmvpe, shelf, songsterr, youtube
 from zong.library import Note
 from zong.listener import Listener
 from zong.rating import Metrics
@@ -57,7 +57,7 @@ def app(zong, tmp_path, monkeypatch):
 
     monkeypatch.setattr(recorder, "capture", capture)
     app.open()
-    if app.songs:  # what's sent ahead of the views being opened isn't what the tests ask for
+    if app._library:  # what's sent ahead of the views being opened isn't what the tests ask for
         window.wait(lambda: len([s for s in window.said if s["event"] == "songs"]) == 2)
         window.said[:] = [s for s in window.said if s["event"] not in ("settings", "songs", "phone")]
     yield app

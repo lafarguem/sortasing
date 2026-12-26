@@ -4,6 +4,7 @@ checked up to where it would start listening."""
 import contextlib
 import io
 import sys
+from itertools import pairwise
 from types import SimpleNamespace
 
 import numpy as np
@@ -97,7 +98,7 @@ def test_a_string_is_read_while_the_one_plucked_before_still_rings():
     notes = tuner.TUNINGS[0].notes
     for note, before in zip(notes[1:], notes):  # going up the strings, the one below a quarter as loud
         assert heard(bright(note) + 0.25 * bright(before), 48_000) == pytest.approx(note, abs=0.1)
-    for note, before in zip(notes, notes[1:]):  # and going down them
+    for note, before in pairwise(notes):  # and going down them
         assert heard(bright(note) + 0.25 * bright(before), 48_000) == pytest.approx(note, abs=0.1)
 
 
@@ -111,7 +112,7 @@ def test_silence_noise_and_a_strummed_chord_arent_read_as_a_string():
 
 def test_whats_heard_is_set_against_the_nearest_string_or_the_one_picked():
     drop_d = tuner.find("drop d")
-    read = lambda note, tuning=STANDARD, string=None: tuner.read(pluck(note), 48_000, tuning, string)  # noqa: E731
+    read = lambda note, tuning=STANDARD, string=None: tuner.read(pluck(note), 48_000, tuning, string)
     assert read(-24.12).string == 1 and read(-24.12).cents == pytest.approx(-12, abs=3)
     assert read(-30.9).string == 0  # a low E on its way down to D: still the 6th string
     assert read(-30.9, drop_d).string == 0 and read(-30.9, drop_d).cents == pytest.approx(10, abs=3)

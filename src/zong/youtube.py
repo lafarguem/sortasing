@@ -110,6 +110,7 @@ _PASSING = re.compile(r"HTTP Error (403|429|5\d\d)|timed out|Connection (reset|a
 
 def download(url: str, folder: Path) -> tuple[Path, str]:
     """The video's audio, saved into `folder` (as it is on YouTube: no re-encoding), and the video's title."""
+    title = ""
     for pause in (*_PAUSES, None):
         for left in folder.glob("original.*"):  # a part of the last try
             left.unlink()

@@ -10,7 +10,7 @@ import pytest
 from conftest import SONGS, add_take, mishear, recording
 from test_melody import LINES, lines_off, sing
 
-from zong import cli, feedback, melody, player, originals, widgets, youtube
+from zong import cli, feedback, melody, originals, player, widgets, youtube
 from zong.lyrics import words
 from zong.rating import Metrics
 

@@ -76,7 +76,7 @@ fn readings(sound: &[f32], tuning: f64, hop: usize) -> Vec<[f64; 12]> {
         }
         let waves = waves(OCTAVES - 1 - octave, tuning, RATE / f64::from(1 << octave));
         for (i, reading) in readings.iter_mut().enumerate() {
-            let middle = i * hop >> octave;
+            let middle = (i * hop) >> octave;
             for wave in &waves {
                 let before = wave.waves.len() / 2;
                 let skipped = before.saturating_sub(middle);

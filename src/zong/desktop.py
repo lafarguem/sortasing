@@ -74,8 +74,7 @@ from pathlib import Path
 
 from mutagen import MutagenError
 
-from zong import audio, config, feedback, filing, genius, library as lib, microphones, models, phone, shelf, songsterr, youtube, ytdlp
-from zong import originals
+from zong import audio, config, feedback, filing, genius, library as lib, microphones, models, originals, phone, shelf, songsterr, youtube, ytdlp
 from zong.library import Library
 from zong.listener import Listener
 
@@ -210,8 +209,8 @@ class Referring(Window):
 class App:
     def __init__(self, say):
         self.say, self.session = say, Session(say)
-        self.songs: Library | None = None  # until it's set up
-        self.filer: filing.Filer | None = None
+        self._library: Library | None = None  # until it's set up
+        self._files: filing.Filer | None = None
         self.microphone: str | None = None
         self._listening = threading.Lock()  # held while a take is recorded, or PortAudio started again
         self._recording: threading.Thread | None = None
@@ -238,6 +237,18 @@ class App:
         for worker in self._workers.values():
             worker.start()
 
+    @property
+    def songs(self) -> Library:
+        if self._library is None:
+            raise _Failed("Zong isn't set up yet.")
+        return self._library
+
+    @property
+    def filer(self) -> filing.Filer:
+        if self._files is None:
+            raise _Failed("Zong isn't set up yet.")
+        return self._files
+
     def open(self) -> None:
         try:
             if not config.exists():
@@ -251,10 +262,10 @@ class App:
             return self._unready("setup", why=f"take_format in {config.PATH} must be {' or '.join(lib.FORMATS)}.")
         if inconsistent := not settings.consistent():
             self.settings = settings = settings.with_usual_marks()
-        self.songs = Library(Path(os.environ.get("ZONG_DIR") or settings.library), settings.take_format)
+        self._library = Library(Path(os.environ.get("ZONG_DIR") or settings.library), settings.take_format)
         self.microphone = os.environ.get("ZONG_DEVICE") or settings.device
         self._lock = filing.recover(self.songs)
-        self.filer = filing.Filer(self.songs, settings, self.session, os.environ.get("ZONG_LANGUAGE"),
+        self._files = filing.Filer(self.songs, settings, self.session, os.environ.get("ZONG_LANGUAGE"),
                                   Window(self.say))
         self.hello()
         if inconsistent:
@@ -309,7 +320,7 @@ class App:
     def hello(self) -> None:
         if self._why:
             return self.say(**self._why)
-        if self.songs is None:
+        if self._library is None:
             return
         self.say("ready", library=str(self.songs.root), microphone=self.microphone,
                  recordings=sorted(suffix[1:] for suffix in filing.AUDIO_SUFFIXES))
@@ -340,7 +351,7 @@ class App:
             self._stop.set()
         elif what == "download":
             self.download()
-        elif self.songs is None or self._moving:
+        elif self._library is None or self._moving:
             return
         elif what in _JOBS:
             if what == "song":
@@ -358,7 +369,7 @@ class App:
             self.record()
         elif what == "answer":
             self.session.answer(take, asked.get("answer"))
-        elif what == "keep" and self.session.status(take) in ("short", "kept", "failed") and (raw := self.songs.incoming / take).exists():
+        elif what == "keep" and take and self.session.status(take) in ("short", "kept", "failed") and (raw := self.songs.incoming / take).exists():
             self._file(raw)
             self.count_waiting()
         elif what == "file-waiting":
@@ -555,7 +566,7 @@ class App:
         try:
             source = lib.fingerprint(path)
             before = self._added.get(source)
-            if source in filed or before and self.session.status(before) not in ("failed", "skipped", None):
+            if source in filed or (before and self.session.status(before) not in ("failed", "skipped", None)):
                 return "already filed"
             if in_folder:
                 if source in passed_over:
@@ -653,7 +664,8 @@ class App:
     def _keep(self, title: str, followed: tuple, tab: bool) -> None:
         listener = Referring(self.say, title)
         try:
-            originals.keep(self.songs, title, *followed, self.settings.genius_token, listener)
+            sung, contour, stems, source, shown, name = followed
+            originals.keep(self.songs, title, sung, contour, stems, source, shown, name, self.settings.genius_token, listener)
             if tab:
                 said, why = originals.find_on_songsterr(self.songs, title, self.songs.original(title).contour, None, listener)
                 listener.notes.append(_in_app(said) if said else f"No tab: {why.rstrip('.')}.")
@@ -931,9 +943,9 @@ class App:
 
     def _why_stay(self, old: Path, new: Path, move: bool | None) -> dict | None:
         """Why the library can't go to another folder (yet)."""
-        if self._recording and self._recording.is_alive() or any(
+        if (self._recording and self._recording.is_alive()) or any(
                 take["status"] in ("short", "waiting", "filing", "question", "unsure") for take in self.session.takes()
-                ) or self._adding or self._referring or self._server and self._server.sing.recording:
+                ) or self._adding or self._referring or (self._server and self._server.sing.recording):
             return {"why": "Zong is still working on a take or an original. Change the folder once it's done."}
         if not lib.contents(old):
             return None
@@ -965,7 +977,7 @@ class App:
         if self._recording:
             self._recording.join()  # the take is kept
         self.session.stop()  # a question left unanswered: the take waits to be filed
-        if self.filer and self.filer.is_alive():
+        if self._files and self._files.is_alive():
             while True:  # those not begun wait to be filed too
                 try:
                     self.filer.takes.get_nowait()
