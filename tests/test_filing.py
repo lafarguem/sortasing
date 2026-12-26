@@ -422,3 +422,12 @@ def test_a_recording_from_a_folder_can_be_skipped_with_the_arrow_keys(zong, tmp_
 
     assert result.exit_code == 0, result.output
     assert "you skipped it (1)" in text(result) and zong.library.unsorted() == [] and zong.library.songs() == {}
+
+
+@pytest.mark.parametrize("name", ["Unsorted", " unsorted", "UNSORTED"])
+def test_a_song_named_unsorted_is_none(zong, name):
+    from zong import filing
+
+    assert filing.choice_named(name, zong.library).song is None
+    named = filing._choice_for(genius.Candidate("Unsorted", "The Originals", 7), zong.library)
+    assert named.song == "Unsorted (The Originals)"

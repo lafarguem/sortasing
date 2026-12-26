@@ -7,7 +7,7 @@ import queue
 import threading
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import IO
@@ -222,6 +222,8 @@ def _choice_for(candidate: genius.Candidate, songs: Library) -> Choice:
     """File under your existing folder for this song if there is one, even if you named it differently."""
     song = (songs.song_for_genius_id(candidate.genius_id) or songs.find_song(candidate.title)
             or lib.folder_name(candidate.title))
+    if lib.is_unsorted(song):  # a song that's really called that
+        song = lib.folder_name(f"{candidate.title} ({candidate.artist})")
     return Choice(song, candidate.genius_id, candidate.artist)
 
 
@@ -240,7 +242,9 @@ def song_options(ranked: list[tuple[str, float]], suggestion: genius.Candidate |
 
 
 def choice_named(name: str, songs: Library) -> Choice:
-    """The song you typed: one of yours however it's typed, a new one, or Unsorted if you typed nothing."""
+    """The song you typed: one of yours however it's typed, a new one, or Unsorted if you typed that, or nothing."""
+    if lib.is_unsorted(name):
+        return Choice(None)
     return Choice(songs.find_song(name) or lib.folder_name(name) or None)
 
 
@@ -286,7 +290,7 @@ def _wanted(session: phone.Session, take: str) -> Callable[[], None]:
 
 
 def recover(songs: Library) -> IO | None:
-    """Puts back among the takes waiting to be filed those that a Filer was stopped while filing. Only when no
+    """Puts back among the takes waiting to be filed those that a Zong was stopped while filing, or recording. Only when no
     other Zong (`zong serve`, the app) has one running on this library, whose take in hand would be taken from
     it: that's told by a lock, held for as long as what's returned stays open."""
     lock = (songs.incoming / lib.LOCK).open("w")
@@ -295,9 +299,27 @@ def recover(songs: Library) -> IO | None:
     except OSError:
         lock.close()
         return None
-    for stuck in songs.incoming.glob("*.wav.filing"):
-        stuck.rename(stuck.with_suffix(""))
+    songs.recover()
     return lock
+
+
+@dataclass
+class Sent:
+    """A take a page sent, or one recorded in the app, for a Filer to file."""
+    raw: Path
+    heard: Heard | None = None  # once listened to, if its song isn't clear: it's asked once the others are filed
+    ranked: list[tuple[str, float]] = field(default_factory=list)
+    candidates: list[genius.Candidate] | None = None
+    options: list[tuple[Choice, str, str]] | None = None  # once it's asked
+
+    @property
+    def id(self) -> str:
+        return self.raw.name
+
+    @property
+    def filing(self) -> Path:
+        """What it's called meanwhile: it isn't waiting, so `zong add` leaves it be."""
+        return self.raw.with_name(f"{self.raw.name}.filing")
 
 
 @dataclass
@@ -308,109 +330,159 @@ class Found:
     recorded: datetime
     source: str  # its lib.fingerprint()
     heard: Heard | None = None  # once listened to, if its song isn't clear: it's asked once the others are filed,
+    ranked: list[tuple[str, float]] = field(default_factory=list)
     candidates: list[genius.Candidate] | None = None  # which may make it clear, without asking Genius again
+    options: list[tuple[Choice, str, str]] | None = None  # once it's asked
+
+
+class _Takes(queue.Queue):
+    """Those to file. A new one isn't held up by a question left unanswered: the session is woken from it."""
+
+    def __init__(self, session: phone.Session):
+        super().__init__()
+        self._session = session
+
+    def put(self, *args, **kwargs) -> None:
+        super().put(*args, **kwargs)
+        self._session.wake()
 
 
 class Filer(threading.Thread):
     """Files the takes a page sends, one at a time, in the order they came (each can help recognize the next), and
-    the recordings Found."""
+    the recordings Found. Those whose song isn't clear are asked about once there's nothing else to file."""
 
     def __init__(self, songs: Library, settings: config.Config, session: phone.Session, language: str | None,
                  listener: Listener):
         super().__init__(daemon=True)  # a second Ctrl+C mustn't wait for it
         self.songs, self.settings, self.session = songs, settings, session
         self.language, self.listener = language, listener
-        self.takes: queue.Queue[Path | Found | None] = queue.Queue()
+        self.takes: queue.Queue[Path | Found | None] = _Takes(session)
         self.busy = False
 
     def run(self) -> None:
-        unsure: deque[Found] = deque()
+        unsure: deque[Sent | Found] = deque()
         while True:
             try:
-                raw = self.takes.get(block=not unsure)
+                given = self.takes.get(block=not unsure)
+                if given is None:
+                    break
+                take, new = Sent(given) if isinstance(given, Path) else given, True
             except queue.Empty:
-                raw = unsure.popleft()
-            if raw is None:
-                break
+                take, new = unsure.popleft(), False
             self.busy = True
             try:
-                if not isinstance(raw, Found):
-                    file_sent(raw, self.songs, self.settings, self.session, self.language, self.listener)
-                elif not file_found(raw, self.songs, self.settings, self.session, self.language, self.listener):
-                    unsure.append(raw)
+                file = file_found if isinstance(take, Found) else file_sent
+                if not file(take, self.songs, self.settings, self.session, self.language, self.listener,
+                            lambda: not self.takes.empty()):
+                    if new:
+                        unsure.append(take)
+                    else:  # it's being asked: it's the first to go back to
+                        unsure.appendleft(take)
             finally:
                 self.busy = False
-        for found in unsure:
-            found.heard.take.unlink(missing_ok=True)
+        for take in unsure:
+            if take.heard:
+                take.heard.take.unlink(missing_ok=True)
+            if isinstance(take, Sent) and take.filing.exists():
+                _put_back(take, self.session)
 
 
-def file_sent(raw: Path, songs: Library, settings: config.Config, session: phone.Session,
-              language: str | None, listener: Listener) -> None:
+def _put_back(sent: Sent, session: phone.Session) -> None:
+    """It waits to be filed another time."""
+    sent.filing.rename(sent.raw)
+    session.update(sent.id, status="kept", options=None, path=str(sent.raw))
+
+
+def file_sent(raw: Path | Sent, songs: Library, settings: config.Config, session: phone.Session,
+              language: str | None, listener: Listener, others: Callable[[], bool] = lambda: False) -> bool:
     """File a take a page sent, asking the page which song it is when that isn't clear. If it can't be filed,
-    it's left waiting to be filed (by `zong add`, or the next `zong serve`)."""
-    take, filing = raw.name, raw.with_name(raw.name + ".filing")  # meanwhile not waiting: `zong add` leaves it be
+    it's left waiting to be filed (by `zong add`, or the next `zong serve`). False if its song isn't clear and there
+    are `others` to file first: it's to be given again."""
+    sent = raw if isinstance(raw, Sent) else Sent(raw)
+    take, filing, first = sent.id, sent.filing, sent.heard is None
+    if first:
+        try:
+            sent.raw.rename(filing)
+        except FileNotFoundError:
+            if session.status(take):  # not deleted
+                session.update(take, status="failed", error="it was filed on your Mac already, by zong add")
+            return True
+    if sent.options is None:
+        session.update(take, status="filing", path=str(filing))
+    go_on, later = _wanted(session, take), False
     try:
-        raw.rename(filing)
-    except FileNotFoundError:
-        if session.status(take):  # not deleted
-            session.update(take, status="failed", error="it was filed on your Mac already, by zong add")
-        return
-    session.update(take, status="filing", path=str(filing))
-    heard, go_on = None, _wanted(session, take)
-    try:
-        recorded = raw_time(raw)
-        listener.filing_sent(recorded)
+        go_on()
         note = songs.noted(filing)
+        if first:
+            recorded = raw_time(sent.raw)
+            listener.filing_sent(recorded)
+            sent.heard = (heard_there(filing, recorded, note.heard, songs, format_chosen(sent.raw)) if note.heard else
+                          listen(filing, recorded, songs, language, True, listener, format_chosen(sent.raw), go_on=go_on,
+                                 progress=lambda share: session.progress(take, share)))
         if note.heard:
-            heard = heard_there(filing, recorded, note.heard, songs, format_chosen(raw))
             choice = choice_named(note.song or "", songs)
             choice.genius_id, choice.artist = note.heard.get("genius_id"), note.heard.get("artist")
+        elif note.song:
+            choice = Choice(note.song)
+        elif sent.options is not None:
+            choice = _asked(sent, session, songs)
         else:
-            heard = listen(filing, recorded, songs, language, True, listener, format_chosen(raw), go_on=go_on,
-                           progress=lambda share: session.progress(take, share))
-            choice, ranked, candidates = ((Choice(note.song), [], []) if note.song else
-                                          recognize(heard.lines, songs, settings.genius_token, listener))
-        if choice is None:
-            choice = _asked(take, ranked, candidates, songs, session, listener)
+            choice, sent.ranked, sent.candidates = recognize(sent.heard.lines, songs, settings.genius_token,
+                                                             listener if first else Listener(), sent.candidates)
+            if choice is None and others():
+                later = True
+                session.update(take, status="unsure")
+                return False
+            choice = choice or _ask(sent, songs, session, listener)
         go_on()
-        filed = save(heard, choice, songs, listener, lib.fingerprint(filing), note)
+        filed = save(sent.heard, choice, songs, listener, lib.fingerprint(filing), note)
+    except phone.Woken:
+        later = True
+        return False
     except _Stopped:
-        filing.rename(raw)
-        session.update(take, status="kept", path=str(raw))
-        return
+        _put_back(sent, session)
+        return True
     except _Deleted:
-        filing.rename(raw)
+        filing.rename(sent.raw)
         try:
-            songs.discard(raw)
+            songs.discard(sent.raw)
         except OSError as e:
-            session.update(take, status="failed", options=None, dropped=None, path=str(raw), error=f"{e}. {session.waits}")
-            return
+            session.update(take, status="failed", options=None, dropped=None, path=str(sent.raw), error=f"{e}. {session.waits}")
+            return True
         if not session.dropped(take):  # else that's been said
             listener.deleted()
         session.remove(take)
-        return
+        return True
     except Exception as e:  # whatever it was, the take isn't lost
-        filing.rename(raw)
-        session.update(take, status="failed", path=str(raw), error=f"{e}. {session.waits}")
+        filing.rename(sent.raw)
+        session.update(take, status="failed", options=None, path=str(sent.raw), error=f"{e}. {session.waits}")
         listener.filing_failed(str(e))
-        return
+        return True
     finally:
-        if heard:
-            heard.take.unlink(missing_ok=True)  # if it wasn't filed
+        if sent.heard and not later:
+            sent.heard.take.unlink(missing_ok=True)  # if it wasn't filed
     songs.forget(filing)
     if session.dropped(take):  # as it was being saved
         songs.delete_take(filed.song, filed.path.name)
         session.remove(take)
-        return
-    session.update(take, status="filed", path=str(filed.path), result=report(filed, config.load().marks()))
+        return True
+    session.update(take, status="filed", path=str(filed.path), result=report(filed, config.marks_now(settings)))
+    return True
 
 
-def _asked(take: str, ranked: list[tuple[str, float]], candidates: list[genius.Candidate], songs: Library,
-           session: phone.Session, listener: Listener) -> Choice | None:
-    """Which song the page says the take is. None if it's to be skipped (only one that's "optional")."""
-    options = song_options(ranked, candidates[0] if candidates else None, songs)
+def _ask(take: Sent | Found, songs: Library, session: phone.Session, listener: Listener) -> Choice | None:
+    """Asks the page which song the take is: see _asked()."""
+    candidates = take.candidates
+    take.options = song_options(take.ranked, candidates[0] if candidates else None, songs)
     listener.asking()
-    if (answer := session.ask(take, [f"{name} ({where})" for _, name, where in options])) is None:
+    return _asked(take, session, songs)
+
+
+def _asked(take: Sent | Found, session: phone.Session, songs: Library) -> Choice | None:
+    """Which song the page says the take is, of its options or not. None if it's to be skipped (only one that's "optional").
+    Raises phone.Woken if there are others to file first."""
+    options = take.options or []
+    if (answer := session.ask(take.id, [f"{name} ({where})" for _, name, where in options])) is None:
         raise _Stopped
     if "delete" in answer:
         raise _Deleted
@@ -420,36 +492,43 @@ def _asked(take: str, ranked: list[tuple[str, float]], candidates: list[genius.C
             else Choice(None) if "unsorted" in answer else choice_named(answer["name"], songs))
 
 
-def file_found(found: Found, songs: Library, settings: config.Config, session: phone.Session,
-               language: str | None, listener: Listener) -> bool:
-    """File a recording you already have. False if its song isn't clear: given again, that's asked."""
+def file_found(found: Found, songs: Library, settings: config.Config, session: phone.Session, language: str | None,
+               listener: Listener, others: Callable[[], bool] = lambda: False) -> bool:
+    """File a recording you already have. False if its song isn't clear, or while it's asked if there are `others` to file:
+    it's to be given again."""
     first, go_on = found.heard is None, _wanted(session, found.id)
-    session.update(found.id, status="filing")
+    if found.options is None:
+        session.update(found.id, status="filing")
     try:
         go_on()
         if first:
             found.heard = listen(found.path, found.recorded, songs, language, True, listener, go_on=go_on,
                                  progress=lambda share: session.progress(found.id, share))
-        choice, ranked, candidates = recognize(found.heard.lines, songs, settings.genius_token, listener,
-                                               found.candidates)
-        if choice is None and first:
-            found.candidates = candidates
-            session.update(found.id, status="unsure")
-            return False
-        choice = choice or _asked(found.id, ranked, candidates, songs, session, listener)
+        if found.options is not None:
+            choice = _asked(found, session, songs)
+        else:
+            choice, found.ranked, found.candidates = recognize(found.heard.lines, songs, settings.genius_token, listener,
+                                                               found.candidates)
+            if choice is None and (first or others()):
+                session.update(found.id, status="unsure")
+                return False
+            choice = choice or _ask(found, songs, session, listener)
         go_on()
         if choice is None:
             songs.remember_skipped(found.source, found.path, "you skipped it")
             session.update(found.id, status="skipped")
         else:
             filed = save(found.heard, choice, songs, listener, found.source)
-            session.update(found.id, status="filed", path=str(filed.path), result=report(filed, settings.marks()))
+            session.update(found.id, status="filed", path=str(filed.path),
+                           result=report(filed, config.marks_now(settings)))
+    except phone.Woken:
+        return False
     except _Deleted:  # yours is left where it is
         session.remove(found.id)
     except _Stopped:
         session.update(found.id, status="unsure")
     except Exception as e:
-        session.update(found.id, status="failed", error=f"{str(e).splitlines()[-1] if str(e) else type(e).__name__}")
+        session.update(found.id, status="failed", options=None, error=f"{str(e).splitlines()[-1] if str(e) else type(e).__name__}")
         listener.filing_failed(str(e))
     if found.heard:
         found.heard.take.unlink(missing_ok=True)  # if it wasn't filed

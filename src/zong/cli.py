@@ -206,7 +206,7 @@ def rec(
     """Record a take, recognize the song, and file it."""
     import sounddevice as sd
 
-    from zong.recorder import record
+    from zong.recorder import MicrophoneLost, record
 
     settings = _settings()
     take_format = settings.take_format if lossless is None else "m4a" if lossless else "mp3"
@@ -217,6 +217,9 @@ def rec(
     recording = raw.with_suffix(".recording")  # not waiting to be filed until it's finished
     try:
         record(recording, console, int(device) if device and device.isdigit() else device, channels, auto_stop)
+    except MicrophoneLost:
+        console.print(f"[red]“{escape(device or 'Your default microphone')}” stopped sending sound, so the recording ended "
+                      "there.[/red] What came before is kept.")
     except (ValueError, sd.PortAudioError) as e:  # no such device, or it can't record that way (e.g. --channels)
         console.print(f"[red]Can't record from “{escape(device or 'your default microphone')}”: {escape(str(e))}."
                       "[/red] Plug it in, or pick another microphone with `zong init` or --device.")
@@ -259,6 +262,7 @@ def add(
     """
     settings = _settings()
     songs = Library(library or Path(settings.library), settings.take_format)
+    lock = None if paths else filing.recover(songs)  # noqa: F841 (held until this stops)
     recordings = filing.recordings(paths, songs) if paths else filing.waiting(songs)
     if not recordings and not paths:
         console.print("No takes are waiting to be filed. To file recordings you have: zong add ~/Downloads/memo.m4a")

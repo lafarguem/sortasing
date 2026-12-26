@@ -871,3 +871,61 @@ def test_a_take_the_trash_refuses_is_kept_and_the_next_ones_still_filed(app, zon
     app.do({"do": "answer", "take": app.window.last("takes")["takes"][0]["id"], "answer": {"delete": True}})
     app.window.wait(lambda: app.window.status() == "failed")
     assert len(zong.library.waiting()) == 1 and not app.window.last("done") and app.filer.is_alive()
+
+
+def test_a_take_whose_song_isnt_clear_doesnt_hold_up_the_next(app, zong, tone, rng, tmp_path):
+    add_take(zong.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), mishear(SONGS["Harbor Lights"], 0.3, rng))
+    zong.heard = ["la la la"]
+    record(app)
+    app.window.wait(lambda: app.window.status() == "question")
+    asked = app.window.last("takes")["takes"][0]["id"]
+
+    zong.heard = mishear(SONGS["Harbor Lights"], 0.2, rng)
+    raw = zong.library.incoming / "2026-09-22_18-30-00.wav"
+    shutil.copy(app.mic, raw)
+    app.session.add(raw, datetime(2026, 9, 22, 18, 30), 25, "waiting")
+    app.filer.takes.put(raw)
+    statuses = lambda: {take["id"]: take["status"] for take in app.window.last("takes")["takes"]}
+    app.window.wait(lambda: statuses() == {asked: "question", raw.name: "filed"})
+
+    app.do({"do": "answer", "take": asked, "answer": {"name": "Gravel Road"}})
+    app.window.wait(lambda: statuses()[asked] == "filed")
+    assert sorted(zong.library.songs()) == ["Gravel Road", "Harbor Lights"] and not zong.library.waiting()
+
+
+def test_a_damaged_take_doesnt_keep_the_others_from_being_rated(app, zong, tone, monkeypatch):
+    for day in (1, 2):
+        add_take(zong.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, day, 20, 0), ["la la"])
+    damaged = zong.library.songs()["Harbor Lights"][0]
+    rate = desktop.feedback.rate
+
+    def rating(songs, takes, *more, **how):
+        if takes[0].path == damaged:
+            raise desktop.audio.AudioError("Invalid data found")
+        return rate(songs, takes, *more, **how)
+
+    monkeypatch.setattr(desktop.feedback, "rate", rating)
+    app.do({"do": "song", "title": "Harbor Lights"})
+    app.window.wait(lambda: app.window.last("song") and app.window.last("song")["takes"][1]["rated"])
+    assert damaged.name in app.window.last("error")["text"]
+
+
+def test_rating_settings_that_contradict_each_other_are_said_and_the_usual_ones_used(zong):
+    config.PATH.write_text(f'library = "{zong.library.root}"\npitch_best_cents = 40.0\n')
+    app = desktop.App(window := Window())
+    app.open()
+    window.wait(lambda: window.last("songs"))
+    assert "contradict each other" in window.last("error")["text"]
+    assert app.settings.pitch_best_cents == config.Config().pitch_best_cents
+    app.close()
+
+
+def test_a_microphone_lost_is_said_and_the_take_kept(app, zong, monkeypatch):
+    def unplugged(dest, *_):
+        shutil.copy(app.mic, dest)
+        raise recorder.MicrophoneLost
+
+    monkeypatch.setattr(recorder, "capture", unplugged)
+    app.do({"do": "record"})
+    app.window.wait(lambda: app.window.status() == "question")
+    assert "What came before is kept" in app.window.last("error")["text"]

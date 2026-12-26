@@ -4,6 +4,7 @@ as Genius writes them (lyrics()), to show while singing along (along.py).
 Genius's API finds songs but doesn't give their lyrics: those are read from the song's page on genius.com.
 """
 
+import http.client
 import json
 import urllib.error
 import urllib.parse
@@ -15,6 +16,10 @@ from zong import zong_core
 API = "https://api.genius.com/search"
 SONGS = "https://api.genius.com/songs"
 PAGE = "https://genius.com/songs"  # /<id> leads to the song's page
+
+
+# What a network that comes and goes makes of an answer: none, half of it (http.client's), or a login page's (ValueError).
+_CUT_OFF = (OSError, http.client.HTTPException, ValueError, KeyError)
 
 
 class GeniusError(Exception):
@@ -53,7 +58,7 @@ def _get(url: str, token: str) -> dict:
         if e.code == 401:
             raise InvalidToken("Genius rejected the access token; run `zong init` to change it") from None
         raise GeniusError(f"Genius search failed (HTTP {e.code})") from None
-    except (urllib.error.URLError, TimeoutError) as e:
+    except _CUT_OFF as e:
         raise GeniusError(f"Couldn't reach Genius ({getattr(e, 'reason', e)})") from None
 
 
@@ -67,7 +72,7 @@ def lyrics(genius_id: int) -> tuple[str, list[str]]:
             url, html = response.url, response.read(8 << 20).decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         raise GeniusError(f"Genius didn't give the lyrics (HTTP {e.code})") from None
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
+    except _CUT_OFF as e:
         raise GeniusError(f"Couldn't reach Genius ({getattr(e, 'reason', e)})") from None
     return url, zong_core.lyrics_in(html)
 

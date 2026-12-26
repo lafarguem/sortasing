@@ -275,7 +275,12 @@ def replayed(songs: Library, started: Callable[[str, int], None]) -> "replay.Ses
         started(title, number)
         return replay_of(title, number, len(takes), takes[number - 1], original, device="cpu")
 
-    return replay.Session(listed, prepare)
+    def version(title: str, number: int) -> object:
+        paths = songs.songs().get(title, [])
+        path = paths[number - 1] if 1 <= number <= len(paths) else None
+        return path, path and path.stat().st_mtime_ns, songs.original_changed(title)
+
+    return replay.Session(listed, prepare, version)
 
 
 def replay_notes(shown: "replay.Replay") -> list[str]:

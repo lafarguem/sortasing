@@ -1,3 +1,6 @@
+import socket
+import threading
+
 import pytest
 
 from zong import genius, zong_core
@@ -106,3 +109,18 @@ def test_a_songs_lyrics_are_read_from_its_page_without_its_headings():
     assert zong_core.lyrics_in(PAGE) == ["The harbor lights are low", "And I'm going home", "Oh, the tide (The tide)",
                                       "Carry me"]
     assert zong_core.lyrics_in("<html><body><p>Lyrics for this song have yet to be released.</p></body></html>") == []
+
+
+@pytest.mark.parametrize("answer", [b"", b"HTTP/1.1 200 OK\r\nContent-Length: 90\r\n\r\n{", b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n<html>"])
+def test_an_answer_cut_off_is_a_genius_error(monkeypatch, answer):
+    with socket.create_server(("127.0.0.1", 0)) as listening:
+        def reply():
+            connection, _ = listening.accept()
+            with connection:
+                connection.recv(4096)
+                connection.sendall(answer)
+
+        threading.Thread(target=reply, daemon=True).start()
+        monkeypatch.setattr(genius, "API", f"http://127.0.0.1:{listening.getsockname()[1]}/search")
+        with pytest.raises(genius.GeniusError):
+            genius.search("la la la", "token")

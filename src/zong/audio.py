@@ -1,10 +1,15 @@
 """Decoding, encoding and silence trimming, all through ffmpeg."""
 
+import fcntl
 import re
 import subprocess
 import tempfile
+import wave
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
+from typing import IO
 
 import numpy as np
 from mutagen import File, MutagenError
@@ -26,6 +31,50 @@ def _run(cmd: list[str]) -> bytes:
         raise AudioError("ffmpeg is not installed (brew install ffmpeg)") from None
     except subprocess.CalledProcessError as e:
         raise AudioError(e.stderr.decode(errors="replace").strip()) from None
+
+
+@contextmanager
+def held(path: Path) -> Iterator[IO[bytes]]:
+    """A new file for a recording, locked for as long as it's written: the lock goes with this process, however it ends,
+    which tells a recording that's going on from one that was cut short (cut_short())."""
+    with path.open("wb") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        yield file
+
+
+def cut_short(path: Path) -> bool:
+    """Whether nobody is writing this recording any more."""
+    with path.open("rb") as file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return False
+        return True
+
+
+class Recording:
+    """A take being recorded, in a 16-bit WAV that can be read whatever stops it."""
+
+    HEADER_BYTES = 44
+
+    def __init__(self, path: Path, channels: int, rate: int):
+        self._holding = held(path)
+        self._file = self._holding.__enter__()
+        self._wav = wave.open(self._file, "wb")
+        self._wav.setnchannels(channels)
+        self._wav.setsampwidth(2)
+        self._wav.setframerate(rate)
+
+    def write(self, samples: np.ndarray) -> None:
+        """Samples from -1 to 1."""
+        self._wav.writeframes((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())
+        self._file.flush()  # it's in the file even if Zong is killed now
+
+    def close(self) -> None:
+        try:
+            self._wav.close()
+        finally:
+            self._holding.__exit__(None, None, None)
 
 
 def load(path: Path, rate: int = SAMPLE_RATE, channels: int = 1,

@@ -6,10 +6,10 @@ Command-line flags and environment variables override them.
 import json
 import os
 import tomllib
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 
-from zong import rating, zong_core
+from zong import files, rating, zong_core
 
 PATH = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "zong" / "config.toml"
 DEFAULT_LIBRARY = "~/Music/Zong"
@@ -56,6 +56,11 @@ class Config:
     def consistent(self) -> bool:
         return zong_core.make_sense(self._marks())
 
+    def with_usual_marks(self) -> "Config":
+        """The same, rated by the usual marks: for when these are not consistent()."""
+        usual = Config()
+        return replace(self, **{name: getattr(usual, name) for name in MARKS})
+
     def _marks(self) -> zong_core.Marks:
         return zong_core.Marks(**{name: float(getattr(self, name)) for name in MARKS})
 
@@ -94,19 +99,26 @@ def load() -> Config:
     return today if today.consistent() else saved
 
 
+def marks_now(settings: Config) -> zong_core.Marks:
+    """What takes are rated by, as config.toml says now, or else `settings` if it has been made unusable meanwhile."""
+    try:
+        return load().marks()
+    except SystemExit:
+        return settings.marks()
+
+
 def save(config: Config) -> None:
     _bring()
     PATH.parent.mkdir(parents=True, exist_ok=True)
-    PATH.touch(mode=0o600, exist_ok=True)
-    PATH.chmod(0o600)  # it holds your Genius token
     defaults = Config()
     # Marks left at their defaults aren't saved, so that better defaults reach you.
     values = {f.name: getattr(config, f.name) for f in fields(Config)
               if not (f.name in (*MARKS, "phone") and getattr(config, f.name) == getattr(defaults, f.name))}
     # A JSON string is also a valid TOML string, as long as characters like 🎸 are written as they are:
     # JSON would escape them as surrogate pairs (\ud83c\udfb8), which TOML refuses.
-    PATH.write_text("".join(f"{key} = {json.dumps(value, ensure_ascii=False)}\n"
-                            for key, value in values.items() if value is not None))
+    files.replace_text(PATH, "".join(f"{key} = {json.dumps(value, ensure_ascii=False)}\n"
+                                     for key, value in values.items() if value is not None),
+                       mode=0o600)  # it holds your Genius token
 
 
 def change(settings: Config, given: dict) -> None:

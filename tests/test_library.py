@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from datetime import datetime
 
 import pytest
@@ -111,3 +113,56 @@ def test_only_a_song_with_nothing_of_yours_in_it_is_removed(tmp_path):
     (tmp_path / "lib" / "Harbor Lights" / "chords.txt").unlink()
     assert library.remove_song("Harbor Lights") and library.songs() == {}
     assert not library.remove_song("Harbor Lights") and not library.remove_song("..")
+
+
+def test_a_song_named_in_finder_is_found_however_its_accents_are_written(tmp_path, tone):
+    library = Library(tmp_path / "lib")
+    (library.root / "E\u0301te\u0301").mkdir(parents=True)  # "Été", as Finder writes it
+    folder, = library.songs()
+    assert library.find_song("\u00c9t\u00e9") == folder and library.find_song("\u00e9T\u00c9") == folder
+    assert library.add_song("\u00c9t\u00e9") == folder
+
+
+def test_what_is_written_is_whole_even_if_writing_fails(tmp_path, monkeypatch):
+    from zong import files
+
+    kept, link = tmp_path / "kept.json", tmp_path / "link.json"
+    kept.write_text("before")
+    link.symlink_to(kept)
+    files.replace_text(link, "after")
+    assert kept.read_text() == "after" and link.is_symlink()
+
+    monkeypatch.setattr(files.os, "replace", lambda *_: (_ for _ in ()).throw(OSError("full")))
+    with pytest.raises(OSError):
+        files.replace_text(kept, "half")
+    assert kept.read_text() == "after" and sorted(p.name for p in tmp_path.iterdir()) == ["kept.json", "link.json"]
+
+
+def test_a_take_cut_short_by_a_crash_waits_to_be_filed_but_not_one_still_recorded(tmp_path):
+    library = Library(tmp_path / "lib")
+    script = """
+import sys, time
+from pathlib import Path
+import numpy as np
+from zong.audio import Recording
+take = Recording(Path(sys.argv[1]), 1, 8000)
+if sys.argv[2] == "sound":
+    take.write(np.full(8000, 0.3, np.float32))
+print("on", flush=True)
+time.sleep(60)
+"""
+    def recording(name, sound):
+        writer = subprocess.Popen([sys.executable, "-c", script, str(library.incoming / name), sound], stdout=subprocess.PIPE)
+        assert writer.stdout.readline() == b"on\n"
+        return writer
+
+    writers = [recording("2026-09-22_18-30-00.m4a.recording", "sound"), recording("2026-09-22_18-40-00.recording", "nothing")]
+    library.recover()
+    assert library.waiting() == [] and len(list(library.incoming.iterdir())) == 2
+    for writer in writers:
+        writer.kill()
+        writer.wait()
+    library.recover()
+    take, = library.waiting()
+    assert [p.name for p in library.incoming.iterdir()] == ["2026-09-22_18-30-00.m4a.wav"]
+    assert abs(audio.seconds(take) - 1) < 0.01

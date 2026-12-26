@@ -122,22 +122,25 @@ class Session:
     """Replaying takes from `zong serve`'s page: the songs and takes it can pick (`songs()`: [{"title", "takes":
     [when each was recorded, oldest first]}…]), and one of them laid along its melody (`prepare(title, number)`,
     which raises ValueError for a take that isn't there) when the page asks for it. One at a time; the latest few
-    are kept, as the page asks for what to draw, then for the take itself, and may come back to it."""
+    are kept, as the page asks for what to draw, then for the take itself, and may come back to it: until `version(title,
+    number)` changes, as numbers do once a take is deleted."""
 
     KEPT = 3
 
-    def __init__(self, songs: Callable[[], list[dict]], prepare: Callable[[str, int], Replay]):
-        self.songs, self._prepare = songs, prepare
-        self._ready: dict[tuple[str, int], Replay] = {}
+    def __init__(self, songs: Callable[[], list[dict]], prepare: Callable[[str, int], Replay],
+                 version: Callable[[str, int], object] = lambda title, number: None):
+        self.songs, self._prepare, self._version = songs, prepare, version
+        self._ready: dict[tuple[str, int, object], Replay] = {}
         self._lock = threading.Lock()
 
     def take(self, title: str, number: int) -> Replay:
         with self._lock:
-            if (title, number) not in self._ready:
-                self._ready[title, number] = self._prepare(title, number)
+            asked = title, number, self._version(title, number)
+            if asked not in self._ready:
+                self._ready[asked] = self._prepare(title, number)
                 for oldest in list(self._ready)[:-self.KEPT]:
                     del self._ready[oldest]
-            return self._ready[title, number]
+            return self._ready[asked]
 
 
 class Server(ThreadingHTTPServer):

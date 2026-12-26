@@ -32,7 +32,6 @@ while you sing: then what the microphone sends is a take of that song, marked as
 """
 
 import threading
-import wave
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -40,7 +39,7 @@ from pathlib import Path
 
 import numpy as np
 
-from zong import zong_core
+from zong import audio, zong_core
 from zong.library import Library, Note
 
 CONTOUR_HOP = 0.02  # the original's melody is kept every 20 ms
@@ -144,20 +143,17 @@ class Recording:
     """A take of `song` as it's sung along to, kept among those waiting to be filed."""
 
     def __init__(self, songs: Library, song: str, rate: int):
-        self.started, self._songs, self._song = datetime.now(), songs, song
+        self.started = datetime.now()
         self._raw = songs.raw_path(self.started)
         self._recording = self._raw.with_suffix(".recording")  # not waiting to be filed until it's finished
-        self._wav = wave.open(str(self._recording), "wb")
-        self._wav.setnchannels(1)
-        self._wav.setsampwidth(2)
-        self._wav.setframerate(rate)
+        songs.note(self._raw, Note(song, sung_along=True))  # first, so it's known even if this is cut short
+        self._take = audio.Recording(self._recording, 1, rate)
 
     def write(self, samples: np.ndarray) -> None:
-        self._wav.writeframes((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())
+        self._take.write(samples)
 
     def finish(self) -> Path:
-        self._wav.close()
-        self._songs.note(self._raw, Note(self._song, sung_along=True))
+        self._take.close()
         return self._recording.rename(self._raw)
 
 

@@ -49,7 +49,7 @@ from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 import numpy as np
 
-from zong import audio, config, tuner, zong_core
+from zong import audio, config, files, tuner, zong_core
 from zong.config import Config
 from zong.library import UNSORTED, Library, Note
 from zong.page import page
@@ -73,6 +73,10 @@ class Rejected(Exception):
     """A take that isn't kept: why, for the phone to say."""
 
 
+class Woken(Exception):
+    """Something else came before an answer did (Session.wake())."""
+
+
 class Session:
     """The takes the phone has sent since `zong serve` started, as its page shows them. Each has a "status":
     "kept" (to be filed later, by `zong add`), "waiting" (to be filed here), "filing", "question" (which song it is,
@@ -85,6 +89,7 @@ class Session:
         self._answers: dict[str, dict] = {}
         self._changed = threading.Condition()
         self._stopped = False
+        self._woken = False
 
     def add(self, raw: Path, started: datetime, seconds: float, status: str, song: str | None = None) -> str:
         """`song`: the one it's of, when that's known already."""
@@ -136,11 +141,16 @@ class Session:
 
     def ask(self, take: str, options: list[str]) -> dict | None:
         """Which song the take is, as answered on the phone: {"option": index}, {"name": typed} or {"unsorted":
-        True}, {"delete": True}, or for a take that's "optional" {"skip": True}. Waits for the answer; None if `zong serve` stops first."""
-        self.update(take, status="question", options=options)
+        True}, {"delete": True}, or for a take that's "optional" {"skip": True}. Waits for the answer; None if `zong serve` stops
+        first. Raises Woken if wake() is called first: it stays asked, and asking again gives the answer that came meanwhile."""
         with self._changed:
-            while take not in self._answers and not self._stopped:
+            if take not in self._answers:
+                self.update(take, status="question", options=options)
+            while take not in self._answers and not self._stopped and not self._woken:
                 self._changed.wait()
+            self._woken = False
+            if take not in self._answers and not self._stopped:
+                raise Woken
             answer = self._answers.pop(take, None)
         if answer != {"delete": True}:
             self.update(take, status="filing", options=None)
@@ -154,8 +164,16 @@ class Session:
                     _valid(answer, len(entry["options"])) or answer == {"delete": True} or entry.get("optional") and answer == {"skip": True}):
                 return False
             self._answers[take] = answer
+            # The Filer may be at another one: what's asked is over all the same.
+            self.update(take, status="waiting", options=None)
             self._changed.notify_all()
             return True
+
+    def wake(self) -> None:
+        """There's something else to do than wait for an answer (ask())."""
+        with self._changed:
+            self._woken = True
+            self._changed.notify_all()
 
     def stop(self) -> None:
         with self._changed:
@@ -251,8 +269,7 @@ def credentials(folder: Path) -> tuple[Path, Path, str]:
                         "-subj", "/CN=Zong", "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True)
         key.chmod(0o600)
     if not secret.exists():
-        secret.write_text(secrets.token_urlsafe(16))
-        secret.chmod(0o600)
+        files.replace_text(secret, secrets.token_urlsafe(16), mode=0o600)
     return cert, key, secret.read_text().strip()
 
 
@@ -395,7 +412,8 @@ class Server(ThreadingHTTPServer):
                 recording = raw.with_suffix(".recording")
                 recording.touch()  # the name is taken
             try:
-                audio.to_wav(upload, recording)
+                with audio.held(recording):
+                    audio.to_wav(upload, recording)
             except BaseException:
                 recording.unlink(missing_ok=True)
                 raise

@@ -12,7 +12,9 @@ import re
 import shutil
 import subprocess
 import tempfile
-from contextlib import suppress
+import unicodedata
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -21,7 +23,7 @@ from mutagen import MutagenError
 from mutagen.id3 import ID3, TALB, TDRC, TIT2, TXXX, ID3NoHeaderError
 from mutagen.mp4 import MP4, AtomDataType, MP4FreeForm
 
-from zong import audio, zong_core
+from zong import audio, files, zong_core
 from zong.melody import Melody
 from zong.rating import Metrics
 
@@ -181,6 +183,16 @@ def folder_name(name: str) -> str:
     return " ".join(re.sub(r"[/:\\]", "-", name).split()).strip(" .")
 
 
+def alike(name: str) -> str:
+    """What two names of the same song have in common, however they're typed: Finder writes "é" as an "e" and its accent."""
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFC", name).casefold())
+
+
+def is_unsorted(name: str) -> bool:
+    """Whether that's what the takes of no song go under: no song can be called that."""
+    return alike(folder_name(name)) == alike(UNSORTED)
+
+
 def take_time(path: Path) -> datetime | None:
     try:
         return datetime.strptime(path.stem[:16], _STAMP)
@@ -259,13 +271,27 @@ class Library:
             raw, n = self.incoming / f"{started:{RAW_STAMP}}_{n}{chosen}.wav", n + 1
         return raw
 
+    def recover(self) -> None:
+        """Puts among the takes waiting to be filed those that a Zong was stopped while filing, or while recording. Those
+        still being recorded are left alone."""
+        for stuck in self.incoming.glob("*.wav.filing"):
+            stuck.rename(stuck.with_suffix(""))
+        for path in self.incoming.glob("*.recording"):
+            if not audio.cut_short(path):
+                continue
+            if path.stat().st_size > audio.Recording.HEADER_BYTES:
+                path.rename(path.with_suffix(".wav"))
+            else:
+                path.unlink()
+                self._note(path.with_suffix(".wav")).unlink(missing_ok=True)
+
     def waiting(self) -> list[Path]:
         """Raw recordings that couldn't be filed (e.g. filing crashed), oldest first."""
         return sorted((self.root / _INCOMING).glob("*.wav"))
 
     def note(self, raw: Path, note: Note) -> None:
         """Keeps what's known of a raw recording before it's listened to, beside it, until it's filed."""
-        self._note(raw).write_text(json.dumps(asdict(note), ensure_ascii=False))
+        files.replace_text(self._note(raw), json.dumps(asdict(note), ensure_ascii=False))
 
     def noted(self, raw: Path) -> Note:
         """What note() kept, without its song if you don't have it anymore (unless the phone app sorted it: it may be new)."""
@@ -329,7 +355,7 @@ class Library:
             entries = {}
         entries[source] = {"reason": reason, "file": str(path)}
         self.root.mkdir(parents=True, exist_ok=True)
-        file.write_text(json.dumps(entries, ensure_ascii=False, indent=1))
+        files.replace_text(file, json.dumps(entries, ensure_ascii=False, indent=1))
 
     def takes(self) -> list[Take]:
         return [_read(path, song) for song, paths in self.songs().items() for path in paths]
@@ -353,7 +379,7 @@ class Library:
         if song := self.find_song(name):
             return song
         song = folder_name(name)
-        if not song or song.casefold() == UNSORTED.casefold():
+        if not song or is_unsorted(song):
             raise ValueError("A song can't be called that.")
         (self.root / song).mkdir(parents=True)
         if artist:
@@ -364,7 +390,7 @@ class Library:
         """Takes away a song with no takes, and its original. Whether it did: not if anything else is in its folder."""
         folder = self.root / song
         ours = {_ABOUT, _ORIGINAL, _BAND, _VOICE, *_FINDER_FILES}
-        if song not in self.songs() or any(p.name not in ours for p in folder.iterdir()):
+        if song not in self.songs() or any(p.name not in ours and not files.left_over(p) for p in folder.iterdir()):
             return False
         for path in folder.iterdir():
             path.unlink()
@@ -377,7 +403,7 @@ class Library:
         for path in takes:
             self._save_tag(path, _ARTIST, artist)
         if not takes:
-            (self.root / song / _ABOUT).write_text(json.dumps({"artist": artist}, ensure_ascii=False))
+            files.replace_text(self.root / song / _ABOUT, json.dumps({"artist": artist}, ensure_ascii=False))
 
     def _save_tag(self, path: Path, desc: str, text: str) -> None:
         tags = _Tags(path)
@@ -409,18 +435,27 @@ class Library:
                      contour: list[float | None] | None = None, stems=None) -> None:
         """With `contour` and `stems` (isolate.Stems), the recording is kept too, its singer apart from the rest,
         to sing along to."""
-        from zong import audio
-
         data = {"file": file, "added": f"{datetime.now():%Y-%m-%dT%H:%M}", "melody": json.loads(melody.to_json())}
         if title:
             data["title"] = title
-        for name in (_BAND, _VOICE):  # an earlier original's
-            (self.root / song / name).unlink(missing_ok=True)
         if contour and stems is not None:
             data["contour"] = contour
-            audio.save_mp3(stems.accompaniment, stems.rate, self.root / song / _BAND)
-            audio.save_mp3(stems.vocals, stems.rate, self.root / song / _VOICE)
+            with self._parts(song) as (band, voice):
+                audio.save_mp3(stems.accompaniment, stems.rate, band)
+                audio.save_mp3(stems.vocals, stems.rate, voice)
+        else:
+            for name in (_BAND, _VOICE):  # an earlier original's
+                (self.root / song / name).unlink(missing_ok=True)
         self._write_original(song, data)
+
+    @contextmanager
+    def _parts(self, song: str) -> Iterator[list[Path]]:
+        """Where to make an original's band and voice: the ones there stay until both are ready."""
+        with tempfile.TemporaryDirectory() as folder:
+            made = [Path(folder) / name for name in (_BAND, _VOICE)]
+            yield made
+            for new in made:
+                shutil.move(new, self.root / song / new.name)
 
     def original_data(self, song: str) -> dict | None:
         """All that's kept of its original but its recording, as it's written."""
@@ -432,21 +467,16 @@ class Library:
     def take_original(self, song: str, data: dict, band: Path, voice: Path) -> None:
         """An original set in the phone app (original_data()), with its recording: the song without its singer, and its
         singer alone. Raises audio.AudioError if that can't be played, ValueError if it isn't one."""
-        from zong import audio
-
         if not (isinstance(data.get("melody"), dict) and isinstance(data.get("contour"), list) and Melody.from_json(json.dumps(data["melody"]))):
             raise ValueError("it has no melody")
         str(data["file"]), datetime.fromisoformat(data["added"])
-        with tempfile.TemporaryDirectory() as folder:  # the ones there stay until both are ready
-            made = [Path(folder) / name for name in (_BAND, _VOICE)]
-            for part, new in zip((band, voice), made):
+        with self._parts(song) as made:
+            for part, new in zip((band, voice), made, strict=True):
                 audio.to_mp3(part, new)
-            for new in made:
-                shutil.move(new, self.root / song / new.name)
         self._write_original(song, data)
 
     def _write_original(self, song: str, data: dict) -> None:
-        (self.root / song / _ORIGINAL).write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+        files.replace_text(self.root / song / _ORIGINAL, json.dumps(data, ensure_ascii=False, separators=(",", ":")))
 
     def set_tab(self, song: str, tab: dict | None) -> None:
         """The song's melody as a tab writes it: {"file", "track", "notes": [[start, end (in the original
@@ -492,8 +522,8 @@ class Library:
         return True
 
     def find_song(self, name: str) -> str | None:
-        wanted = folder_name(name).casefold()
-        return next((song for song in self.songs() if song.casefold() == wanted), None)
+        wanted = alike(folder_name(name))
+        return next((song for song in self.songs() if alike(song) == wanted), None)
 
     def song_for_genius_id(self, genius_id: int) -> str | None:
         return next((t.song for t in self.takes() if t.genius_id == genius_id), None)

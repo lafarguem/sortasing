@@ -3,6 +3,7 @@ import time
 import wave
 
 import numpy as np
+import pytest
 from rich.console import Console
 
 from zong import recorder
@@ -44,3 +45,19 @@ def test_auto_stop_after_silence_writes_the_whole_take(tmp_path, monkeypatch):
         first = np.frombuffer(wav.readframes(10), "<i2")
     assert 1.4 < seconds < 2.5
     assert first[0] == round(0.3 * 32767)
+
+
+def test_a_microphone_that_goes_away_ends_the_take_and_keeps_what_came_before(tmp_path, monkeypatch):
+    class Unplugged(FakeStream):
+        def _feed(self):
+            for _ in range(20):
+                self.callback(np.full((RATE // 100, 1), 0.3, np.float32), RATE // 100, None, None)
+
+    monkeypatch.setattr(recorder.sd, "InputStream", Unplugged)
+    monkeypatch.setattr(recorder.sd, "query_devices", lambda device, kind: {"default_samplerate": RATE})
+    monkeypatch.setattr(recorder, "LOST_AFTER", 0.3)
+    dest = tmp_path / "take.wav"
+    with pytest.raises(recorder.MicrophoneLost):
+        recorder.capture(dest, None, 1, lambda: False, lambda seconds, db: None)
+    with wave.open(str(dest)) as wav:
+        assert wav.getnframes() == 20 * (RATE // 100)

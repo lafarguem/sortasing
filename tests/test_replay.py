@@ -179,3 +179,11 @@ def test_a_take_kept_as_apple_lossless_is_played_as_an_mp3(tone, tmp_path):
     (tmp_path / "played.mp3").write_bytes(played)
     assert len(audio.load(tmp_path / "played.mp3")) == pytest.approx(3 * audio.SAMPLE_RATE, rel=0.05)
     assert replay.listenable(tmp_path / "take.mp3") == (tmp_path / "take.mp3").read_bytes()
+
+
+def test_a_take_is_laid_again_once_its_number_is_anothers():
+    laid, version = [], ["a"]
+    session = replay.Session(lambda: [], lambda title, number: laid.append(number) or len(laid), lambda title, number: version[0])
+    assert (session.take("Harbor Lights", 2), session.take("Harbor Lights", 2)) == (1, 1)
+    version[0] = "b"
+    assert session.take("Harbor Lights", 2) == 2

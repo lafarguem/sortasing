@@ -72,6 +72,8 @@ from dataclasses import asdict, fields
 from datetime import datetime
 from pathlib import Path
 
+from mutagen import MutagenError
+
 from zong import audio, config, feedback, filing, genius, library as lib, microphones, models, phone, shelf, songsterr, youtube, ytdlp
 from zong import originals
 from zong.library import Library
@@ -247,12 +249,17 @@ class App:
         settings.genius_token = os.environ.get("GENIUS_ACCESS_TOKEN") or settings.genius_token
         if settings.take_format not in lib.FORMATS:
             return self._unready("setup", why=f"take_format in {config.PATH} must be {' or '.join(lib.FORMATS)}.")
+        if inconsistent := not settings.consistent():
+            self.settings = settings = settings.with_usual_marks()
         self.songs = Library(Path(os.environ.get("ZONG_DIR") or settings.library), settings.take_format)
         self.microphone = os.environ.get("ZONG_DEVICE") or settings.device
         self._lock = filing.recover(self.songs)
         self.filer = filing.Filer(self.songs, settings, self.session, os.environ.get("ZONG_LANGUAGE"),
                                   Window(self.say))
         self.hello()
+        if inconsistent:
+            self.say("error", text="Your rating settings contradict each other, so takes are rated by the usual ones. Set them "
+                                   "again in Settings.")
         self._jobs["online"].put(("news", {}))
         self._jobs["serve"].put(("serve", {}))
         self._jobs["window"].put(("prepare", {}))
@@ -395,6 +402,9 @@ class App:
         try:
             recorder.capture(recording, int(device) if device and device.isdigit() else device, 1, self._stop.is_set,
                              heard)
+        except recorder.MicrophoneLost:
+            self.say("error", text=f"“{device or 'Your default microphone'}” stopped sending sound, so the recording ended "
+                                   "there. What came before is kept.")
         except (ValueError, OSError, sd.PortAudioError) as e:
             self.say("error", text=f"Can't record from “{device or 'your default microphone'}”: {e}.")
             if not recording.exists() or recording.stat().st_size < 100:  # nothing but a header
@@ -431,7 +441,7 @@ class App:
                 continue
             try:
                 getattr(self, f"_{what.replace('-', '_')}")(**asked)
-            except Exception as e:  # said, and the window goes on
+            except (Exception, SystemExit) as e:  # said, and the window goes on: config's are for the terminal, which they stop
                 traceback.print_exc()
                 self.say("error", text=f"That didn't work: {e}")
 
@@ -513,8 +523,11 @@ class App:
                 return
             if not take.path.exists():  # deleted meanwhile
                 continue
-            with window.step(f"Rating take {i} of {len(todo)}…"):
-                feedback.rate(self.songs, [take], silent, with_melody=needs_melody)
+            try:
+                with window.step(f"Rating take {i} of {len(todo)}…"):
+                    feedback.rate(self.songs, [take], silent, with_melody=needs_melody)
+            except (audio.AudioError, MutagenError, OSError):  # the others can be, all the same
+                self.say("error", text=f"{take.path.name} can't be read, so it isn't rated. It may be damaged.")
             self._show_song(title, len(todo) - i, silent)
 
     def _add(self, paths: list[str]) -> None:

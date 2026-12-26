@@ -2,8 +2,8 @@
 
 import queue
 import time
-import wave
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 
 import numpy as np
@@ -12,10 +12,17 @@ from rich.console import Console
 from rich.live import Live
 from rich.text import Text
 
+from zong import audio
 from zong.terminal import keypress
 
 _METER_WIDTH = 30
 _QUIET_DB = -45.0  # below this counts as silence for --auto-stop
+LOST_AFTER = 2.0  # seconds without any sound coming, not even silence: the microphone is gone…
+WAKING = 10.0  # …but its first may take longer (a headset's, over Bluetooth)
+
+
+class MicrophoneLost(Exception):
+    """It was unplugged, or went flat, while a take was recorded: what came before is kept."""
 
 
 def _meter(elapsed: float, db: float, auto_stop: float | None) -> Text:
@@ -35,33 +42,34 @@ def _meter(elapsed: float, db: float, auto_stop: float | None) -> Text:
 def capture(dest: Path, device: int | str | None, channels: int, stopped: Callable[[], bool],
             heard: Callable[[float, float], None], auto_stop: float | None = None) -> None:
     """Record from the microphone into `dest` (16-bit WAV) until `stopped()`, or Ctrl+C. `heard(seconds, db)` is told
-    how long it has recorded, and how loud the last moment was."""
+    how long it has recorded, and how loud the last moment was. Raises MicrophoneLost, once what was recorded is written, if
+    the microphone goes away."""
     rate = int(sd.query_devices(device, "input")["default_samplerate"])
     blocks: queue.Queue[np.ndarray] = queue.Queue()
 
     def on_audio(indata, frames, time_info, status):
         blocks.put(indata.copy())
 
-    def write(wav: wave.Wave_write, block: np.ndarray) -> float:
-        wav.writeframes((np.clip(block, -1, 1) * 32767).astype("<i2").tobytes())
+    def write(block: np.ndarray) -> float:
+        take.write(block)
         return 10 * np.log10(np.mean(block**2) + 1e-12)
 
     # Opened before the file, so a microphone that can't record this way leaves no empty take behind.
     stream = sd.InputStream(device=device, channels=channels, samplerate=rate, dtype="float32", callback=on_audio)
-    with wave.open(str(dest), "wb") as wav:
-        wav.setnchannels(channels)
-        wav.setsampwidth(2)
-        wav.setframerate(rate)
-        started = last_sound = time.monotonic()
-        heard_anything = False
+    with closing(audio.Recording(dest, channels, rate)) as take:
+        started = last_sound = last_block = time.monotonic()
+        heard_anything, patience, lost = False, WAKING, False
         with stream:
             try:
                 while not stopped():
                     try:
-                        db = write(wav, blocks.get(timeout=0.1))
+                        db = write(blocks.get(timeout=0.1))
                     except queue.Empty:
+                        if lost := time.monotonic() - last_block > patience:
+                            break
                         continue
-                    now = time.monotonic()
+                    now = last_block = time.monotonic()
+                    patience = LOST_AFTER
                     if db > _QUIET_DB:
                         last_sound, heard_anything = now, True
                     elif auto_stop and heard_anything and now - last_sound > auto_stop:
@@ -70,7 +78,9 @@ def capture(dest: Path, device: int | str | None, channels: int, stopped: Callab
             except KeyboardInterrupt:
                 pass
         while not blocks.empty():
-            write(wav, blocks.get_nowait())
+            write(blocks.get_nowait())
+    if lost:
+        raise MicrophoneLost
 
 
 def record(dest: Path, console: Console, device: int | str | None = None,
