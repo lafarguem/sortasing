@@ -1,6 +1,6 @@
 /* The same look as the phone's page (src/zong/phone.html), which shares Sing, Replay and Tune (src/zong/shared): heavy type, no boxes, and the logo's echo behind whatever's
    picked or pointed at. Its red is for that, and for marks; how in tune you are is green, yellow or red. */
-:root { --bg: #f7f4ee; --fg: #1b1916; --dim: #6d675d; --soft: #ece7dd; --line: #ddd7ca; --hot: #ff4b33; --ink: #1b0906; --echo2: #fb9a8b;
+:root { --bg: #f7f4ee; --fg: #1b1916; --dim: #6d675d; --soft: #ece7dd; --line: #ddd7ca; --hot: #ff4b33; --ink: #1b0906; --slide: .3s cubic-bezier(.3, .7, .2, 1); --echo2: #fb9a8b;
         --echo3: #f6c9c1; --ok: #23804a; --near: #8f7000; --far: #c8301b; --heavy: "Helvetica Neue", Helvetica, sans-serif;
         color-scheme: light dark; }
 @media (prefers-color-scheme: dark) {
@@ -50,11 +50,13 @@ button:disabled { opacity: .45; }
 .songs > button::after, .take::after { content: ""; position: absolute; z-index: -2; inset: 0 -14px; border-radius: 9px; background: var(--hot);
                                          box-shadow: -8px 0 var(--echo2), -16px 0 var(--echo3); translate: -8px; opacity: 0;
                                          transform: scaleX(.97); transform-origin: right; transition: opacity .32s ease-out, transform 0s .32s; }
-/* One line is lit at a time: the one pointed at, or else the take that's open. */
-:is(.songs > button:is(:hover, :focus-visible), .takes:not(.by-keys) > .take:hover, .takes:not(:hover) > .take:has(:focus-visible), .takes:is(.by-keys, :not(:hover, :has(:focus-visible))) > .take.open) { color: var(--bg); outline: 0; }
-:is(.songs > button:is(:hover, :focus-visible), .takes:not(.by-keys) > .take:hover, .takes:not(:hover) > .take:has(:focus-visible), .takes:is(.by-keys, :not(:hover, :has(:focus-visible))) > .take.open) :is(.dim, .failed) { color: inherit; opacity: .72; }
-:is(.songs > button:is(:hover, :focus-visible), .takes:not(.by-keys) > .take:hover, .takes:not(:hover) > .take:has(:focus-visible), .takes:is(.by-keys, :not(:hover, :has(:focus-visible))) > .take.open)::before { visibility: visible; }
-:is(.songs > button:is(:hover, :focus-visible), .takes:not(.by-keys) > .take:hover, .takes:not(:hover) > .take:has(:focus-visible), .takes:is(.by-keys, :not(:hover, :has(:focus-visible))) > .take.open)::after { opacity: 1; transform: none; transition: transform .16s ease-out; }
+/* One line is lit at a time: the one pointed at or, as long as a take is open, that one. */
+:is(.songs > button:is(:hover, :focus-visible), .takes:not(.held) > .take:is(:hover, :has(:focus-visible)), .take.open) { color: var(--bg); outline: 0; }
+:is(.songs > button:is(:hover, :focus-visible), .takes:not(.held) > .take:is(:hover, :has(:focus-visible)), .take.open) :is(.dim, .failed) { color: inherit; opacity: .72; }
+:is(.songs > button:is(:hover, :focus-visible), .takes:not(.held) > .take:is(:hover, :has(:focus-visible)), .take.open)::before { visibility: visible; }
+:is(.songs > button:is(:hover, :focus-visible), .takes:not(.held) > .take:is(:hover, :has(:focus-visible)), .take.open)::after { opacity: 1; transform: none; transition: transform .16s ease-out; }
+.takes.held > .take:not(.open) { color: var(--dim); }
+.takes.held > .take:not(.open):is(:hover, :has(:focus-visible)) { color: var(--fg); }
 .songs strong { flex: 1; min-width: 0; font-weight: 700; font-size: 34px; line-height: 1.15; letter-spacing: -.035em; overflow: hidden;
                 text-overflow: ellipsis; white-space: nowrap; }
 .songs .score { font: 700 34px/1.15 var(--heavy); letter-spacing: -.03em; min-width: 62px; text-align: right;
@@ -221,7 +223,7 @@ dialog .main { align-self: flex-start; margin-top: 10px; }
 /* A take, beside its song */
 .beside { flex: 1; min-height: 0; display: flex; }
 .beside:has(> #library-view[hidden]) { display: none; }
-#take-panel { flex: none; width: 0; overflow: hidden; visibility: hidden; background: var(--soft); transition: width .24s ease, visibility 0s .24s; }
+#take-panel { flex: none; width: 0; overflow: hidden; visibility: hidden; background: var(--soft); transition: width var(--slide), visibility 0s .3s; }
 .beside.open > #take-panel { width: 380px; visibility: visible; transition-delay: 0s; }
 #take-panel > div { width: 380px; height: 100%; overflow-y: auto; padding: 34px 28px 32px; }
 #take-panel header { align-items: flex-start; }
@@ -237,11 +239,18 @@ dialog .main { align-self: flex-start; margin-top: 10px; }
 #take-panel .listen { gap: 16px; margin-top: 30px; }
 #take-panel h2 { margin-top: 28px; }
 #take-panel > div > .row:last-child { margin-top: 32px; }
-#library-view { transition: padding .24s ease; }
-#library-view .titled:has(.figure) { min-height: 90px; }
-#library-view :is(h1, .figure) { transition: font-size .24s ease; }
+/* As the panel slides, the page follows it: what's in it is sized by its width, on as many lines all along. */
+#library-view { container-type: inline-size; transition: padding var(--slide); }
+#library-view .titled:has(.figure) { --size: clamp(60px, 14.7cqw, 112px); height: 90px; }
+#library-view .titled .figure { font-size: var(--size); }
+#library-view .titled:has(.figure) h1 { font-size: clamp(24px, (100cqw - 28px - 1.35 * var(--size)) / (.52 * var(--letters)), 58px); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#library-view .row:has(> .segments) { gap: clamp(10px, 2.8cqw, 22px); }
+#library-view .segments { gap: clamp(10px, 2.3cqw, 18px); }
+#library-view .to-original { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#library-view td:first-child { width: 100%; max-width: 0; }
+#library-view td > div { display: flex; gap: 10px; align-items: baseline; }
+#library-view td > div > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .beside.open > .view { padding-right: 32px; padding-left: max(48px, calc((100% - 1260px) / 2)); }
-@media (max-width: 1100px) { .beside.open > .view { h1 { font-size: 40px; } .figure { font-size: 64px; } } }
 .bar { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; font-variant-numeric: tabular-nums; }
 .heard:hover { text-decoration: underline; text-decoration-color: var(--hot); text-underline-offset: 3px; }
 table { width: 100%; border-collapse: collapse; margin-top: 12px; }
@@ -286,6 +295,13 @@ tr.close .mark { color: var(--ok); }
 #s-record:disabled { box-shadow: none; }
 #s-take { min-height: 32px; margin-top: 18px; }
 .stage.recording .playing { visibility: hidden; }
+/* To play or record it; once it's begun, to move in it. */
+#sing:not(.begun) :is(.skip, .again), #sing.begun #s-record { display: none; }
+.stage .roll { height: clamp(230px, 100vh - 552px, 520px); }
+.stage .words { height: 118px; }
+.stage :is(.line, .next) { font: 700 23px/28px var(--heavy); letter-spacing: -.02em; min-height: 0; margin: 0; }
+.stage .line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.stage .next { opacity: .6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
 .stage .sliders { grid-template-columns: auto 1fr auto 1fr; max-width: none; }
 @media (max-width: 560px) { .stage .sliders { grid-template-columns: auto 1fr; } }
 

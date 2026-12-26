@@ -276,7 +276,11 @@ function lines(heading, found, name) {
 }
 
 const WORK_ON = "Furthest from the melody", SPOT_ON = "Closest to the melody";
-const titled = (text) => make("h1", text, text.length > 22 ? "long" : "");
+const titled = (text) => {
+  const title = make("h1", text, text.length > 22 ? "long" : "");
+  title.style.setProperty("--letters", text.length);
+  return title;
+};
 /** "Rated 7.5/10 · pitch …", without the rating, which is shown on its own. */
 const detailed = (rating) => { const rest = rating.replace(/^Rated [\d.]+\/10( · )?/, ""); return rest && rest[0].toUpperCase() + rest.slice(1); };
 const asks = (take) => take.status === "question" || take.status === "short";

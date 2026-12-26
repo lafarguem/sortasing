@@ -14,6 +14,8 @@
 #r-whole { display: block; width: 100%; height: 26px; margin: 0 0 16px; border-radius: 4px; background: var(--soft); touch-action: none; cursor: pointer; }
 :where(.stage) .line { font-weight: 700; font-size: 30px; line-height: 1.2; letter-spacing: -.03em; min-height: 1.2em; }
 :where(.stage) .line .to-come { color: var(--dim); }
+#s-start { border: 0; }
+#s-start svg { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 :where(.stage) .next { min-height: 1.45em; margin-top: 4px; }
 :where(.stage) .judged { font-size: 14px; min-height: 1.45em; margin-top: 8px; }
 :where(.stage) .playing { margin-top: 18px; }

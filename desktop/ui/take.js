@@ -10,7 +10,7 @@ const player = () => panel.querySelector("audio");
 function openTake(file) {
   held = file;
   showTake();
-  library.querySelector(".take.open")?.scrollIntoView({ block: "nearest" });
+  library.querySelector(".take.open")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
 function closeTake() {
@@ -22,6 +22,7 @@ function closeTake() {
 function showTake() {
   const take = opened && !onOriginal && opened.takes.find((one) => one.file === held);
   for (const row of library.querySelectorAll(".take")) row.classList.toggle("open", row.dataset.file === take?.file);
+  library.querySelector(".takes")?.classList.toggle("held", Boolean(take));
   panel.parentElement.classList.toggle("open", Boolean(take));
   panel.inert = !take;
   if (!take) {  // it stays as it was while it closes
@@ -98,7 +99,6 @@ document.addEventListener("keydown", (event) => {
   const step = { ArrowUp: 1, ArrowDown: -1 }[event.key], { takes } = opened;  // the latest is at the top
   if (step) {
     openTake((takes[takes.findIndex((take) => take.file === held) + step] || { file: held }).file);
-    library.querySelector(".takes").classList.add("by-keys");  // the pointer, left on a take, doesn't say which
     library.querySelector(".take.open > button:last-child").focus({ preventScroll: true });
   } else if (event.key === "Escape") closeTake(); else return;
   event.preventDefault();

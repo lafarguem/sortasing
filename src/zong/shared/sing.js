@@ -36,6 +36,9 @@ function Singing(box, mac, mic, leave, leaving, recorder) {
   </div>
   <p class="dim" id="s-wait"></p>` });
 
+  $("s-start").innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5.5v13M18.5 5.5l-9 6.5l9 6.5z"/></svg>`;
+  $("s-start").setAttribute("aria-label", "Back to the start");
+
   // Zong is told of starts and stops one after the other, so that leaving a song never stops the next one.
   let last = Promise.resolve();
   const inTurn = (path, asked) => (last = last.catch(() => {}).then(() => mac.post(path, asked)));
@@ -290,7 +293,7 @@ function Singing(box, mac, mic, leave, leaving, recorder) {
     else if (singing.playing) pause();
     else playFrom(singing.offset >= singing.seconds - 0.2 ? 0 : singing.offset);
   });
-  $("s-start").addEventListener("click", () => playFrom(0));
+  $("s-start").addEventListener("click", () => { rewind(); singing.trace = []; });  // as if it hadn't been played
   $("s-back").addEventListener("click", () => playFrom(position() - 10));
   $("s-forward").addEventListener("click", () => playFrom(position() + 10));
   $("s-record")?.addEventListener("click", record);

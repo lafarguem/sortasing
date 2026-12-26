@@ -292,7 +292,7 @@ const Picture = (() => {
     const shown = `${current}:${words}:${letters}`;
     if (shown === view.shownLine) return;
     view.shownLine = shown;
-    const next = lines[Math.floor(current) + 1];
+    const [coming, after] = lines.slice(Math.floor(current) + 1);
     if (line) {
       // The line as written (or as heard), cut after as many of its words as have been sung.
       const spans = [...line.text.matchAll(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)];
@@ -304,8 +304,8 @@ const Picture = (() => {
         cut = last.index + at;
       }
       $(`${page}-line`).replaceChildren(line.text.slice(0, cut), make("span", line.text.slice(cut), "to-come"));
-    } else $(`${page}-line`).replaceChildren();
-    $(`${page}-next`).textContent = next ? next.text : "";
+    } else $(`${page}-line`).replaceChildren(make("span", coming?.text || "", "to-come"));
+    $(`${page}-next`).textContent = (line ? coming : after)?.text || "";
   }
 
   // What's around the picture, the same for both; `page` is "s" or "r".

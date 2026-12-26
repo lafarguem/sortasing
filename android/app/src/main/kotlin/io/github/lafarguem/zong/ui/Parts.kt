@@ -44,6 +44,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -118,7 +121,7 @@ fun Modifier.echo(colors: Colors, step: Dp, radius: Dp) = drawBehind {
             Text(name(picked), Type.strong, if (enabled) colors.fg else colors.dim, Modifier.weight(1f, fill = false), lines = 1)
             if (choice) Icon(Icons.Chevron, colors.dim, 14.dp)
         }
-        if (open) Options(up, atEnd, { open = false }) {
+        if (open) Options(up, atEnd, { open = false }, if (up) options.size - 1 - options.indexOf(picked) else options.indexOf(picked)) {
             for (option in if (up) options.reversed() else options) Option(name(option), option == picked) { open = false; onPick(option) }
         }
     }
@@ -133,9 +136,10 @@ fun Modifier.echo(colors: Colors, step: Dp, radius: Dp) = drawBehind {
     }
 }
 
-@Composable private fun Options(up: Boolean, atEnd: Boolean, onClose: () -> Unit, options: @Composable () -> Unit) =
+@Composable private fun Options(up: Boolean, atEnd: Boolean, onClose: () -> Unit, picked: Int = 0, options: @Composable () -> Unit) =
     Popup(remember(up, atEnd) { Beside(up, atEnd) }, onClose, PopupProperties(focusable = true)) {
-        Column(Modifier.shadow(16.dp, RoundedCornerShape(12.dp)).background(colors.front).padding(vertical = 8.dp).widthIn(min = 210.dp).width(IntrinsicSize.Max)) { options() }
+        Column(Modifier.shadow(16.dp, RoundedCornerShape(12.dp)).background(colors.front).heightIn(max = OPTION * 6.5f)
+            .verticalScroll(rememberScrollState(with(LocalDensity.current) { (OPTION * (picked - 2)).roundToPx() }.coerceAtLeast(0))).padding(vertical = 8.dp).widthIn(210.dp, 320.dp).width(IntrinsicSize.Max)) { options() }
     }
 
 /** Over what's tapped (`up`) or under it, whichever way there's room. It's no larger than it looks: a tap beside it closes it. */
@@ -150,10 +154,12 @@ private class Beside(private val up: Boolean, private val atEnd: Boolean) : Popu
 
 /** `picked`: whether it's the one that is, where one of them is. */
 @Composable private fun Option(name: String, picked: Boolean? = null, onClick: () -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).tap(onClick = onClick).padding(start = if (picked == null) 24.dp else 14.dp, end = 24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(OPTION).tap(onClick = onClick).padding(start = if (picked == null) 24.dp else 14.dp, end = 24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         if (picked != null) Box(Modifier.size(7.dp).background(if (picked) colors.hot else Color.Transparent, CircleShape))
-        Text(name, Type.strong)
+        Text(name, Type.strong, lines = 1)
     }
+
+private val OPTION = 48.dp  // how tall each is: some more than six are shown at once
 
 @Composable fun Microphones(microphone: Microphone, use: Use, modifier: Modifier = Modifier, up: Boolean = false, enabled: Boolean = true, atEnd: Boolean = false) =
     Menu(microphone.inputs, microphone.input(use), { it.name }, modifier, up, enabled, atEnd) { microphone.choose(use, it) }

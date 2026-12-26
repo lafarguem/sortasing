@@ -54,6 +54,7 @@ object Type {
     val page = heavy(40, 1.05f)
     val title = heavy(30)
     val name = heavy(23)
+    val lyrics = heavy(20, 1.2f)
     val figures = heavy(24)
     val body = TextStyle(fontSize = 16.sp, lineHeight = 22.sp)
     val strong = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight(600))

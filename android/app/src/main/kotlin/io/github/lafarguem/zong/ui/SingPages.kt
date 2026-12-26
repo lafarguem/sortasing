@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -71,12 +70,12 @@ import kotlin.math.roundToInt
             return@Column
         }
         if (session != null && roll != null) RollPicture(roll, session.trace, { now }, Modifier.weight(1f).fillMaxWidth()) else RollComing(Modifier.weight(1f).fillMaxWidth())
-        Row(Modifier.fillMaxWidth().height(116.dp).padding(horizontal = EDGE).padding(top = 12.dp), Arrangement.spacedBy(16.dp)) {
-            if (session != null) Lyrics(session.score.lyrics, now, Modifier.weight(1f)) else Box(Modifier.weight(1f)) { Loading(Modifier.width(220.dp).height(24.dp)) }
-            Column(Modifier.fillMaxHeight(), Arrangement.SpaceBetween, Alignment.End) {
-                Box { if (session != null) Voice(session, now) }
-                SoundButton(places)
-            }
+        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = EDGE), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Box { if (session != null) Voice(session, now) }
+            SoundButton(places)
+        }
+        Box(Modifier.fillMaxWidth().height(110.dp).padding(horizontal = EDGE)) {
+            if (session != null) Lyrics(session.score.lyrics, now, Modifier.fillMaxSize()) else Loading(Modifier.width(220.dp).height(24.dp))
         }
         Controls(app, may, places, now, session != null)
     }
@@ -115,9 +114,9 @@ import kotlin.math.roundToInt
     val note = pitch.roundToInt()
     val cents = (100 * (pitch - note)).roundToInt()
     val color = if (abs(cents) <= 15) colors.ok else if (abs(cents) <= 30) colors.near else colors.far
-    Column(horizontalAlignment = Alignment.End) {
-        Text(noteName(note), Type.name, color)
-        Text("${if (cents > 0) "+" else if (cents < 0) "−" else ""}${abs(cents)}¢", Type.small, colors.dim)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(noteName(note), Type.name, color, Modifier.alignByBaseline())
+        Text("${if (cents > 0) "+" else if (cents < 0) "−" else ""}${abs(cents)}¢", Type.small, colors.dim, Modifier.alignByBaseline())
     }
 }
 

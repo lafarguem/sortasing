@@ -208,15 +208,16 @@ function charted(takes) {
       "aria-label": `${MEASURES[measure]} of ${points.length} takes, from ${points[0][measure].toFixed(1)} to `
         + `${points[points.length - 1][measure].toFixed(1)} out of 10` });
     svg.append(drawn("path", { class: "line", d: lined.map((take, i) => `${i ? "L" : "M"}${x(points.indexOf(take))} ${y(take[measure])}`).join("") }));
+    const radius = Math.min(4, (W / points.length - 14) / 2);  // smaller where they'd touch
     const last = points.length - 1, best = points.indexOf(lined.reduce((b, take) => (take[measure] >= b[measure] ? take : b)));
     points.forEach((take, i) => {
       const [cx, cy] = [x(i), y(take[measure])];
       if (!lined.includes(take)) svg.append(drawn("path", { d: `M${cx} ${cy - 6}l6 6l-6 6l-6 -6z`, class: "dot" }));
-      else if (W / points.length >= 18) svg.append(drawn("circle", { cx, cy, r: 4, class: "dot" }));
+      else if (radius > .8) svg.append(drawn("circle", { cx, cy, r: radius, class: "dot" }));
     });
     svg.append(drawn("circle", { cx: x(latest), cy: y(points[latest][measure]), r: 6, class: "last" }));
     const named = (i, text, anchor) => svg.append(drawn("text", { x: anchor === "start" ? 2 : x(i), y: y(points[i][measure]) - 12, "text-anchor": anchor }, text));
-    if (best !== 0 && x(best) > 90) named(0, points[0][measure].toFixed(1), "start");
+    if (best !== 0 && best / last > .15) named(0, points[0][measure].toFixed(1), "start");
     if (best !== latest) named(best, `best ${points[best][measure].toFixed(1)}`, best ? "middle" : "start");
     const cross = drawn("line", { y1: top, y2: H - bottom, class: "cross", visibility: "hidden" });
     const ring = drawn("circle", { r: 6, class: "dot", visibility: "hidden" });
@@ -263,7 +264,6 @@ function drawn(tag, attributes, text) {
 
 function takesShown(takes) {
   const list = make("div", undefined, "takes");
-  list.onpointermove = () => list.classList.remove("by-keys");
   for (const take of [...takes].reverse()) {
     const row = make("div", undefined, "take"), play = playButton(() => playTake(take.file)), open = button("", () => (held === take.file ? closeTake() : openTake(take.file)));
     row.dataset.file = take.file;
@@ -284,8 +284,10 @@ function linesShown(sung) {
   for (const line of sung) {
     const row = make("tr", undefined, line.kind);
     const mark = { off: "Often off", close: "Usually close" }[line.kind];
-    const text = make("td", line.text);
-    if (mark) text.append(" ", make("span", mark, "mark"));
+    const text = make("td"), sung = make("div");
+    sung.append(make("span", line.text), ...(mark ? [make("span", mark, "mark")] : []));
+    sung.title = line.text;
+    text.append(sung);
     row.append(text, make("td", line.off), make("td", line.lean), make("td", line.takes));
     table.append(row);
   }

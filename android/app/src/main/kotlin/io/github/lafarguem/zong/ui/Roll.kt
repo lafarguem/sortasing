@@ -2,6 +2,7 @@ package io.github.lafarguem.zong.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -171,20 +172,20 @@ private fun DrawScope.sung(trace: List<Moment>, colors: Colors, at: Double, step
     }
 }
 
-/** The line being sung, what's been sung of it apart from what's to come, and the next. */
-@Composable fun Lyrics(lyrics: List<Lyric>, now: Double, modifier: Modifier) = Column(modifier) {
+/** The line being sung, or about to be, what's been sung of it apart from what's to come, and the one after it. */
+@Composable fun Lyrics(lyrics: List<Lyric>, now: Double, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(6.dp)) {
     var at = -1
     for ((i, line) in lyrics.withIndex()) if (now >= minOf(line.start, maxOf(line.start - 1, if (i > 0) lyrics[i - 1].end else -9.0))) at = i else break
     val line = lyrics.getOrNull(at)?.takeUnless { now > it.end + 2 && at + 1 < lyrics.size }
-    val coming = lyrics.getOrNull(at + 1)
+    val coming = lyrics.drop(at + 1)
     if (line != null) {
         val cut = remember(line, line.words.count { it.start <= now }, line.words.lastOrNull { it.start <= now }?.letters?.lastOrNull { it.second <= now }) { sungOf(line, now) }
         Text(buildAnnotatedString {
             append(line.text.take(cut))
             withStyle(SpanStyle(colors.dim)) { append(line.text.drop(cut)) }
-        }, Type.name, lines = 2)
-    }
-    if (coming != null) Text(coming.text, if (line == null) Type.name else Type.body, colors.dim, lines = if (line == null) 2 else 1)
+        }, Type.lyrics, lines = 3)
+    } else coming.firstOrNull()?.let { Text(it.text, Type.lyrics, colors.dim, lines = 3) }
+    coming.getOrNull(if (line == null) 1 else 0)?.let { Text(it.text, Type.lyrics, colors.dim.copy(alpha = 0.55f), lines = 2) }
 }
 
 private val WORD = Regex("[\\p{L}\\p{N}]+(?:['’][\\p{L}\\p{N}]+)*")
