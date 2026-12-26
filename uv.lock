@@ -1672,7 +1672,7 @@ wheels = [
 
 [[package]]
 name = "zong"
-version = "0.17.1"
+version = "0.18.0"
 source = { editable = "." }
 dependencies = [
     { name = "demucs" },
