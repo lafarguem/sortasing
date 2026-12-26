@@ -1,4 +1,4 @@
-"""Comparing a take's melody with a reference's (melody.py), on takes made up note by note."""
+"""Comparing a take's melody with an original's (melody.py), on takes made up note by note."""
 
 import random
 
@@ -46,11 +46,11 @@ def sing(order=range(len(LINES)), shift=0, voice_shift=None, off=0.0, flat_line=
     return Melody(lines, heard, notes, chords if instrument else None)
 
 
-REFERENCE = sing()
+ORIGINAL = sing()
 
 
-def test_a_take_sung_like_the_reference_is_on_the_melody():
-    c = melody.compare(sing(off=0.05), REFERENCE)  # 5¢ sharp throughout
+def test_a_take_sung_like_the_original_is_on_the_melody():
+    c = melody.compare(sing(off=0.05), ORIGINAL)  # 5¢ sharp throughout
     assert len(c.lines) == len(LINES) and c.shift == 0
     assert c.typical == pytest.approx(5) and c.lean == pytest.approx(5)
     assert melody.sitting(c) is None and melody.furthest(c) == []
@@ -58,13 +58,13 @@ def test_a_take_sung_like_the_reference_is_on_the_melody():
 
 
 def test_the_notes_meant_count_an_octave_apart_or_sung_a_little_flat():
-    assert melody.compare(sing(voice_shift=-12), REFERENCE).typical == 0  # a man singing a woman's melody
-    assert melody.compare(sing(), sing(off=-0.2)).typical == 0  # the reference is 20¢ flat, you aren't
+    assert melody.compare(sing(voice_shift=-12), ORIGINAL).typical == 0  # a man singing a woman's melody
+    assert melody.compare(sing(), sing(off=-0.2)).typical == 0  # the original is 20¢ flat, you aren't
 
 
 def test_a_take_a_semitone_under_is_told_so_with_its_lines():
     take = sing(off=-1.0)
-    c = melody.compare(take, REFERENCE)
+    c = melody.compare(take, ORIGINAL)
     assert c.lean == pytest.approx(-100) and c.typical == pytest.approx(100)
     assert rating.scores(Metrics(10, 0.02), melody_cents=c.typical)["pitch"] == 0  # in tune with itself: 10 on the scale
     assert melody.sitting(c) == "Your lines sit about a semitone under the melody."
@@ -78,7 +78,7 @@ def test_the_line_sung_flat_stands_out_even_misheard():
     count = iter(range(1000))
     hear = lambda w: None if next(count) % 5 == 4 else (w[:-1] + "x" if len(w) > 4 else w)
     take = sing(flat_line=2, off=0.2, hear=hear)
-    c = melody.compare(take, REFERENCE)
+    c = melody.compare(take, ORIGINAL)
     assert len(c.lines) == len(LINES)
     [far] = melody.furthest(c)
     assert far.text == LINES[2] and far.cents == pytest.approx(-80)
@@ -87,37 +87,37 @@ def test_the_line_sung_flat_stands_out_even_misheard():
 
 
 def test_notes_sung_on_one_word_are_compared_in_order():
-    reference = sing(melisma=(2, 4))
-    assert melody.compare(sing(melisma=(2, 4)), reference).typical == 0
-    # Two notes where the reference sings three: the first and the last.
-    assert melody.compare(sing(melisma=(4,)), reference).typical == 0
+    original = sing(melisma=(2, 4))
+    assert melody.compare(sing(melisma=(2, 4)), original).typical == 0
+    # Two notes where the original sings three: the first and the last.
+    assert melody.compare(sing(melisma=(4,)), original).typical == 0
 
 
 def test_verses_sung_in_another_order_are_compared_line_by_line():
-    c = melody.compare(sing(order=[3, 4, 5, 0, 1, 2, 0]), REFERENCE)
+    c = melody.compare(sing(order=[3, 4, 5, 0, 1, 2, 0]), ORIGINAL)
     assert len(c.lines) == 7 and c.typical == pytest.approx(0)
 
 
-def test_a_line_that_isnt_in_the_reference_isnt_compared():
+def test_a_line_that_isnt_in_the_original_isnt_compared():
     stray = SONGS["Gravel Road"].split(" / ")[0]  # it shares a word or two with the song, by chance
     take = sing(order=range(7), song=LINES + [stray], tune=TUNE + [[5] * len(words(stray))], melisma=(0, 0))
-    c = melody.compare(take, REFERENCE)
+    c = melody.compare(take, ORIGINAL)
     assert [line.text for line in c.lines] == LINES
 
 
 def test_the_melody_moves_with_your_instrument():
-    capo = melody.compare(sing(shift=3), REFERENCE)
+    capo = melody.compare(sing(shift=3), ORIGINAL)
     assert (capo.shift, capo.typical) == (3, 0)
     assert melody.transposed(capo) == ("Your instrument plays 3 semitones over the original, so the melody was "
                                        "shifted to match.")
     # The voice didn't follow the instrument: it's judged against it.
-    same_voice = melody.compare(sing(shift=3, voice_shift=0), REFERENCE)
+    same_voice = melody.compare(sing(shift=3, voice_shift=0), ORIGINAL)
     assert same_voice.lean == pytest.approx(-300)
     assert melody.sitting(same_voice) == "Your lines sit about 3 semitones under the melody."
 
 
 def test_a_cappella_the_melody_moves_to_the_key_you_sing_in():
-    c = melody.compare(sing(shift=5, instrument=False), REFERENCE)
+    c = melody.compare(sing(shift=5, instrument=False), ORIGINAL)
     assert (c.shift, c.by_instrument, c.typical) == (5, False, 0)
     assert melody.transposed(c) is None
 
@@ -136,13 +136,13 @@ def test_where_you_sit_is_only_said_when_most_lines_agree():
 
 
 def test_too_few_lines_compared_means_no_comparison():
-    assert melody.compare(sing(order=[0, 1]), REFERENCE) is None
-    assert melody.compare(sing(hear=lambda w: None), REFERENCE) is None  # nothing heard
+    assert melody.compare(sing(order=[0, 1]), ORIGINAL) is None
+    assert melody.compare(sing(hear=lambda w: None), ORIGINAL) is None  # nothing heard
 
 
 def test_a_melody_is_kept_and_read_back():
-    text = REFERENCE.to_json()
-    assert Melody.from_json(text) == REFERENCE
+    text = ORIGINAL.to_json()
+    assert Melody.from_json(text) == ORIGINAL
     assert Melody.from_json(text.replace(f'"version":{melody.VERSION}', '"version":0')) is None
     assert Melody.from_json("not json") is None
 
@@ -169,12 +169,12 @@ def test_notes_and_chords_are_read_from_the_take():
         stems = Stems(mix=instrument, vocals=instrument, accompaniment=instrument, rate=sr)
         return melody.extract(stems, lines, track)
 
-    reference, capo = take(0, 0), take(3, 30)  # a capo on the 3rd fret, and tuned 30¢ sharp
+    original, capo = take(0, 0), take(3, 30)  # a capo on the 3rd fret, and tuned 30¢ sharp
     # Semitones from A, on the instrument's tuning: the chords' roots (A, A, F, F) an octave up, and 3 up.
     assert [note[2] for note in capo.notes[:4]] == pytest.approx([72 + root + 3 - 69 for root in (9, 9, 5, 5)])
-    for n, heard in enumerate(reference.chords):  # each word's chord, not the song's
+    for n, heard in enumerate(original.chords):  # each word's chord, not the song's
         assert np.argmax(heard) in PROGRESSION[n // 2 % 4]
-    c = melody.compare(capo, reference)
+    c = melody.compare(capo, original)
     assert c.shift == 3 and c.typical == pytest.approx(0, abs=2)
 
 
@@ -183,39 +183,39 @@ def lines_off(cents_by_line, **kwargs):
     return sing(tune=[[note + cents_by_line.get(k, 0) / 100 for note in line] for k, line in enumerate(TUNE)], **kwargs)
 
 
-def test_the_lines_sung_are_placed_among_the_references():
+def test_the_lines_sung_are_placed_among_the_originals():
     take = sing(order=[3, 4, 5, 0, 1, 2, 0], flat_line=4)
-    c = melody.compare(take, REFERENCE)
+    c = melody.compare(take, ORIGINAL)
     assert [(s.line, round(s.cents)) for s in c.sung] == [(3, 0), (4, -100), (5, 0), (0, 0), (1, 0), (2, 0), (0, 0)]
     starts = [next(w[1] for w in take.words if w[3] == n) for n in range(7)]
     ends = [[w[2] for w in take.words if w[3] == n][-1] for n in range(7)]
     assert [(s.start, s.end) for s in c.sung] == list(zip(starts, ends))
 
 
-def test_a_line_heard_as_two_of_the_references_is_split_between_them():
+def test_a_line_heard_as_two_of_the_originals_is_split_between_them():
     # Whisper hears the take's first two lines as one; the second of them is sung a semitone flat.
     merged = sing(order=range(5), song=[f"{LINES[0]} {LINES[1]}", *LINES[2:]],
                   tune=[TUNE[0] + [note - 1 for note in TUNE[1]], *TUNE[2:]])
-    c = melody.compare(merged, REFERENCE)
+    c = melody.compare(merged, ORIGINAL)
     assert len(c.lines) == 5
     assert [(s.line, round(s.cents)) for s in c.sung[:3]] == [(0, 0), (1, -100), (2, 0)]
-    assert c.sung[1].start == merged.words[len(words(LINES[0]))][1]  # the first word of the reference's 2nd line
+    assert c.sung[1].start == merged.words[len(words(LINES[0]))][1]  # the first word of the original's 2nd line
 
 
 def test_the_lines_closest_to_the_melody_are_pointed_out_too():
-    c = melody.compare(lines_off({0: 30, 1: 12, 2: -5, 3: -100, 4: 40, 5: 18}), REFERENCE)
+    c = melody.compare(lines_off({0: 30, 1: 12, 2: -5, 3: -100, 4: 40, 5: 18}), ORIGINAL)
     assert [(line.text, round(line.cents)) for line in melody.closest(c)] == [(LINES[2], -5), (LINES[1], 12),
                                                                                (LINES[5], 18)]
     assert [line.text for line in melody.furthest(c)] == [LINES[3]]
-    assert melody.closest(melody.compare(sing(off=-1.0), REFERENCE)) == []
+    assert melody.closest(melody.compare(sing(off=-1.0), ORIGINAL)) == []
 
 
 def test_across_takes_the_lines_off_take_after_take_stand_out_not_one_misread():
     takes = [lines_off({2: -100, 4: 80}), lines_off({2: -90}), lines_off({2: -110, 0: 5}), lines_off({2: 30}),
              sing(order=[0, 1, 3])]  # this one leaves out lines 2, 4 and 5
-    comparisons = [c for c in (melody.compare(take, REFERENCE) for take in takes) if c]
+    comparisons = [c for c in (melody.compare(take, ORIGINAL) for take in takes) if c]
     assert len(comparisons) == 5
-    histories = melody.history(comparisons, REFERENCE)
+    histories = melody.history(comparisons, ORIGINAL)
 
     assert [h.text for h in histories] == LINES and [h.lines for h in histories] == [[n] for n in range(6)]
     [flat] = melody.often_off(histories)
@@ -228,9 +228,9 @@ def test_across_takes_the_lines_off_take_after_take_stand_out_not_one_misread():
 
 def test_a_take_sung_under_throughout_doesnt_put_all_its_lines_off():
     # A semitone under the melody all through, and the fourth line a semitone further under.
-    comparisons = [melody.compare(lines_off({3: -100}, off=-1.0), REFERENCE) for _ in range(3)]
+    comparisons = [melody.compare(lines_off({3: -100}, off=-1.0), ORIGINAL) for _ in range(3)]
     assert melody.sitting(comparisons[0]) == "Your lines sit about a semitone under the melody."
-    histories = melody.history(comparisons, REFERENCE)
+    histories = melody.history(comparisons, ORIGINAL)
     [flat] = melody.often_off(histories)
     assert flat.text == LINES[3] and flat.typical == pytest.approx(-100)
     assert all(h.typical == pytest.approx(0) for h in histories if h is not flat)
@@ -238,8 +238,8 @@ def test_a_take_sung_under_throughout_doesnt_put_all_its_lines_off():
 
 def test_a_line_off_either_way_isnt_pointed_out():
     def off(*cents):
-        return melody.often_off(melody.history([melody.compare(lines_off({1: c}), REFERENCE) for c in cents],
-                                               REFERENCE))
+        return melody.often_off(melody.history([melody.compare(lines_off({1: c}), ORIGINAL) for c in cents],
+                                               ORIGINAL))
 
     assert off(-80, 90, -70, 100) == []  # typically on it
     assert off(-80, -90, 60) == []  # under in 2 of 3: not enough
@@ -247,15 +247,15 @@ def test_a_line_off_either_way_isnt_pointed_out():
 
 
 def test_a_line_sung_in_fewer_than_3_takes_isnt_judged():
-    comparisons = [melody.compare(lines_off({5: -100}), REFERENCE), melody.compare(lines_off({5: -100}), REFERENCE),
-                   melody.compare(sing(order=range(5)), REFERENCE)]
-    histories = melody.history(comparisons, REFERENCE)
+    comparisons = [melody.compare(lines_off({5: -100}), ORIGINAL), melody.compare(lines_off({5: -100}), ORIGINAL),
+                   melody.compare(sing(order=range(5)), ORIGINAL)]
+    histories = melody.history(comparisons, ORIGINAL)
     assert histories[5].cents == pytest.approx([-100, -100, None])
     assert melody.often_off(histories) == [] and histories[5] not in melody.closest_across(histories, most=10)
 
 
 def test_a_chorus_sung_the_same_each_time_is_one_line():
-    chorus = sing(order=[0, 1, 2, 0, 3])  # the reference sings its first line again, as a chorus would be
+    chorus = sing(order=[0, 1, 2, 0, 3])  # the original sings its first line again, as a chorus would be
     comparisons = [melody.compare(sing(order=[0, 1, 2, 0, 3], flat_line=0), chorus) for _ in range(3)]
     histories = melody.history(comparisons, chorus)
     assert [h.lines for h in histories] == [[0, 3], [1], [2], [4]]
@@ -265,13 +265,13 @@ def test_a_chorus_sung_the_same_each_time_is_one_line():
 def test_a_key_a_fifth_away_must_beat_the_original_clearly():
     def played(shift, blur=0.0):  # the chords played `shift` semitones up, blurred with the original key's
         take = sing(shift=shift, voice_shift=0)
-        chords = [np.add(c, np.multiply(blur, o)) for c, o in zip(take.chords, REFERENCE.chords)]
+        chords = [np.add(c, np.multiply(blur, o)) for c, o in zip(take.chords, ORIGINAL.chords)]
         return Melody(take.lines, take.words, take.notes, [(c / np.linalg.norm(c)).tolist() for c in chords])
 
     near = played(7, blur=0.85)
-    closeness = [np.mean(np.sum(np.array(near.chords) * np.roll(REFERENCE.chords, t, axis=1), axis=1))
+    closeness = [np.mean(np.sum(np.array(near.chords) * np.roll(ORIGINAL.chords, t, axis=1), axis=1))
                  for t in (0, 7)]
     assert 0 < closeness[1] - closeness[0] < 0.1  # the fifth is ahead, but not clearly
-    assert melody.compare(near, REFERENCE).shift == 0
-    assert melody.compare(played(7), REFERENCE).shift == 7  # a capo on the 7th fret
-    assert melody.compare(played(5), REFERENCE).shift == 5
+    assert melody.compare(near, ORIGINAL).shift == 0
+    assert melody.compare(played(7), ORIGINAL).shift == 7  # a capo on the 7th fret
+    assert melody.compare(played(5), ORIGINAL).shift == 5

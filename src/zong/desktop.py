@@ -11,10 +11,10 @@ It's told {"do": …}:
   song  (title)            show one, first rating its takes that aren't
   add   (paths)            file recordings you already have, and those of songs in folders
   search  (title, artist)  look for a song's original on YouTube
-  reference  (title, link or file, artist, tab)   rate a song against that recording (its artist is kept); with
+  original  (title, link or file, artist, tab)   rate a song against that recording (its artist is kept); with
                            `tab`, then get the tab Songsterr has
-  keep-reference / drop-reference  (title)   whether to use it, after "reference" with `unlike`
-  remove-reference  (title)
+  keep-original / drop-original  (title)   whether to use it, after "original" with `unlike`
+  remove-original  (title)
   tab  (title, file, track)   sing along to that tab, or to another track of the one it has, or without either, to
                            the one Songsterr has
   wait-tab / stop-waiting  (title)   for the tab the To Zong bookmark sends from songsterr.com (songsterr.py)
@@ -35,13 +35,13 @@ It says {"event": …}:
   takes  (takes)                   those of this session (phone.Session; also "short": keep or discard it?)
   waiting  (count)                 takes recorded before, not filed
   step  (doing)                    what's going on, null when it's done
-  songs  (songs) / song  (title, takes, lines, reference, unrated): see shelf.py; again as takes get rated
+  songs  (songs) / song  (title, takes, lines, original, unrated): see shelf.py; again as takes get rated
   server  (url, key)               where Sing, Replay and Tune ask for what they show, and play and send (phone.py)
   videos  (title, artist, videos)  what YouTube has for it
-  reference  (title, and one of…)  doing: what's going on (share: how much is done, if that's known); said: it's done; why: it failed; unlike: its words aren't
+  original  (title, and one of…)  doing: what's going on (share: how much is done, if that's known); said: it's done; why: it failed; unlike: its words aren't
                                    those of your takes, but maybe those of the song `unlike` names (or ""): use it?
                                    waiting: for the bookmark ("", or why the last tab it sent won't do)
-  following  (title, share)        how much of listening to its reference is done, from 0 to 1
+  following  (title, share)        how much of listening to its original is done, from 0 to 1
   phone  (on, links, code, why)   whether it's up, where (the likeliest first), that as a QR code (rows of 0s and 1s)
   update  (version)                a newer version can be downloaded
   microphones  (microphones, chosen, usual)   those connected; the one to record with, None for the Mac's usual one
@@ -73,7 +73,7 @@ from datetime import datetime
 from pathlib import Path
 
 from zong import audio, config, feedback, filing, genius, library as lib, microphones, models, phone, shelf, songsterr, youtube, ytdlp
-from zong import references as refs
+from zong import originals
 from zong.library import Library
 from zong.listener import Listener
 
@@ -102,8 +102,8 @@ def _suggested_microphone() -> str | None:
 _JOBS = {"songs": "window", "song": "window", "serve": "serve", "prepare": "window", "compare": "ahead", "settings": "window", "save": "window",
          "microphones": "sound", "microphone": "sound",
          "phone": "window",
-         "add-song": "window", "remove-song": "window", "delete-take": "window", "discard": "window", "remove-reference": "window", "remove-tab": "window", "drop-reference": "window",
-         "search": "online", "reference": "online", "add": "files", "keep-reference": "models", "tab": "models", "wait-tab": "window", "stop-waiting": "window"}
+         "add-song": "window", "remove-song": "window", "delete-take": "window", "discard": "window", "remove-original": "window", "remove-tab": "window", "drop-original": "window",
+         "search": "online", "original": "online", "add": "files", "keep-original": "models", "tab": "models", "wait-tab": "window", "stop-waiting": "window"}
 RELEASE = "https://api.github.com/repos/lafarguem/zong/releases/latest"
 
 
@@ -112,8 +112,8 @@ class _Failed(Exception):
 
 
 def _in_app(said: str) -> str:
-    """What refs.keep_tab() says, for the app."""
-    return said.replace(refs.TRACK_HINT, ": choose another under Melody track")
+    """What originals.keep_tab() says, for the app."""
+    return said.replace(originals.TRACK_HINT, ": choose another under Melody track")
 
 
 def _newer(version: str, than: str) -> bool:
@@ -176,13 +176,13 @@ class Window(Listener):
     def deleted(self) -> None:
         self._say("done", text="Take deleted.")
 
-    def outdated_reference(self, song: str, reference: lib.Reference) -> None:
+    def outdated_original(self, song: str, original: lib.Original) -> None:
         self._say("note", text=f"The original of “{song}” is from an older version of Zong. Set it again to "
                                "rate your takes against its melody.")
 
 
 class Referring(Window):
-    """What setting a song's reference says."""
+    """What setting a song's original says."""
 
     def __init__(self, say, title: str):
         super().__init__(say)
@@ -191,14 +191,14 @@ class Referring(Window):
 
     @contextmanager
     def step(self, doing: str):
-        self._say("reference", title=self._title, doing=doing, share=self._share)
+        self._say("original", title=self._title, doing=doing, share=self._share)
         yield
 
     def progress(self, share: float) -> None:
         self._share = share
         self._say("following", title=self._title, share=share)
 
-    def reference_kept(self, song: str, shown: str, lines: int, older: int) -> None:
+    def original_kept(self, song: str, shown: str, lines: int, older: int) -> None:
         self.notes.append(f"Rated against the melody of {shown} from now on ({lines} lines heard).")
 
     def lyrics_failed(self, song: str, why: str) -> None:
@@ -221,9 +221,9 @@ class App:
         self._server: phone.Server | None = None  # for the window's Sing, Replay and Tune
         self._phones: phone.Server | None = None  # the page for your phone
         self._moving = False  # the library, to another folder: nothing else is to be done
-        self._referring: set[str] = set()  # the songs whose reference is being set
+        self._referring: set[str] = set()  # the songs whose original is being set
         self._unlike: dict[str, tuple] = {}  # those followed that may not be of the song, by its title
-        self._recordings: dict[str, dict] = {}  # what was asked with "reference" for those
+        self._recordings: dict[str, dict] = {}  # what was asked with "original" for those
         self._waiting: tuple[str, songsterr.Waiting] | None = None  # for the bookmark: for which song's tab
         self._adding = 0  # how many times recordings are being looked through
         self._added: dict[str, str] = {}  # the fingerprints of those given to the Filer -> their id in the session
@@ -334,7 +334,7 @@ class App:
         elif what in _JOBS:
             if what == "song":
                 self._open = asked.get("title")
-            elif what in ("reference", "tab", "keep-reference", "wait-tab"):
+            elif what in ("original", "tab", "keep-original", "wait-tab"):
                 if (title := asked.get("title")) in self._referring:
                     return
                 self._referring.add(title)
@@ -437,23 +437,23 @@ class App:
                 self.say("error", text=f"That didn't work: {e}")
 
     def _songs(self) -> None:
-        self.say("songs", songs=shelf.songs(self.songs, self.settings.references()))
+        self.say("songs", songs=shelf.songs(self.songs, self.settings.marks()))
 
     def _prepare(self) -> None:
         """What the views show, before they're opened."""
         self._settings()
-        self.say("songs", songs=shelf.songs(self.songs, self.settings.references(), at_once=True))
+        self.say("songs", songs=shelf.songs(self.songs, self.settings.marks(), at_once=True))
 
     def _compare(self) -> None:
-        """Compares every take with its song's reference ahead of its being looked at, the latest of each first."""
-        references = self.settings.references()
-        shelf.songs(self.songs, references)
+        """Compares every take with its song's original ahead of its being looked at, the latest of each first."""
+        marks = self.settings.marks()
+        shelf.songs(self.songs, marks)
         self._jobs["window"].put(("songs", {}))
         for title in self.songs.songs():
             if self._closing.is_set():
                 return
             try:
-                shelf.song(self.songs, title, references, Listener())
+                shelf.song(self.songs, title, marks, Listener())
             except Exception:  # it's said when the song is opened
                 traceback.print_exc()
 
@@ -503,12 +503,12 @@ class App:
         self._song(self._open)
 
     def _show_song(self, title: str, unrated: int, listener: Listener) -> None:
-        self.say("song", unrated=unrated, **shelf.song(self.songs, title, self.settings.references(), listener))
+        self.say("song", unrated=unrated, **shelf.song(self.songs, title, self.settings.marks(), listener))
 
     def _rate(self, title: str) -> None:
         window, silent = Window(self.say), Listener()
         todo = shelf.unrated(self.songs, title)
-        needs_melody = bool((reference := self.songs.reference(title)) and reference.melody)
+        needs_melody = bool((original := self.songs.original(title)) and original.melody)
         for i, take in enumerate(todo, 1):
             if self._closing.is_set() or self._open != title:  # another is looked at: the rest, the next time
                 return
@@ -578,8 +578,8 @@ class App:
             {"link": video.url, "title": video.title, "channel": video.channel, "about": video.description,
              "length": feedback.clock(video.seconds) if video.seconds else None} for video in videos])
 
-    def _reference(self, title: str, link: str | None = None, file: str | None = None,
-                   artist: str | None = None, tab: bool = False, anyway: bool = False) -> None:
+    def _original(self, title: str, link: str | None = None, file: str | None = None,
+                  artist: str | None = None, tab: bool = False, anyway: bool = False) -> None:
         self._recordings[title] = {"link": link, "file": file, "tab": tab}
         listener, video = Referring(self.say, title), None
         try:
@@ -609,15 +609,15 @@ class App:
     def _follow(self, title: str, recording: Path, video: str | None, source: str, tab: bool,
                 anyway: bool) -> None:
         try:
-            sung, contour, stems = refs.follow(recording, os.environ.get("ZONG_LANGUAGE"),
-                                               Referring(self.say, title))
+            sung, contour, stems = originals.follow(recording, os.environ.get("ZONG_LANGUAGE"),
+                                                    Referring(self.say, title))
             followed = (sung, contour, stems, source, video or recording.name, video)
-            unlike, likeliest = (False, None) if anyway else refs.sings_something_else(self.songs, title, sung)
+            unlike, likeliest = (False, None) if anyway else originals.sings_something_else(self.songs, title, sung)
             if unlike:
                 self._unlike = {title: followed}  # only the last: it's the whole recording, the others are got again
                 self._referring.discard(title)
-                return self.say("reference", title=title, unlike=likeliest or "")
-        except refs.TooFewWords as e:
+                return self.say("original", title=title, unlike=likeliest or "")
+        except originals.TooFewWords as e:
             return self._unset(title, f"Only {e.words} words could be heard, too few to follow the melody.")
         except Exception as e:
             return self._unset(title, e, "That recording can't be used: ")
@@ -626,24 +626,24 @@ class App:
                 shutil.rmtree(recording.parent, ignore_errors=True)
         self._keep(title, followed, tab)
 
-    def _keep_reference(self, title: str) -> None:
+    def _keep_original(self, title: str) -> None:
         asked = self._recordings.get(title)
         if followed := self._unlike.pop(title, None):
             self._keep(title, followed, asked["tab"])
         elif asked:
-            self._jobs["online"].put(("reference", {"title": title, **asked, "anyway": True}))
+            self._jobs["online"].put(("original", {"title": title, **asked, "anyway": True}))
         else:
             self._unset(title, "Choose the recording again.")
 
-    def _drop_reference(self, title: str) -> None:
+    def _drop_original(self, title: str) -> None:
         self._unlike.pop(title, None)
 
     def _keep(self, title: str, followed: tuple, tab: bool) -> None:
         listener = Referring(self.say, title)
         try:
-            refs.keep(self.songs, title, *followed, self.settings.genius_token, listener)
+            originals.keep(self.songs, title, *followed, self.settings.genius_token, listener)
             if tab:
-                said, why = refs.find_on_songsterr(self.songs, title, self.songs.reference(title).contour, None, listener)
+                said, why = originals.find_on_songsterr(self.songs, title, self.songs.original(title).contour, None, listener)
                 listener.notes.append(_in_app(said) if said else f"No tab: {why.rstrip('.')}.")
         except Exception as e:
             return self._unset(title, e)
@@ -654,22 +654,22 @@ class App:
 
         listener = Referring(self.say, title)
         try:
-            reference = self.songs.reference(title)
-            if not (reference and reference.contour):
+            original = self.songs.original(title)
+            if not (original and original.contour):
                 raise _Failed("Set the original first, then add a tab.")
-            source = reference.tab["file"] if track and reference.tab else None
+            source = original.tab["file"] if track and original.tab else None
             if source and (tab_id := songsterr.song_id(source)):
                 with listener.step("Getting the tab from Songsterr…"):
                     tab = songsterr.fetch(tab_id)
-                said, why = refs.lay_songsterr(self.songs, title, tab, reference.contour, track, listener)
+                said, why = originals.lay_songsterr(self.songs, title, tab, original.contour, track, listener)
             elif file or source:
                 path = Path(file or source).expanduser()
                 with listener.step("Looking for the melody in the tab…"):
-                    placed = tabs.place(tabs.tracks(path), reference.contour, track)
-                said = placed and refs.keep_tab(self.songs, title, placed, lib.tilde(path), path.name)
-                why = refs.not_the_melody(path.name, title, track)
+                    placed = tabs.place(tabs.tracks(path), original.contour, track)
+                said = placed and originals.keep_tab(self.songs, title, placed, lib.tilde(path), path.name)
+                why = originals.not_the_melody(path.name, title, track)
             else:
-                said, why = refs.find_on_songsterr(self.songs, title, reference.contour, None, listener)
+                said, why = originals.find_on_songsterr(self.songs, title, original.contour, None, listener)
         except Exception as e:
             return self._unset(title, e, "That tab can't be used: ")
         if not said:
@@ -684,17 +684,17 @@ class App:
 
         if self._waiting:
             self._stop_waiting(self._waiting[0])
-        listener, reference = Referring(self.say, title), self.songs.reference(title)
-        if not (reference and reference.contour):
+        listener, original = Referring(self.say, title), self.songs.original(title)
+        if not (original and original.contour):
             return self._unset(title, "Set the original first, then add a tab.")
 
         def received(sent) -> tuple[bool, str]:
             try:
-                said, why = refs.lay_songsterr(self.songs, title, songsterr.song(sent), reference.contour, None, listener)
+                said, why = originals.lay_songsterr(self.songs, title, songsterr.song(sent), original.contour, None, listener)
             except tabs.TabError as e:
                 said, why = None, f"Can't read it: {e}."
             if not said:
-                self.say("reference", title=title, waiting=why)
+                self.say("original", title=title, waiting=why)
                 return False, f"{why} Try another tab."
             self._waiting = None
             self._set(title, _in_app(said))
@@ -716,7 +716,7 @@ class App:
 
         self._waiting = title, server
         threading.Thread(target=wait, daemon=True).start()
-        self.say("reference", title=title, waiting="")
+        self.say("original", title=title, waiting="")
         webbrowser.open(f"http://127.0.0.1:{songsterr.PORT}/")
 
     def _stop_waiting(self, title: str) -> None:
@@ -727,24 +727,24 @@ class App:
             server.server_close()  # its port may be needed right away
             self._set(title, "")
 
-    def _remove_reference(self, title: str) -> None:
-        self.songs.remove_reference(title)
+    def _remove_original(self, title: str) -> None:
+        self.songs.remove_original(title)
         self._set(title, "Original removed.")
 
     def _remove_tab(self, title: str) -> None:
-        if (reference := self.songs.reference(title)) and reference.tab:
+        if (original := self.songs.original(title)) and original.tab:
             self.songs.set_tab(title, None)
-            refs.time_lyrics(self.songs, title)
+            originals.time_lyrics(self.songs, title)
         self._set(title, "Tab removed.")
 
     def _set(self, title: str, said: str) -> None:
         self._referring.discard(title)
-        self.say("reference", title=title, said=said)
+        self.say("original", title=title, said=said)
         if self._open == title:
             self._song(title)
 
     def _unset(self, title: str, why, otherwise: str = "") -> None:
-        """Says why the song's reference wasn't set."""
+        """Says why the song's original wasn't set."""
         self._referring.discard(title)
         if self._closing.is_set():
             return
@@ -752,7 +752,7 @@ class App:
             if not isinstance(why, youtube.YouTubeError | audio.AudioError):
                 traceback.print_exception(why)
             why = otherwise + (str(why).splitlines()[-1] if str(why) else type(why).__name__)
-        self.say("reference", title=title, why=str(why))
+        self.say("original", title=title, why=str(why))
 
     def _news(self) -> None:
         """Whether a newer version of the app can be downloaded."""
@@ -773,10 +773,10 @@ class App:
         from zong import along
 
         self._server = phone.Server(self.songs, secrets.token_urlsafe(16), None, None, 0, lambda *take: None,
-                                    sing=along.Session(lambda title: refs.to_sing_along(self.songs, title),
-                                                       lambda: refs.sung_along(self.songs),
+                                    sing=along.Session(lambda title: originals.to_sing_along(self.songs, title),
+                                                       lambda: originals.sung_along(self.songs),
                                                        songs=self.songs, recorded=self._sort),
-                                    replay=refs.replayed(self.songs, lambda title, number: None))
+                                    replay=originals.replayed(self.songs, lambda title, number: None))
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
         self._say_server()
 
@@ -816,10 +816,10 @@ class App:
         self._certificate = cert
         return phone.Server(self.songs, secret, cert, key, phone.PORT,
                             lambda raw, seconds, waiting: self.filer.takes.put(raw), self.session, filing=True,
-                            sing=along.Session(lambda title: refs.to_sing_along(self.songs, title),
-                                               lambda: refs.sung_along(self.songs)),
-                            replay=refs.replayed(self.songs, lambda title, number: None),
-                            references=self.settings.references, from_app=True,
+                            sing=along.Session(lambda title: originals.to_sing_along(self.songs, title),
+                                               lambda: originals.sung_along(self.songs)),
+                            replay=originals.replayed(self.songs, lambda title, number: None),
+                            marks=self.settings.marks, from_app=True,
                             settings=self.settings,
                             changed=lambda: self._jobs["window"].put(("refresh", {})))
 
@@ -873,7 +873,7 @@ class App:
         before = self.settings
         known = {f.name for f in fields(config.Config)}
         changed = config.Config(**{**asdict(config.load()), **{key: value for key, value in settings.items() if key in known}})
-        for key in config.REFERENCES:
+        for key in config.MARKS:
             if isinstance(getattr(changed, key), bool) or not isinstance(getattr(changed, key), int | float):
                 return self.say("unsaved", why="Enter a number in every field.")
         if not changed.consistent():

@@ -1,4 +1,4 @@
-// Singing along: the song's reference recording plays here (in your headphones), its singer's melody scrolls by, and the
+// Singing along: the song's original plays here (in your headphones), its singer's melody scrolls by, and the
 // microphone goes to Zong as fast as it answers, with the pitches it read: drawn over the melody, at the time in the song
 // they were sung. The recording and the microphone share the page's audio clock.
 "use strict";

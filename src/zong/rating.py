@@ -8,8 +8,8 @@ What's measured, and stored with each take:
   worse; against the scale's 7, errors up to 100¢ show, and random notes land around 38¢. RMVPE tracks your voice in the recording as is: on synthetic takes it read within 1.4¢ of the
   truth, against 3-5¢ too harsh for CREPE or RMVPE on the separated voice. With vibrato, scoops
   into notes and falls off them, it still read within 2-3¢; on a real voice, it agreed with YIN
-  (an unrelated pitch tracker) within 1¢ overall. When the song has a reference recording (`zong
-  reference`), pitch is scored against its melody instead: see melody.py.
+  (an unrelated pitch tracker) within 1¢ overall. When the song has an original (`zong
+  original`), pitch is scored against its melody instead: see melody.py.
 - timing: how much your tempo wanders, as the spread of the local tempo across the song. It
   follows the instrument's attacks (strums, piano chords); for sustained sounds with hardly any
   (organ, pads, bowed strings), it follows when the chords change instead. It catches rushing
@@ -17,7 +17,7 @@ What's measured, and stored with each take:
 
 It's all measured by the core (core/src/rating.rs, instrument.rs and chords.rs), as the phone app does.
 
-Scores out of 10 are derived from those numbers with reference points (`zong init` can change
+Scores out of 10 are derived from those numbers with marks (`zong init` can change
 them), so they can be retuned without re-analyzing any take. They're judgment calls, not standards,
 set so that professional recordings score 8-10.
 """
@@ -68,7 +68,7 @@ class Metrics:
 def scores(m: Metrics, marks: zong_core.Marks = DEFAULTS, melody_cents: float | None = None,
            ) -> dict[str, float | None]:
     """Scores out of 10 for each metric, plus the weighted "overall". Given how far the take is from the song's
-    reference melody (melody.Comparison.typical), pitch is scored on that instead of on the scale."""
+    original's melody (melody.Comparison.typical), pitch is scored on that instead of on the scale."""
     return vars(zong_core.scores(m.pitch_cents, m.tempo_spread, melody_cents, marks))
 
 

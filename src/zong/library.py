@@ -2,7 +2,7 @@
 
 Folders are the source of truth. Each take carries its transcript and rating in its own tags,
 so moving a file to another folder (e.g. in Finder) re-files it, and renaming a folder
-renames the song. A song's reference melody (`zong reference`) is kept in its folder too.
+renames the song. A song's original (`zong original`) is kept in its folder too.
 """
 
 import hashlib
@@ -37,11 +37,11 @@ _GENIUS_ID = "woodshed:genius_id"
 _ARTIST = "woodshed:original_artist"
 _METRICS = "woodshed:metrics"
 _SOURCE = "woodshed:source"  # fingerprint of the file the take was made from, so it's never filed twice
-_MELODY = "woodshed:melody"  # its notes, words and chords, to compare it with a reference melody
-_SUNG_ALONG = "zong:sung_along"  # there if it was sung over the song's reference recording (along.py)
+_MELODY = "woodshed:melody"  # its notes, words and chords, to compare it with the original's melody
+_SUNG_ALONG = "zong:sung_along"  # there if it was sung over the song's original (along.py)
 _SENT_AS = "zong:sent_as"  # what the phone app that recorded it calls it, for a take that comes from one
 _ABOUT = ".about.json"  # in the folder of a song added before any take of it: who sings the original
-_REFERENCE = ".reference.json"  # in a song's folder: the melody its takes are rated against
+_ORIGINAL = ".reference.json"  # in a song's folder, still under its former name: the melody its takes are rated against
 _BAND, _VOICE = ".reference-band.mp3", ".reference-voice.mp3"  # the recording itself, to sing along to (along.py)
 _FINDER_FILES = {".DS_Store"}  # Finder's own, left in any folder it shows
 _SKIPPED = ".skipped.json"  # recordings found in folders and passed over, so they aren't checked again
@@ -67,12 +67,12 @@ class Take:
     source: str | None = None  # see fingerprint()
     melody: Melody | None = None  # None until it's needed (and read only when asked for: it's long)
     artist: str | None = None  # the original's, when Genius recognized the song
-    sung_along: bool = False  # over the reference recording: easier than alone, so not compared with those
+    sung_along: bool = False  # over the original: easier than alone, so not compared with those
     sent_as: str | None = None  # what the phone app that recorded it calls it
 
 
 @dataclass
-class Reference:
+class Original:
     """The recording a song's takes are rated against."""
 
     melody: Melody | None  # None if it was analyzed by an older version, so it needs setting again
@@ -87,7 +87,7 @@ class Reference:
 
     @property
     def sung_along(self) -> bool:
-        """Whether there's what singing along to it takes; a reference set before v0.9 needs setting again."""
+        """Whether there's what singing along to it takes; an original set before v0.9 needs setting again."""
         return bool(self.melody and self.contour and self.band)
 
     def __str__(self) -> str:
@@ -136,7 +136,7 @@ class _Tags:
 
 
 def contents(folder: Path) -> list[Path]:
-    """All that's in a library, hidden files too (each song's reference, takes waiting to be filed). Not .incoming/ if
+    """All that's in a library, hidden files too (each song's original, takes waiting to be filed). Not .incoming/ if
     no take is in it: it's made again as soon as a library is opened, even one that was renamed in Finder."""
     if not folder.is_dir():
         return []
@@ -348,7 +348,7 @@ class Library:
         self._save_tag(path, _MELODY, melody.to_json())
 
     def add_song(self, name: str, artist: str | None = None) -> str:
-        """A song to learn before recording a take of it: its folder, for its reference. The one there already, if
+        """A song to learn before recording a take of it: its folder, for its original. The one there already, if
         you have it. ValueError if a song can't be called that."""
         if song := self.find_song(name):
             return song
@@ -361,9 +361,9 @@ class Library:
         return song
 
     def remove_song(self, song: str) -> bool:
-        """Takes away a song with no takes, and its reference. Whether it did: not if anything else is in its folder."""
+        """Takes away a song with no takes, and its original. Whether it did: not if anything else is in its folder."""
         folder = self.root / song
-        ours = {_ABOUT, _REFERENCE, _BAND, _VOICE, *_FINDER_FILES}
+        ours = {_ABOUT, _ORIGINAL, _BAND, _VOICE, *_FINDER_FILES}
         if song not in self.songs() or any(p.name not in ours for p in folder.iterdir()):
             return False
         for path in folder.iterdir():
@@ -372,7 +372,7 @@ class Library:
         return True
 
     def save_artist(self, song: str, artist: str) -> None:
-        """Who sings the song's original, on each of its takes; beside its reference if it has none."""
+        """Who sings the song's original, on each of its takes; beside its original if it has none."""
         takes = self.songs().get(song, [])
         for path in takes:
             self._save_tag(path, _ARTIST, artist)
@@ -384,29 +384,29 @@ class Library:
         tags[desc] = text
         tags.save()
 
-    def has_reference(self, song: str) -> bool:
-        return (self.root / song / _REFERENCE).is_file()
+    def has_original(self, song: str) -> bool:
+        return (self.root / song / _ORIGINAL).is_file()
 
-    def reference_changed(self, song: str) -> int | None:
-        """When its reference was last written, to tell whether it has been since."""
+    def original_changed(self, song: str) -> int | None:
+        """When its original was last written, to tell whether it has been since."""
         try:
-            return (self.root / song / _REFERENCE).stat().st_mtime_ns
+            return (self.root / song / _ORIGINAL).stat().st_mtime_ns
         except OSError:
             return None
 
-    def reference(self, song: str) -> Reference | None:
+    def original(self, song: str) -> Original | None:
         try:
-            data = json.loads((self.root / song / _REFERENCE).read_text())
+            data = json.loads((self.root / song / _ORIGINAL).read_text())
             band, voice = self.root / song / _BAND, self.root / song / _VOICE
             kept = band.is_file() and voice.is_file()
-            return Reference(Melody.from_json(json.dumps(data["melody"])), data["file"],
-                             datetime.fromisoformat(data["added"]), data.get("title"), data.get("contour"),
-                             band if kept else None, voice if kept else None, data.get("tab"), data.get("lyrics"))
+            return Original(Melody.from_json(json.dumps(data["melody"])), data["file"],
+                            datetime.fromisoformat(data["added"]), data.get("title"), data.get("contour"),
+                            band if kept else None, voice if kept else None, data.get("tab"), data.get("lyrics"))
         except (FileNotFoundError, ValueError, KeyError, TypeError):
             return None
 
-    def set_reference(self, song: str, melody: Melody, file: str, title: str | None = None,
-                      contour: list[float | None] | None = None, stems=None) -> None:
+    def set_original(self, song: str, melody: Melody, file: str, title: str | None = None,
+                     contour: list[float | None] | None = None, stems=None) -> None:
         """With `contour` and `stems` (isolate.Stems), the recording is kept too, its singer apart from the rest,
         to sing along to."""
         from zong import audio
@@ -414,23 +414,23 @@ class Library:
         data = {"file": file, "added": f"{datetime.now():%Y-%m-%dT%H:%M}", "melody": json.loads(melody.to_json())}
         if title:
             data["title"] = title
-        for name in (_BAND, _VOICE):  # an earlier reference's
+        for name in (_BAND, _VOICE):  # an earlier original's
             (self.root / song / name).unlink(missing_ok=True)
         if contour and stems is not None:
             data["contour"] = contour
             audio.save_mp3(stems.accompaniment, stems.rate, self.root / song / _BAND)
             audio.save_mp3(stems.vocals, stems.rate, self.root / song / _VOICE)
-        self._write_reference(song, data)
+        self._write_original(song, data)
 
-    def reference_data(self, song: str) -> dict | None:
-        """All that's kept of its reference but its recording, as it's written."""
+    def original_data(self, song: str) -> dict | None:
+        """All that's kept of its original but its recording, as it's written."""
         try:
-            return json.loads((self.root / song / _REFERENCE).read_text())
+            return json.loads((self.root / song / _ORIGINAL).read_text())
         except (FileNotFoundError, ValueError):
             return None
 
-    def take_reference(self, song: str, data: dict, band: Path, voice: Path) -> None:
-        """A reference set in the phone app (reference_data()), with its recording: the song without its singer, and its
+    def take_original(self, song: str, data: dict, band: Path, voice: Path) -> None:
+        """An original set in the phone app (original_data()), with its recording: the song without its singer, and its
         singer alone. Raises audio.AudioError if that can't be played, ValueError if it isn't one."""
         from zong import audio
 
@@ -443,29 +443,29 @@ class Library:
                 audio.to_mp3(part, new)
             for new in made:
                 shutil.move(new, self.root / song / new.name)
-        self._write_reference(song, data)
+        self._write_original(song, data)
 
-    def _write_reference(self, song: str, data: dict) -> None:
-        (self.root / song / _REFERENCE).write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+    def _write_original(self, song: str, data: dict) -> None:
+        (self.root / song / _ORIGINAL).write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
 
     def set_tab(self, song: str, tab: dict | None) -> None:
-        """The song's melody as a tab writes it: {"file", "track", "notes": [[start, end (in the reference
+        """The song's melody as a tab writes it: {"file", "track", "notes": [[start, end (in the original
         recording), semitones from A440]…], "share", "key"} (tab.Placed); None removes it. It goes with the
-        reference: setting another one drops it, as its notes are timed in that recording."""
-        data = self.reference_data(song)
+        original: setting another one drops it, as its notes are timed in that recording."""
+        data = self.original_data(song)
         if tab is None:
             data.pop("tab", None)
         else:
             data["tab"] = tab
-        self._write_reference(song, data)
+        self._write_original(song, data)
 
     def set_lyrics(self, song: str, lyrics: dict) -> None:
         """The song's lyrics as written, to show while singing along instead of the words heard in the recording:
         {"from": the page they're from, "lines": as along.written() times them (none: they weren't the
-        recording's)}. They go with the reference, as a tab does."""
-        data = self.reference_data(song)
+        recording's)}. They go with the original, as a tab does."""
+        data = self.original_data(song)
         data["lyrics"] = lyrics
-        self._write_reference(song, data)
+        self._write_original(song, data)
 
     def artist(self, song: str) -> str | None:
         """Who sings the original, as far as its latest takes say, or what you said when adding the song."""
@@ -481,12 +481,12 @@ class Library:
         ids = [t.genius_id for t in self.takes_of(song) if t.genius_id]
         return max(set(ids), key=ids.count) if ids else None
 
-    def remove_reference(self, song: str) -> bool:
+    def remove_original(self, song: str) -> bool:
         """Whether there was one."""
         for name in (_BAND, _VOICE):
             (self.root / song / name).unlink(missing_ok=True)
         try:
-            (self.root / song / _REFERENCE).unlink()
+            (self.root / song / _ORIGINAL).unlink()
         except FileNotFoundError:
             return False
         return True
@@ -499,15 +499,15 @@ class Library:
         return next((t.song for t in self.takes() if t.genius_id == genius_id), None)
 
     def words_heard(self, song: str) -> list[str]:
-        """What it's recognized by: what was heard in each of its takes, or in its reference if it has none yet."""
+        """What it's recognized by: what was heard in each of its takes, or in its original if it has none yet."""
         if heard := [take.transcript for take in self.takes_of(song) if take.transcript]:
             return heard
-        reference = self.reference(song)
-        return [" ".join(reference.melody.lines)] if reference and reference.melody else []
+        original = self.original(song)
+        return [" ".join(original.melody.lines)] if original and original.melody else []
 
     def match(self, lines: list[str]) -> list[tuple[str, float]]:
         """Your songs, ranked by how many of this take's lyrics they share: those of their earlier takes, or of its
-        reference for a song with none yet (words_heard())."""
+        original for a song with none yet (words_heard())."""
         return [(song.title, song.score) for song in zong_core.matches(lines, self.known()).ranked]
 
     def known(self) -> list[zong_core.Known]:

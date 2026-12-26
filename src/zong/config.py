@@ -16,14 +16,14 @@ DEFAULT_LIBRARY = "~/Music/Zong"
 FORMER_LIBRARIES = ("~/Music/Sortasing", "~/Music/Woodshed")  # the defaults when this was called that, latest first
 
 
-# Earlier versions saved every setting, rating reference points included, so a saved default doesn't mean
+# Earlier versions saved every setting, rating marks included, so a saved default doesn't mean
 # it was chosen: a value that was the default then gives way to today's (as long as that stays consistent).
 _FORMER_DEFAULTS = {"pitch_best_cents": 5.0, "pitch_worst_cents": 25.0}
-REFERENCES = ("pitch_best_cents", "pitch_worst_cents", "timing_best_percent", "timing_worst_percent",
+MARKS = ("pitch_best_cents", "pitch_worst_cents", "timing_best_percent", "timing_worst_percent",
                "pitch_weight_percent", "melody_best_cents", "melody_worst_cents")
 
 
-SHARED = ("genius_token", *REFERENCES)  # what the phone app has too, kept the same as here
+SHARED = ("genius_token", *MARKS)  # what the phone app has too, kept the same as here
 
 
 class Unreadable(SystemExit):
@@ -35,7 +35,7 @@ class Config:
     library: str = DEFAULT_LIBRARY
     device: str | None = None  # input device name; None is the system default
     genius_token: str | None = None
-    # Rating reference points: the value that scores 10, and the one that scores 0.
+    # Rating marks: the value that scores 10, and the one that scores 0.
     pitch_best_cents: float = rating.DEFAULTS.pitch_best_cents
     pitch_worst_cents: float = rating.DEFAULTS.pitch_worst_cents
     timing_best_percent: float = rating.DEFAULTS.timing_best_percent
@@ -43,11 +43,11 @@ class Config:
     phone: bool = False  # whether the desktop app puts up the page to record from your phone
     take_format: str = "mp3"  # or "m4a": Apple Lossless, about 4 times larger
     pitch_weight_percent: float = rating.DEFAULTS.pitch_weight_percent  # of the overall rating; timing is the rest
-    # Pitch against a song's reference melody (`zong reference`), instead of its scale: the same, in cents off it.
+    # Pitch against a song's original (`zong original`), instead of its scale: the same, in cents off it.
     melody_best_cents: float = rating.DEFAULTS.melody_best_cents
     melody_worst_cents: float = rating.DEFAULTS.melody_worst_cents
 
-    def references(self) -> zong_core.Marks:
+    def marks(self) -> zong_core.Marks:
         if not self.consistent():
             raise SystemExit(f"The rating settings in {PATH} are inconsistent (each 10/10 value must be below its "
                              "0/10 value, and pitch's share between 0 and 100%). Run `zong init` to set them again.")
@@ -57,7 +57,7 @@ class Config:
         return zong_core.make_sense(self._marks())
 
     def _marks(self) -> zong_core.Marks:
-        return zong_core.Marks(**{name: float(getattr(self, name)) for name in REFERENCES})
+        return zong_core.Marks(**{name: float(getattr(self, name)) for name in MARKS})
 
 
 def _bring() -> None:
@@ -100,9 +100,9 @@ def save(config: Config) -> None:
     PATH.touch(mode=0o600, exist_ok=True)
     PATH.chmod(0o600)  # it holds your Genius token
     defaults = Config()
-    # Reference points left at their defaults aren't saved, so that better defaults reach you.
+    # Marks left at their defaults aren't saved, so that better defaults reach you.
     values = {f.name: getattr(config, f.name) for f in fields(Config)
-              if not (f.name in (*REFERENCES, "phone") and getattr(config, f.name) == getattr(defaults, f.name))}
+              if not (f.name in (*MARKS, "phone") and getattr(config, f.name) == getattr(defaults, f.name))}
     # A JSON string is also a valid TOML string, as long as characters like 🎸 are written as they are:
     # JSON would escape them as surrogate pairs (\ud83c\udfb8), which TOML refuses.
     PATH.write_text("".join(f"{key} = {json.dumps(value, ensure_ascii=False)}\n"

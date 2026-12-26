@@ -12,7 +12,7 @@ import uniffi.zong_core.Playing
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-// What's heard in takes and references, as the Mac writes it (melody.py, rating.py).
+// What's heard in takes and originals, as the Mac writes it (melody.py, rating.py).
 private const val MELODY = 1
 private const val METRICS = 2
 private const val NOTES = 12  // in a chord

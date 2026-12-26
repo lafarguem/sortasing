@@ -185,7 +185,7 @@ impl Listening {
     }
 }
 
-/// What's kept of a take to compare its melody, or of a reference: the notes held, and the chords under each word. `tuning` is the
+/// What's kept of a take to compare its melody, or of an original: the notes held, and the chords under each word. `tuning` is the
 /// instrument's (None if there isn't one), and `cents` the voice's pitch from A440 every hundredth of a second, when it's `voiced`.
 #[uniffi::export]
 pub fn heard(instrument: &Instrument, tuning: Option<f64>, cents: &[f64], voiced: &[bool], lines: Vec<Said>) -> Heard {

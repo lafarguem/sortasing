@@ -28,13 +28,13 @@ def painted(melody, up: float = 0.0, seconds: float = 30.0) -> list[float | None
 
 @pytest.fixture
 def replayed(zong, tone, monkeypatch):
-    """Harbor Lights with a reference and a take, played 2 semitones up; `zong replay` shows `.shown` at `.opened`
+    """Harbor Lights with an original and a take, played 2 semitones up; `zong replay` shows `.shown` at `.opened`
     until Ctrl+C (at once)."""
     hum = np.zeros(8000, np.float32)
     path = add_take(zong.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
     zong.library.save_melody(path, sing(shift=2))
-    zong.library.set_reference("Harbor Lights", sing(), "original.mp3", contour=painted(sing()),
-                               stems=SimpleNamespace(accompaniment=hum, vocals=hum, rate=8000))
+    zong.library.set_original("Harbor Lights", sing(), "original.mp3", contour=painted(sing()),
+                              stems=SimpleNamespace(accompaniment=hum, vocals=hum, rate=8000))
     seen = SimpleNamespace(shown=None, opened=[], sung=painted(sing(shift=2), up=-12), path=path)
 
     class Server:
@@ -90,9 +90,9 @@ def test_shed_replay_says_where_the_voice_sits_and_when_it_sings_in_another_key(
     assert replayed.port == 9000 and (replayed.shown.key, replayed.shown.apart) == (2, 5)
 
 
-def test_shed_replay_needs_a_take_and_a_reference_that_keeps_the_melody_all_through(zong, replayed, tone):
+def test_shed_replay_needs_a_take_and_an_original_that_keeps_the_melody_all_through(zong, replayed, tone):
     assert "“Harbor Lights” has 1 take: --take goes from 1 to 1." in zong("replay", "harbor", "-t", "3").output
-    zong.library.set_reference("Harbor Lights", sing(), "original.mp3")  # as before v0.9
+    zong.library.set_original("Harbor Lights", sing(), "original.mp3")  # as before v0.9
     result = zong("replay", "harbor")
     assert result.exit_code == 1 and "Set it again: zong original 'Harbor Lights' --search" in " ".join(
         result.output.split())
@@ -147,7 +147,7 @@ def test_takes_replayed_from_the_phone_are_laid_once_and_the_latest_few_kept():
     assert laid == [1, 2, 3, 4, 1]  # the first one was let go, three takes on
 
 
-def test_shed_serve_replays_any_take_of_a_song_whose_reference_keeps_its_melody(zong, replayed, monkeypatch, tone):
+def test_shed_serve_replays_any_take_of_a_song_whose_original_keeps_its_melody(zong, replayed, monkeypatch, tone):
     from test_phone import FakeServer
 
     from zong import phone
@@ -156,7 +156,7 @@ def test_shed_serve_replays_any_take_of_a_song_whose_reference_keeps_its_melody(
     monkeypatch.setattr(phone, "Server", lambda *args, **kwargs: served.append(kwargs["replay"]) or FakeServer(*args))
     monkeypatch.setattr(replay, "sung", lambda path, device=None: devices.append(device) or replayed.sung)
     add_take(zong.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 2, 21, 0), LINES)  # filed without its words
-    add_take(zong.library, tone, "Winter Town", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)  # no reference
+    add_take(zong.library, tone, "Winter Town", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)  # no original
 
     result = zong("serve")
 

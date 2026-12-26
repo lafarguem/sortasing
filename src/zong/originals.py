@@ -1,4 +1,4 @@
-"""A song's reference: the recording its takes are rated against, with its lyrics and its tab, and what they're for,
+"""A song's original: the recording its takes are rated against, with its lyrics and its tab, and what they're for,
 singing along to it (along.py) and replaying a take over it (replay.py)."""
 
 import re
@@ -13,7 +13,7 @@ from zong.listener import Listener
 if TYPE_CHECKING:
     from zong import along, isolate, replay, songsterr
 
-MIN_WORDS = zong_core.limits().fewest_words  # heard in a reference recording, or there's no melody to follow
+MIN_WORDS = zong_core.limits().fewest_words  # heard in an original, or there's no melody to follow
 TRACK_HINT = ": --track picks a track by its name instead"  # in what keep_tab() says, for the terminal
 
 
@@ -28,7 +28,7 @@ class TooFewWords(Exception):
 # The recording
 
 def follow(recording: Path, language: str | None, listener: Listener) -> tuple[melody.Melody, list, "isolate.Stems"]:
-    """A reference recording's melody (see melody.extract()), its singer's pitch all through (along.contour()) and
+    """An original's melody (see melody.extract()), its singer's pitch all through (along.contour()) and
     its stems, all timed alike. Raises audio.AudioError, or TooFewWords."""
     from zong import along, isolate, transcribe
     from zong.hearing import Hearing
@@ -56,11 +56,11 @@ def follow(recording: Path, language: str | None, listener: Listener) -> tuple[m
 
 def keep(songs: Library, song: str, sung, contour, stems, source: str, shown: str, title: str | None,
          genius_token: str | None, listener: Listener) -> None:
-    """Keeps a recording followed (follow()) as the song's reference, and gets its lyrics from Genius."""
+    """Keeps a recording followed (follow()) as the song's original, and gets its lyrics from Genius."""
     with listener.step("Saving the recording to sing along to…"):
-        songs.set_reference(song, sung, source, title, contour, stems)
-    listener.reference_kept(song, shown, len(sung.lines),
-                            sum(t.melody is None for t in songs.takes_of(song, melody=True)))
+        songs.set_original(song, sung, source, title, contour, stems)
+    listener.original_kept(song, shown, len(sung.lines),
+                           sum(t.melody is None for t in songs.takes_of(song, melody=True)))
     write_lyrics(songs, song, genius_token, listener)
 
 
@@ -68,9 +68,9 @@ def keep(songs: Library, song: str, sung, contour, stems, source: str, shown: st
 
 def write_lyrics(songs: Library, song: str, token: str | None, listener: Listener) -> None:
     """Gets the song's lyrics from Genius, to show while singing along instead of the words heard in its
-    reference recording, and times them in it (along.written()). Only for a song Genius recognized a take of."""
-    reference, genius_id = songs.reference(song), songs.genius_id(song)
-    if genius_id is None or reference is None or reference.melody is None:
+    original, and times them in it (along.written()). Only for a song Genius recognized a take of."""
+    original, genius_id = songs.original(song), songs.genius_id(song)
+    if genius_id is None or original is None or original.melody is None:
         return
     try:
         if token:  # a take may have been recognized as someone's cover of it, written their way
@@ -85,27 +85,27 @@ def write_lyrics(songs: Library, song: str, token: str | None, listener: Listene
 
 
 def time_lyrics(songs: Library, song: str, lyrics: dict | None = None) -> list[dict]:
-    """Times the song's written lyrics (`lyrics`, just fetched, or else those kept) in its reference recording, by
+    """Times the song's written lyrics (`lyrics`, just fetched, or else those kept) in its original, by
     the words heard in it and those its tab writes under its notes, and keeps them. To do again when its tab
     changes. The lines timed: none if there are no lyrics, or they aren't what's sung."""
     from zong import along
 
-    reference = songs.reference(song)
-    lyrics = lyrics or reference.lyrics
+    original = songs.original(song)
+    lyrics = lyrics or original.lyrics
     if not lyrics or "text" not in lyrics:
         return []
-    lines = along.written(lyrics["text"], reference.melody, (reference.tab or {}).get("words")) or []
+    lines = along.written(lyrics["text"], original.melody, (original.tab or {}).get("words")) or []
     songs.set_lyrics(song, {"from": lyrics["from"], "text": lyrics["text"], "lines": lines})
     return lines
 
 
-def lines_shown(reference: lib.Reference) -> list[dict]:
-    """A reference's lines, timed in its recording, as shown when singing along: its lyrics as written; else the
+def lines_shown(original: lib.Original) -> list[dict]:
+    """An original's lines, timed in its recording, as shown when singing along: its lyrics as written; else the
     words its tab writes under its notes; else the words heard."""
     from zong import along
 
-    return ((reference.lyrics or {}).get("lines") or along.from_tab((reference.tab or {}).get("words") or [])
-            or along.lines(reference.melody))
+    return ((original.lyrics or {}).get("lines") or along.from_tab((original.tab or {}).get("words") or [])
+            or along.lines(original.melody))
 
 
 # Its tab
@@ -199,8 +199,8 @@ def refresh_tabs(songs: Library, listener: Listener) -> None:
     from zong import tab as tabs
 
     for song in sung_along(songs):
-        reference = songs.reference(song)
-        kept = reference.tab or {}
+        original = songs.original(song)
+        kept = original.tab or {}
         song_id = songsterr.song_id(str(kept.get("file", "")))
         if song_id is None or "words" in kept:
             continue
@@ -209,7 +209,7 @@ def refresh_tabs(songs: Library, listener: Listener) -> None:
                 tab = songsterr.fetch(song_id)
                 found = songsterr.tracks(songsterr.download(tab))
                 named = kept.get("track") if any(t.name == kept.get("track") for t in found) else None
-                placed = tabs.place(found, reference.contour, named)
+                placed = tabs.place(found, original.contour, named)
         except tabs.TabError as e:
             listener.tab_words_failed(song, str(e))
             continue
@@ -223,40 +223,40 @@ def refresh_tabs(songs: Library, listener: Listener) -> None:
 # Singing along to it
 
 def sung_along(songs: Library) -> list[str]:
-    """The songs whose reference keeps what singing along takes."""
-    return [s for s in songs.songs() if songs.has_reference(s) and (r := songs.reference(s)) and r.sung_along]
+    """The songs whose original keeps what singing along takes."""
+    return [s for s in songs.songs() if songs.has_original(s) and (r := songs.original(s)) and r.sung_along]
 
 
 def to_sing_along(songs: Library, song: str) -> "along.Song":
     """The song ready to sing along to, its melody in the octave your voice usually sits in, in your takes of it."""
     from zong import along
 
-    reference = songs.reference(song)
-    return along.Song(song, lines_shown(reference), reference.contour, octaves(songs, song, reference),
-                      reference.band, reference.voice, reference.tab["notes"] if reference.tab else None)
+    original = songs.original(song)
+    return along.Song(song, lines_shown(original), original.contour, octaves(songs, song, original),
+                      original.band, original.voice, original.tab["notes"] if original.tab else None)
 
 
-def octaves(songs: Library, song: str, reference: lib.Reference) -> int:
+def octaves(songs: Library, song: str, original: lib.Original) -> int:
     """How many octaves from its singer your voice usually sits, in your takes of it."""
     from zong import along
 
-    return along.octaves(reference.contour or [], [t.melody for t in songs.takes_of(song, melody=True) if t.melody])
+    return along.octaves(original.contour or [], [t.melody for t in songs.takes_of(song, melody=True) if t.melody])
 
 
 # Replaying a take over it
 
-def replay_of(song: str, number: int, count: int, take: Take, reference: lib.Reference,
+def replay_of(song: str, number: int, count: int, take: Take, original: lib.Original,
               device: str | None = None) -> "replay.Replay":
-    """A take (the song's `number`th of `count`) over the song's reference, which keeps its melody all through."""
+    """A take (the song's `number`th of `count`) over the song's original, which keeps its melody all through."""
     from zong import replay
 
     return replay.of(song, f"take {number} of {count}, recorded {feedback.when(take.path)}", take.path, take.melody,
-                     reference.melody, reference.contour, reference.tab["notes"] if reference.tab else None,
-                     lines_shown(reference), device)
+                     original.melody, original.contour, original.tab["notes"] if original.tab else None,
+                     lines_shown(original), device)
 
 
 def replayed(songs: Library, started: Callable[[str, int], None]) -> "replay.Session":
-    """Replaying takes from a page: any take of a song whose reference keeps its melody all through; `started` is
+    """Replaying takes from a page: any take of a song whose original keeps its melody all through; `started` is
     told the song and the take's number. The pitch tracker runs on the CPU here, as filing a take uses the GPU
     (rmvpe.pitch()): about 3 s a minute of take. A take filed without its words is laid by its melody alone:
     hearing them would take the GPU too."""
@@ -265,15 +265,15 @@ def replayed(songs: Library, started: Callable[[str, int], None]) -> "replay.Ses
     def listed() -> list[dict]:
         return [{"title": song, "takes": [feedback.when(path) for path in paths]}
                 for song, paths in songs.songs().items()
-                if paths and songs.has_reference(song) and (r := songs.reference(song)) and r.melody and r.contour]
+                if paths and songs.has_original(song) and (r := songs.original(song)) and r.melody and r.contour]
 
     def prepare(title: str, number: int) -> "replay.Replay":
-        reference = songs.reference(title) if title in songs.songs() and songs.has_reference(title) else None
-        takes = songs.takes_of(title, melody=True) if reference and reference.melody and reference.contour else []
+        original = songs.original(title) if title in songs.songs() and songs.has_original(title) else None
+        takes = songs.takes_of(title, melody=True) if original and original.melody and original.contour else []
         if not 1 <= number <= len(takes):
             raise ValueError(title)
         started(title, number)
-        return replay_of(title, number, len(takes), takes[number - 1], reference, device="cpu")
+        return replay_of(title, number, len(takes), takes[number - 1], original, device="cpu")
 
     return replay.Session(listed, prepare)
 

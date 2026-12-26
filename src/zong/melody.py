@@ -1,23 +1,23 @@
-"""Rating pitch against a song's melody, taken from a recording of it (`zong reference`).
+"""Rating pitch against a song's melody, taken from a recording of it (`zong original`).
 
-Without a reference, pitch is rated against the song's scale (rating.py), so a wrong note sung in tune
+Without an original, pitch is rated against the song's scale (rating.py), so a wrong note sung in tune
 passes, and so does a whole take sung a semitone under the guitar, as long as it's in tune with itself.
-With one, each note you sing is compared with the one the reference sings on the same word (by the core: core/src/compare.rs,
+With one, each note you sing is compared with the one the original sings on the same word (by the core: core/src/compare.rs,
 as on the phone):
 
 1. The lyrics line the two up. Each line Whisper hears in your take is placed where it fits best among the
-   reference's words, misheard, missing and extra words allowed (a local alignment), so verses sung in
+   original's words, misheard, missing and extra words allowed (a local alignment), so verses sung in
    another order, or left out, don't throw the rest off. On an amateur's takes of a song, 84% of the words
    found their place.
-2. Your instrument may play in another key than the reference (a capo moved, the song transposed to suit
-   your voice). The chords under the words that matched tell which: of the reference's chords moved to
+2. Your instrument may play in another key than the original (a capo moved, the song transposed to suit
+   your voice). The chords under the words that matched tell which: of the original's chords moved to
    each of the 12 keys, the one closest to yours, word by word. That was right on all 16 takes it was tried
    on, where comparing the chords over the whole song got 13. A key a fifth away (5 or 7 semitones) shares
    all but one of its notes, and the fifth rings in each note's overtones, so it can edge out the original
    one: it must beat it clearly (FIFTH_MARGIN). On takes of a song played in its original key, a fifth
    edged it out by up to 0.058 a word; a capo moved leads by 0.18 or more. The melody is moved there too,
    so you're judged against your instrument.
-3. The notes you hold on each matched word (100 ms or more) are compared in order with the reference's on
+3. The notes you hold on each matched word (100 ms or more) are compared in order with the original's on
    the same word: cents from its note (the nearest semitone of its own tuning), moved to your key, measured
    from your instrument's tuning. Octaves are ignored (a man and a woman sing the same melody an octave
    apart), nothing else is: a note a semitone off counts as a semitone off.
@@ -48,7 +48,7 @@ _MIN_TAKES = 3  # takes that sang a line before it's judged
 
 @dataclass
 class Melody:
-    """What's kept of a take, or of a reference recording, to compare melodies."""
+    """What's kept of a take, or of an original, to compare melodies."""
 
     lines: list[str]  # the lines as heard
     words: list[tuple[str, float, float, int]]  # (word as lyrics.words() writes it, start, end, line number)
@@ -80,18 +80,18 @@ class Melody:
 
 
 Line = zong_core.Line  # one of the take's: when it `start`s, its `text`, and how many `cents` its notes are from the melody
-# One of the reference's (`line`), as sung in one of the take's, from `start` to `end`. Whisper splits a take into lines its own
-# way, so one of its lines may hold the end of one of the reference's and the start of the next.
+# One of the original's (`line`), as sung in one of the take's, from `start` to `end`. Whisper splits a take into lines its own
+# way, so one of its lines may hold the end of one of the original's and the start of the next.
 Sung = zong_core.Passage
-# A take against the song's reference melody: how many semitones the take is played above it (`shift`, 0-11), whether that was
-# read from the chords (`by_instrument`; a cappella, it's the key the voice fits best), the `lines` compared and the reference's
+# A take against the song's original: how many semitones the take is played above it (`shift`, 0-11), whether that was
+# read from the chords (`by_instrument`; a cappella, it's the key the voice fits best), the `lines` compared and the original's
 # lines `sung`, in the order sung, how far the lines typically are from the melody, either way (`typical`), and where they
 # typically sit (`lean`: under it if negative).
 Comparison = zong_core.Comparison
 
 
 def extract(stems, lines, track) -> Melody:
-    """The notes held and the chords under each word, from a take's (or a reference's) separated stems,
+    """The notes held and the chords under each word, from a take's (or an original's) separated stems,
     the lines Whisper heard in its voice (transcribe.Line) and its pitch track (rating.Track)."""
     said = [zong_core.Said(text=line.text, words=[zong_core.SaidWord(text=w.text, start=float(w.start), end=float(w.end)) for w in line.words])
             for line in lines]
@@ -102,20 +102,20 @@ def extract(stems, lines, track) -> Melody:
                   np.frombuffer(heard.chords, "<f4").astype(float).round(3).reshape(-1, 12).tolist())
 
 
-def compare(take: Melody, reference: Melody) -> Comparison | None:
-    """How the take's melody compares with the reference's, line by line; None if too few of its lines
+def compare(take: Melody, original: Melody) -> Comparison | None:
+    """How the take's melody compares with the original's, line by line; None if too few of its lines
     could be compared (not enough words matched, or notes held on them)."""
-    return zong_core.compare(take.heard(), reference.heard())
+    return zong_core.compare(take.heard(), original.heard())
 
 
-def key(take: Melody, reference: Melody) -> int | None:
-    """How many semitones above the reference's the take's instrument plays (0-11), read from the chords under
+def key(take: Melody, original: Melody) -> int | None:
+    """How many semitones above the original's the take's instrument plays (0-11), read from the chords under
     the words heard as the same; None with no chords to go by (a cappella), or no such words."""
-    return zong_core.key(take.heard(), reference.heard())
+    return zong_core.key(take.heard(), original.heard())
 
 
 def transposed(comparison: Comparison) -> str | None:
-    """Your instrument's key against the reference's, when it isn't the same."""
+    """Your instrument's key against the original's, when it isn't the same."""
     shift = (comparison.shift + 6) % 12 - 6
     if not comparison.by_instrument or shift == 0:
         return None
@@ -156,8 +156,8 @@ def closest(comparison: Comparison) -> list[Line]:
 class History:
     """One of the song's lines, across takes."""
 
-    text: str  # as heard in the reference
-    lines: list[int]  # the reference's lines with these words (a chorus sung the same each time is one line)
+    text: str  # as heard in the original
+    lines: list[int]  # the original's lines with these words (a chorus sung the same each time is one line)
     # Where each take sang it, oldest first (None: not compared), against the melody moved to where the rest of that
     # take sits (see history()), in cents: under it if negative.
     cents: list[float | None]
@@ -187,8 +187,8 @@ class History:
         return sum(abs(c) <= CLOSE_CENTS for c in self.compared)
 
 
-def history(comparisons: list[Comparison], reference: Melody) -> list[History]:
-    """Each of the reference's lines that any of the takes (oldest first) sang, in the reference's order, with where
+def history(comparisons: list[Comparison], original: Melody) -> list[History]:
+    """Each of the original's lines that any of the takes (oldest first) sang, in the original's order, with where
     each take sang it: the median of its notes on it (of those times, if it sings it more than once), from where the
     take's lines typically sit (Comparison.lean).
 
@@ -196,9 +196,9 @@ def history(comparisons: list[Comparison], reference: Melody) -> list[History]:
     over. Where each line was against the melody itself didn't repeat between halves of those takes (a rank
     correlation of 0.08); against where the rest of its take sat, it did (0.80, and 0.60 either way). A take sung
     under throughout is told so; here, it doesn't put all its lines off."""
-    key = {n: " ".join(_words(line)) for n, line in enumerate(reference.lines)}
+    key = {n: " ".join(_words(line)) for n, line in enumerate(original.lines)}
     by_key: dict[str, History] = {}
-    for n, line in enumerate(reference.lines):
+    for n, line in enumerate(original.lines):
         by_key.setdefault(key[n], History(line, [], [None] * len(comparisons))).lines.append(n)
     for t, comparison in enumerate(comparisons):
         offsets: dict[str, list[float]] = {}

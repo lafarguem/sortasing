@@ -1,5 +1,5 @@
 """A tab from Songsterr (songsterr.py): what the bookmark sends, downloading its tracks, reading them, and `zong
-reference --songsterr` waiting for one."""
+original --songsterr` waiting for one."""
 
 import gzip
 import http.client
@@ -10,10 +10,10 @@ import urllib.error
 from urllib.parse import unquote
 
 import pytest
-from test_reference import harbor, set_reference, text  # noqa: F401 (a fixture)
+from test_originals import harbor, set_original, text  # noqa: F401 (a fixture)
 from test_tab import heard, notes
 
-from zong import references, songsterr, tab, zong_core
+from zong import originals, songsterr, tab, zong_core
 
 GUITAR = [64, 59, 55, 50, 45, 40]  # the highest string first, as Songsterr lists them
 SENT = {"songId": 27, "revisionId": 5184162, "image": "v5-2-1-GEwclkOmjsFXZOxQ", "title": "Harbor Lights",
@@ -212,8 +212,8 @@ def test_without_a_page_following_it_it_stops_soon_after_a_tab_fits(monkeypatch)
         server.server_close()
 
 
-def test_shed_reference_gets_a_tab_from_songsterr(harbor, monkeypatch):
-    set_reference(harbor)
+def test_shed_original_gets_a_tab_from_songsterr(harbor, monkeypatch):
+    set_original(harbor)
     tune = [57, 60, 62, 64, 60, 57, 55, 57]
     singer = track([[beat((1, 4), note(tune[(4 * bar + k) % 8], 1)) for k in range(4)] for bar in range(12)])
     bass = track([[beat((1, 2), note(45, 4)), beat((1, 2), note(45, 4))]] * 12, name="Bass")
@@ -255,8 +255,8 @@ def test_shed_reference_gets_a_tab_from_songsterr(harbor, monkeypatch):
     assert "Waiting for another tab" in shown
     assert ("Singing along to “Harbor Lights” now follows “Singer” in Songsterr's tab of “Harbor "
             "Lights” by The Tides.") in shown
-    reference = harbor.library.reference("Harbor Lights")
-    assert reference.tab["file"] == SENT["url"] and reference.tab["notes"][0] == pytest.approx([2.0, 2.5, -12.0], abs=0.08)
+    original = harbor.library.original("Harbor Lights")
+    assert original.tab["file"] == SENT["url"] and original.tab["notes"][0] == pytest.approx([2.0, 2.5, -12.0], abs=0.08)
 
     assert harbor("original", "harbor", "--songsterr", "--no-tab").exit_code == 1
 
@@ -308,7 +308,7 @@ def test_songsterr_is_asked_for_a_songs_tab(monkeypatch):
         songsterr.fetch(27)
 
 
-def test_shed_reference_asks_songsterr_before_the_bookmark_and_times_the_lyrics_by_its_notes(harbor, monkeypatch, tone):
+def test_shed_original_asks_songsterr_before_the_bookmark_and_times_the_lyrics_by_its_notes(harbor, monkeypatch, tone):
     from datetime import datetime
 
     from conftest import add_take
@@ -328,8 +328,8 @@ def test_shed_reference_asks_songsterr_before_the_bookmark_and_times_the_lyrics_
     [voice] = read(singer)
     # In the recording, the song starts 2 s in, and each word was heard a fifth of a second before its note.
     line_of = [n for n, line in enumerate(LINES) for _ in words(line)]
-    set_reference(harbor, Melody(LINES, [(w, a + 1.8, b + 1.8, n) for (w, a, b, _), n in zip(said(voice), line_of)],
-                                 [(a + 2.0, b + 2.0, p - 69) for a, b, p in notes(voice)], None))
+    set_original(harbor, Melody(LINES, [(w, a + 1.8, b + 1.8, n) for (w, a, b, _), n in zip(said(voice), line_of)],
+                                [(a + 2.0, b + 2.0, p - 69) for a, b, p in notes(voice)], None))
     folder = harbor.library.root / "Harbor Lights"
     kept = json.loads((folder / ".reference.json").read_text())
     kept["contour"] = heard([(a + 2.0, b + 2.0, p - 69) for a, b, p in notes(voice)], notes(voice)[-1][1] + 4)
@@ -342,17 +342,17 @@ def test_shed_reference_asks_songsterr_before_the_bookmark_and_times_the_lyrics_
     result = harbor("original", "harbor", "--songsterr")
     assert result.exit_code == 0, result.output
     assert "Singing along to “Harbor Lights” now follows" in text(result) and "Pick the tab" not in text(result)
-    reference = harbor.library.reference("Harbor Lights")
-    assert len(reference.tab["words"]) == len(sung) and reference.tab["file"] == SENT["url"]
-    shown = references.to_sing_along(harbor.library, "Harbor Lights").lines
+    original = harbor.library.original("Harbor Lights")
+    assert len(original.tab["words"]) == len(sung) and original.tab["file"] == SENT["url"]
+    shown = originals.to_sing_along(harbor.library, "Harbor Lights").lines
     assert [line["text"] for line in shown] == LINES
     timed = [w for line in shown for w in line["words"]]
-    assert [w[1] for w in timed] == [w[1] for w in reference.tab["words"]]  # each when its note starts
+    assert [w[1] for w in timed] == [w[1] for w in original.tab["words"]]  # each when its note starts
     long = next(w for w in timed if len(w[0]) > 3)  # written on two notes: lit up in two parts
     assert [letters for letters, _ in long[3]] == [2, len(long[0])] and long[3][0][1] == long[1] < long[3][1][1]
 
     harbor("original", "harbor", "--no-tab")  # without the tab, by the words heard again
-    assert all(len(w) == 3 for line in references.to_sing_along(harbor.library, "Harbor Lights").lines for w in line["words"])
+    assert all(len(w) == 3 for line in originals.to_sing_along(harbor.library, "Harbor Lights").lines for w in line["words"])
 
 
 @pytest.mark.parametrize("song, tab, name", [
@@ -364,4 +364,4 @@ def test_shed_reference_asks_songsterr_before_the_bookmark_and_times_the_lyrics_
     ("Lights", {"file": "https://www.songsterr.com/a/wsa/the-originals-harbor-tab-s7"}, "The Originals Harbor, on Songsterr"),
     ("Harbor Lights", {"file": "songsterr:7"}, "Songsterr")])
 def test_a_songs_tab_is_shown_by_its_name(song, tab, name):
-    assert references.tab_name(song, tab) == name
+    assert originals.tab_name(song, tab) == name

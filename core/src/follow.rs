@@ -1,19 +1,19 @@
-//! A take laid along its song's reference, to draw the melody and its words as the take goes (src/zong/replay.py tells how it
-//! was tried): each moment of the take is given the moment of the reference it sings.
+//! A take laid along its song's original, to draw the melody and its words as the take goes (src/zong/replay.py tells how it
+//! was tried): each moment of the take is given the moment of the original it sings.
 
 use crate::{compare::{Heard, key, likeness, pitch}, lines::{SungLine, SungWord, Syllable}, lyrics::words, melody::Note, rating::{HOP as READING, hundredths, median}, sound::{bytes, floats}};
 use std::collections::HashMap;
 
 const RECENT: usize = 5; // takes your voice's octave is judged on
 pub const HOP: f64 = 0.02; // seconds from one moment of a melody kept all through to the next
-const STEP: f64 = 0.04; // seconds: how finely the take is laid along the reference…
-const MOST_CELLS: f64 = 60e6; // …or coarser, for the two to fit in this many pairs of moments (a 5 minute take and reference do)
+const STEP: f64 = 0.04; // seconds: how finely the take is laid along the original…
+const MOST_CELLS: f64 = 60e6; // …or coarser, for the two to fit in this many pairs of moments (a 5 minute take and original do)
 const FAR: f64 = 2.0; // semitones off the melody's note (in any octave) from which a moment costs the most, 1
-const TAKE_ALONE: f32 = 0.8; // the cost of a moment sung in the take and not in the reference…
-const REFERENCE_ALONE: f32 = 0.5; // …and of one sung in the reference only (a backing voice, a moment the take's wasn't heard)
-const UNEVEN: f32 = 0.05; // the cost of going twice as fast as the reference, or half as fast, for a moment
-const JUMP: f64 = 50.0; // the cost of leaving the reference to pick it up elsewhere (for moments of STEP)
-const WAIT: f32 = 0.02; // the cost of a moment of the take while the reference waits, when nothing is sung…
+const TAKE_ALONE: f32 = 0.8; // the cost of a moment sung in the take and not in the original…
+const ORIGINAL_ALONE: f32 = 0.5; // …and of one sung in the original only (a backing voice, a moment the take's wasn't heard)
+const UNEVEN: f32 = 0.05; // the cost of going twice as fast as the original, or half as fast, for a moment
+const JUMP: f64 = 50.0; // the cost of leaving the original to pick it up elsewhere (for moments of STEP)
+const WAIT: f32 = 0.02; // the cost of a moment of the take while the original waits, when nothing is sung…
 const WAIT_SUNG: f32 = 1.0; // …and when something is
 const WAIT_START: f64 = 15.0; // …and of making it wait
 const ROUGHLY: usize = 4; // how many times coarser the take is laid, to find its key
@@ -34,7 +34,7 @@ pub struct Followed {
     /// Those a tab writes, if there's one.
     pub notes: Option<Vec<Note>>,
     pub lines: Vec<SungLine>,
-    /// How many semitones above the reference's the take's instrument plays, from -6 to 5.
+    /// How many semitones above the original's the take's instrument plays, from -6 to 5.
     pub key: i32,
     /// How many semitones above where the instrument plays it the melody is, as the voice sings it there.
     pub apart: i32,
@@ -45,7 +45,7 @@ pub struct Followed {
 /// `sung` and `melody` are their singers' pitch, every fiftieth of a second: semitones from A440, not a number where nobody sings,
 /// in 32-bit floats, as bytes. `take` is what was heard in it, if it was kept; `notes`, as a tab writes them; `lines`, as shown.
 #[uniffi::export]
-pub fn follow(sung: &[u8], take: Option<Heard>, melody: &[u8], reference: &Heard, notes: Option<Vec<Note>>, lines: Vec<SungLine>) -> Followed {
+pub fn follow(sung: &[u8], take: Option<Heard>, melody: &[u8], original: &Heard, notes: Option<Vec<Note>>, lines: Vec<SungLine>) -> Followed {
     let (sung, melody) = (pitches(sung), pitches(melody));
     let mut theirs = Vec::new();
     for word in lines.iter().flat_map(|line| &line.words) {
@@ -54,8 +54,8 @@ pub fn follow(sung: &[u8], take: Option<Heard>, melody: &[u8], reference: &Heard
     theirs.retain(|word| !word.text.is_empty());
     let mine: Vec<Timed> = take.iter().flat_map(|take| &take.words).map(|w| Timed { text: w.text.clone(), start: w.start, end: w.end }).collect();
     let laid = lay(&sung, &melody, &anchors(&mine, &theirs));
-    let key = take.as_ref().and_then(|take| key(take, reference));
-    let tuned = take.as_ref().map_or(0.0, |take| tuning(&take.notes, &sung) - tuning(&reference.notes, &melody));
+    let key = take.as_ref().and_then(|take| key(take, original));
+    let tuned = take.as_ref().map_or(0.0, |take| tuning(&take.notes, &sung) - tuning(&original.notes, &melody));
     let (up, lean, apart) = drawn_in(laid.moved, key, tuned);
     let key = (key.unwrap_or(0) as i32 + 6) % 12 - 6;
     let (contour, notes, lines) = along(&laid, &sung, &melody, notes.as_deref(), &lines, up);
@@ -93,21 +93,21 @@ struct Timed {
     end: f64,
 }
 
-/// From one moment to another, in the take and in the reference.
+/// From one moment to another, in the take and in the original.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Anchor {
     take: (f64, f64),
-    reference: (f64, f64),
+    original: (f64, f64),
 }
 
-/// Where the same words were heard in both: each word that's one of RUN in a row. A word sung several times in the reference is
+/// Where the same words were heard in both: each word that's one of RUN in a row. A word sung several times in the original is
 /// there for each of them.
-fn anchors(take: &[Timed], reference: &[Timed]) -> Vec<Anchor> {
+fn anchors(take: &[Timed], original: &[Timed]) -> Vec<Anchor> {
     let mut known: HashMap<(&str, &str), bool> = HashMap::new();
-    let (n, m) = (take.len(), reference.len());
+    let (n, m) = (take.len(), original.len());
     let mut same = vec![false; n * m];
     for (k, mine) in take.iter().enumerate() {
-        for (l, other) in reference.iter().enumerate() {
+        for (l, other) in original.iter().enumerate() {
             same[k * m + l] = *known.entry((&mine.text, &other.text)).or_insert_with(|| likeness(&mine.text, &other.text) >= SAME_WORD);
         }
     }
@@ -120,17 +120,17 @@ fn anchors(take: &[Timed], reference: &[Timed]) -> Vec<Anchor> {
         after[at] = 1 + if at + m < n * m && at % m + 1 < m { after[at + m + 1] } else { 0 };
     }
     (0..n * m).filter(|&at| same[at] && before[at] + after[at] > RUN).map(|at| {
-        let (mine, other) = (&take[at / m], &reference[at % m]);
-        Anchor { take: (mine.start, mine.end), reference: (other.start, other.end) }
+        let (mine, other) = (&take[at / m], &original[at % m]);
+        Anchor { take: (mine.start, mine.end), original: (other.start, other.end) }
     }).collect()
 }
 
-/// A take laid along its song's reference.
+/// A take laid along its song's original.
 struct Laid {
-    /// The stretches of the take that follow the reference without leaving it, in the take's order: moments of the take, and those
-    /// of the reference, in seconds, both going up.
+    /// The stretches of the take that follow the original without leaving it, in the take's order: moments of the take, and those
+    /// of the original, in seconds, both going up.
     stretches: Vec<Vec<(f64, f64)>>,
-    /// How many semitones above the reference's melody the take sings it (0 to 12, octaves aside).
+    /// How many semitones above the original's melody the take sings it (0 to 12, octaves aside).
     moved: f64,
 }
 
@@ -173,33 +173,33 @@ fn lay(sung: &[f64], melody: &[f64], words: &[Anchor]) -> Laid {
     Laid { stretches, moved }
 }
 
-/// A take and its reference, every `step` moments, to lay one along the other.
+/// A take and its original, every `step` moments, to lay one along the other.
 struct Laying {
     mine: Vec<f64>,
     theirs: Vec<f64>,
     seconds: f64, // between two moments
     middle: f64,  // of a moment, from its start
-    worded: Vec<Vec<(usize, usize)>>, // for each moment of the take, the stretches of the reference where a word sung then is sung
+    worded: Vec<Vec<(usize, usize)>>, // for each moment of the take, the stretches of the original where a word sung then is sung
 }
 
 /// The cheapest way through.
 #[derive(Default)]
 struct Way {
-    /// For each moment of the take, the moment of the reference it's laid on (between two, when the take goes half as fast).
-    /// None while the reference waits.
+    /// For each moment of the take, the moment of the original it's laid on (between two, when the take goes half as fast).
+    /// None while the original waits.
     position: Vec<Option<f64>>,
-    /// Whether the take left the reference just before it.
+    /// Whether the take left the original just before it.
     left: Vec<bool>,
     cost: f32,
 }
 
-// How a pair of moments is best come to. Following (the low bits): both a moment on, the reference two, the take two, or from
-// elsewhere in the reference.
-const REFERENCE_TWO: u8 = 1;
+// How a pair of moments is best come to. Following (the low bits): both a moment on, the original two, the take two, or from
+// elsewhere in the original.
+const ORIGINAL_TWO: u8 = 1;
 const TAKE_TWO: u8 = 2;
 const ELSEWHERE: u8 = 3;
 const HELD: u8 = 4; // it's cheaper to be waiting there than following
-const STAYED: u8 = 8; // waiting there, the reference was already waiting
+const STAYED: u8 = 8; // waiting there, the original was already waiting
 
 impl Laying {
     fn new(sung: &[f64], melody: &[f64], step: usize, words: &[Anchor]) -> Self {
@@ -210,7 +210,7 @@ impl Laying {
         };
         let mut worded = vec![Vec::new(); mine.len()];
         for word in words {
-            let columns = moments(word.reference, theirs.len());
+            let columns = moments(word.original, theirs.len());
             let (first, last) = moments(word.take, mine.len());
             for row in first..last {
                 worded[row].push(columns);
@@ -234,7 +234,7 @@ impl Laying {
             return way;
         }
         let mut how = vec![0u8; n * m];
-        let mut came = vec![0; n]; // where in the reference the take was before leaving it
+        let mut came = vec![0; n]; // where in the original the take was before leaving it
         let (mut on, mut waiting) = (vec![0f32; m], vec![0f32; m]);
         let (mut best, mut earlier) = (vec![0f32; m], vec![f32::INFINITY; m]);
         let (mut cost, mut cost_before) = (vec![0f32; m], vec![0f32; m]);
@@ -249,7 +249,7 @@ impl Laying {
                 let elsewhere = best[came[i]] + jump;
                 for j in 0..m {
                     let mut come = (if j >= 1 { best[j - 1] } else { f32::INFINITY }, 0);
-                    let others = [(if j >= 2 { best[j - 2] + UNEVEN } else { f32::INFINITY }, REFERENCE_TWO),
+                    let others = [(if j >= 2 { best[j - 2] + UNEVEN } else { f32::INFINITY }, ORIGINAL_TWO),
                                   (if j >= 1 { earlier[j - 1] + cost_before[j] + UNEVEN } else { f32::INFINITY }, TAKE_TWO), (elsewhere, ELSEWHERE)];
                     for other in others {
                         if other.0 < come.0 {
@@ -301,13 +301,13 @@ impl Laying {
         way
     }
 
-    /// What it costs to sing each moment of the reference at that moment of the take, and to let the reference wait then.
+    /// What it costs to sing each moment of the original at that moment of the take, and to let the original wait then.
     fn costs(&self, moment: usize, moved: f64, cost: &mut [f32]) -> f32 {
         let mine = self.mine[moment];
         for (cost, theirs) in cost.iter_mut().zip(&self.theirs) {
             *cost = match (mine.is_nan(), theirs.is_nan()) {
                 (true, true) => 0.0,
-                (true, false) => REFERENCE_ALONE,
+                (true, false) => ORIGINAL_ALONE,
                 (false, true) => TAKE_ALONE,
                 (false, false) => (((mine - theirs - moved + 6.0).rem_euclid(12.0) - 6.0).abs().min(FAR) / FAR) as f32,
             };
@@ -346,8 +346,8 @@ fn tuning(notes: &[Note], contour: &[f64]) -> f64 {
     if apart.is_empty() { 0.0 } else { median(&apart) }
 }
 
-/// Where the melody is drawn for a take that sings it `moved` semitones above the reference, its instrument playing `key` semitones
-/// above the reference's (None: no chords to go by) and tuned `tuned` semitones above it: how many semitones above the reference,
+/// Where the melody is drawn for a take that sings it `moved` semitones above the original, its instrument playing `key` semitones
+/// above the original's (None: no chords to go by) and tuned `tuned` semitones above it: how many semitones above the original,
 /// how far from there the voice sits, and how many semitones that is above where the instrument plays the melody: 0 unless the
 /// voice is OTHER_KEY or more from it.
 fn drawn_in(moved: f64, key: Option<u32>, tuned: f64) -> (f64, f64, i32) {
@@ -361,7 +361,7 @@ fn drawn_in(moved: f64, key: Option<u32>, tuned: f64) -> (f64, f64, i32) {
     (up.rem_euclid(12.0), (moved - up + 6.0).rem_euclid(12.0) - 6.0, apart as i32)
 }
 
-/// The reference's melody, `up` semitones up, its notes and its lines, each at the time the take sings it.
+/// The original's melody, `up` semitones up, its notes and its lines, each at the time the take sings it.
 fn along(laid: &Laid, sung: &[f64], melody: &[f64], notes: Option<&[Note]>, lines: &[SungLine], up: f64) -> (Vec<u8>, Option<Vec<Note>>, Vec<SungLine>) {
     let heard = |pitch: &[f64]| pitch.iter().copied().filter(|p| !p.is_nan()).collect::<Vec<f64>>();
     let (voice, theirs) = (heard(sung), heard(melody));
@@ -378,7 +378,7 @@ fn along(laid: &Laid, sung: &[f64], melody: &[f64], notes: Option<&[Note]>, line
             let at = ((there / HOP).round_ties_even().max(0.0) as usize).min(melody.len() - 1);
             contour[frame] = hundredths(melody[at] + up) as f32;
         }
-        let sung_at = |seconds: f64| hundredths(between(stretch, seconds, |(take, reference)| (reference, take)));
+        let sung_at = |seconds: f64| hundredths(between(stretch, seconds, |(take, original)| (original, take)));
         for note in notes.unwrap_or_default() {
             let (start, end) = (sung_at(note.start), sung_at(note.end));
             if note.end > first.1 && note.start < last.1 && end - start >= MIN_NOTE {
@@ -447,7 +447,7 @@ mod tests {
     }
 
     /// The verse from 4 s to 12, the chorus from 14 to 22.
-    fn reference() -> Vec<f64> {
+    fn original() -> Vec<f64> {
         sung(&[Rest(4.0), Tune(&VERSE), Rest(2.0), Tune(&CHORUS), Rest(3.0)], 1.0, 0.0)
     }
 
@@ -473,7 +473,7 @@ mod tests {
     fn a_take_is_followed_at_its_own_tempo_in_its_own_key_after_its_own_intro() {
         // Slower, an octave down and a little over 3 semitones up.
         let take = sung(&[Rest(9.0), Tune(&VERSE), Rest(2.0), Tune(&CHORUS)], 0.8, 3.3 - 12.0);
-        let laid = lay(&take, &reference(), &[]);
+        let laid = lay(&take, &original(), &[]);
         assert!((laid.moved - 3.3).abs() < 0.05);
         for (start, there) in [(9.0 / 0.8, 4.0), (19.0 / 0.8, 14.0)] {
             follows(&laid, start + 0.5, start + 9.5, |at| there + (at - start) * 0.8);
@@ -482,54 +482,54 @@ mod tests {
 
     #[test]
     fn a_part_left_out_and_a_part_sung_again_are_followed() {
-        let reference = sung(&[Rest(4.0), Tune(&VERSE), Rest(12.0), Tune(&CHORUS), Rest(3.0)], 1.0, 0.0); // a solo before the chorus
+        let original = sung(&[Rest(4.0), Tune(&VERSE), Rest(12.0), Tune(&CHORUS), Rest(3.0)], 1.0, 0.0); // a solo before the chorus
         let take = sung(&[Rest(1.0), Tune(&VERSE), Rest(1.0), Tune(&CHORUS), Rest(1.0), Tune(&CHORUS)], 1.0, 0.0); // none, and it twice
-        let laid = lay(&take, &reference, &[]);
+        let laid = lay(&take, &original, &[]);
         follows(&laid, 1.5, 8.5, |at| at + 3.0);
         for start in [10.0, 19.0] {
             follows(&laid, start + 0.5, start + 7.5, |at| 24.0 + at - start);
         }
-        assert!(laid.stretches.len() >= 3, "it left the reference twice");
+        assert!(laid.stretches.len() >= 3, "it left the original twice");
     }
 
     #[test]
-    fn the_reference_waits_through_a_break_of_the_takes_own() {
-        let laid = lay(&sung(&[Rest(2.0), Tune(&VERSE), Rest(20.0), Tune(&CHORUS)], 1.0, 0.0), &reference(), &[]);
+    fn the_original_waits_through_a_break_of_the_takes_own() {
+        let laid = lay(&sung(&[Rest(2.0), Tune(&VERSE), Rest(20.0), Tune(&CHORUS)], 1.0, 0.0), &original(), &[]);
         assert!(laid_on(&laid, 14.0, 26.0).is_empty(), "nothing of the melody is drawn meanwhile");
         follows(&laid, 30.5, 37.5, |at| at - 16.0);
     }
 
     #[test]
     fn the_words_tell_which_verse_a_take_sings() {
-        let reference = sung(&[Rest(2.0), Tune(&VERSE), Rest(2.0), Tune(&VERSE), Rest(2.0)], 1.0, 0.0); // to the same tune
+        let original = sung(&[Rest(2.0), Tune(&VERSE), Rest(2.0), Tune(&VERSE), Rest(2.0)], 1.0, 0.0); // to the same tune
         let heard: Vec<Timed> = words_from(FIRST, 2.0).into_iter().chain(words_from(SECOND, 12.0)).collect();
         let mut misheard = words_from(SECOND, 1.0);
         for i in [3, 9] {
             misheard[i].text = "yeah".into();
         }
         let take = sung(&[Rest(1.0), Tune(&VERSE), Rest(1.0)], 1.0, 0.0);
-        follows(&lay(&take, &reference, &anchors(&misheard, &heard)), 1.5, 8.5, |at| at + 11.0);
+        follows(&lay(&take, &original, &anchors(&misheard, &heard)), 1.5, 8.5, |at| at + 11.0);
     }
 
     #[test]
     fn words_count_where_three_in_a_row_were_heard_in_both_each_time_they_are_sung() {
-        let reference: Vec<Timed> = [10.0, 20.0].into_iter().flat_map(|start| words_from("fall back into place", start)).collect();
+        let original: Vec<Timed> = [10.0, 20.0].into_iter().flat_map(|start| words_from("fall back into place", start)).collect();
         let take = words_from("oh fall bak into the place", 1.0); // "bak" is "back", misheard
-        let found: Vec<(f64, f64)> = anchors(&take, &reference).iter().map(|anchor| (anchor.take.0, anchor.reference.0)).collect();
+        let found: Vec<(f64, f64)> = anchors(&take, &original).iter().map(|anchor| (anchor.take.0, anchor.original.0)).collect();
         assert_eq!(found, [(1.5, 10.0), (1.5, 20.0), (2.0, 10.5), (2.0, 20.5), (2.5, 11.0), (2.5, 21.0)]); // not "place", after "the"
-        assert!(anchors(&take, &[]).is_empty() && anchors(&[], &reference).is_empty());
+        assert!(anchors(&take, &[]).is_empty() && anchors(&[], &original).is_empty());
     }
 
     #[test]
     fn a_take_with_no_singing_is_laid_nowhere_without_failing() {
-        for (take, melody) in [(vec![f64::NAN; 500], reference()), (reference(), vec![f64::NAN; 500]), (Vec::new(), reference()), (reference(), Vec::new())] {
+        for (take, melody) in [(vec![f64::NAN; 500], original()), (original(), vec![f64::NAN; 500]), (Vec::new(), original()), (original(), Vec::new())] {
             assert!(lay(&take, &melody, &[]).moved.is_finite());
         }
     }
 
     #[test]
     fn the_melody_is_drawn_as_the_take_goes_in_the_octave_of_its_voice() {
-        // The take sings the reference's 10th to 12th second from its 1st, then again from its 5th, an octave down.
+        // The take sings the original's 10th to 12th second from its 1st, then again from its 5th, an octave down.
         let stretch = |from: f64| (0..51).map(|i| (from + 0.04 * f64::from(i), 10.0 + 0.04 * f64::from(i))).collect();
         let laid = Laid { stretches: vec![stretch(1.0), stretch(5.0)], moved: 2.0 };
         let held = |parts: &[(usize, f64)]| parts.iter().flat_map(|&(long, pitch)| vec![pitch; long]).collect::<Vec<f64>>();

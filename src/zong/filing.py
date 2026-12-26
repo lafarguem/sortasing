@@ -51,8 +51,8 @@ class Filed:
     count: int | None
     rated: Rated | None  # None if it wasn't rated (filed without separating the voice)
     earlier: list[Rated]  # the song's other takes rated the same way
-    reference: lib.Reference | None  # None too when the one it has is out of date
-    has_reference: bool
+    original: lib.Original | None  # None too when the one it has is out of date
+    has_original: bool
 
 
 # What to file
@@ -166,7 +166,7 @@ def listen(src: Path, recorded: datetime, songs: Library, language: str | None, 
                 with listener.step("Rating the take…"), hearing.step(hearing.measuring):
                     track = rating.pitch_track(stems)
                     metrics = rating.analyze(stems, track)
-                    sung = melody.extract(stems, lines, track)  # kept, for when the song has a reference melody
+                    sung = melody.extract(stems, lines, track)  # kept, for when the song has the original's melody
     except BaseException:
         take.unlink()
         raise
@@ -246,8 +246,8 @@ def choice_named(name: str, songs: Library) -> Choice:
 
 def save(heard: Heard, choice: Choice, songs: Library, listener: Listener, source: str | None = None,
          note: lib.Note = lib.Note()) -> Filed:
-    reference = feedback.reference_of(songs, choice.song, listener) if choice.song else None
-    earlier = songs.takes_of(choice.song, melody=reference is not None) if choice.song else []
+    original = feedback.original_of(songs, choice.song, listener) if choice.song else None
+    earlier = songs.takes_of(choice.song, melody=original is not None) if choice.song else []
     dest = songs.add_take(heard.take, choice.song, heard.recorded, heard.lines, choice.genius_id, choice.artist,
                           heard.metrics, source, heard.melody, note)
     number = count = None
@@ -256,13 +256,13 @@ def save(heard: Heard, choice: Choice, songs: Library, listener: Listener, sourc
         number, count = takes.index(dest) + 1, len(takes)
     rated, others = None, []
     if heard.metrics:
-        rated = feedback.rated(heard.metrics, heard.melody, reference)
+        rated = feedback.rated(heard.metrics, heard.melody, original)
         # Your best, among the takes sung and rated the same way (alone or not, on the melody or on the scale).
         others = [r for t in earlier if t.sung_along == note.sung_along
-                  and (r := feedback.rated(t.metrics, t.melody, reference))
+                  and (r := feedback.rated(t.metrics, t.melody, original))
                   and (r.comparison is None) == (rated.comparison is None)]
-    filed = Filed(dest, songs.root, choice.song, number, count, rated, others, reference,
-                  bool(choice.song) and songs.has_reference(choice.song))
+    filed = Filed(dest, songs.root, choice.song, number, count, rated, others, original,
+                  bool(choice.song) and songs.has_original(choice.song))
     listener.filed(filed)
     return filed
 
@@ -402,7 +402,7 @@ def file_sent(raw: Path, songs: Library, settings: config.Config, session: phone
         songs.delete_take(filed.song, filed.path.name)
         session.remove(take)
         return
-    session.update(take, status="filed", path=str(filed.path), result=report(filed, config.load().references()))
+    session.update(take, status="filed", path=str(filed.path), result=report(filed, config.load().marks()))
 
 
 def _asked(take: str, ranked: list[tuple[str, float]], candidates: list[genius.Candidate], songs: Library,
@@ -443,7 +443,7 @@ def file_found(found: Found, songs: Library, settings: config.Config, session: p
             session.update(found.id, status="skipped")
         else:
             filed = save(found.heard, choice, songs, listener, found.source)
-            session.update(found.id, status="filed", path=str(filed.path), result=report(filed, settings.references()))
+            session.update(found.id, status="filed", path=str(filed.path), result=report(filed, settings.marks()))
     except _Deleted:  # yours is left where it is
         session.remove(found.id)
     except _Stopped:
@@ -456,13 +456,13 @@ def file_found(found: Found, songs: Library, settings: config.Config, session: p
     return True
 
 
-def report(filed: Filed, references: zong_core.Marks) -> dict:
+def report(filed: Filed, marks: zong_core.Marks) -> dict:
     """What a page shows of a take once it's filed: what the terminal says, as plain text."""
     result = {"song": filed.song or lib.UNSORTED, "take": filed.number, "of": filed.count, "notes": [], "furthest": [],
               "closest": []}
     if filed.rated is None:
         return result
-    overall, details, compared = feedback.rating_parts(filed.rated, filed.earlier, references)
+    overall, details, compared = feedback.rating_parts(filed.rated, filed.earlier, marks)
     result["overall"] = overall
     result["rating"] = feedback.UNRATED if overall is None else " · ".join(
         [f"Rated {overall:.1f}/10", *details, *([compared] if compared else [])])
@@ -474,6 +474,6 @@ def report(filed: Filed, references: zong_core.Marks) -> dict:
             for lines in (far, close))
         if not sitting and not far:
             result["notes"].append(feedback.ALL_CLOSE)
-    elif filed.reference:
+    elif filed.original:
         result["notes"] = [feedback.ON_THE_SCALE]
     return result

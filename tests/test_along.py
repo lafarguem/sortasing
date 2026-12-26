@@ -1,4 +1,4 @@
-"""Singing along to a song's reference recording (along.py): its melody as it's kept, and your pitch read as the
+"""Singing along to a song's original (along.py): its melody as it's kept, and your pitch read as the
 microphone's sound comes. The pitch tracker is made up: it hears the note `voice` says, as sure as it says."""
 
 from types import SimpleNamespace

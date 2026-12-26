@@ -30,7 +30,7 @@ fn pairs(text: &str) -> Pairs {
     words.windows(2).filter(|w| !(common(&w[0]) && common(&w[1]))).map(|w| (w[0].clone(), w[1].clone())).collect()
 }
 
-/// A song you have, with the words heard in each of its takes (or in its reference, if it has none).
+/// A song you have, with the words heard in each of its takes (or in its original, if it has none).
 #[derive(Clone, uniffi::Record)]
 pub struct Known {
     pub title: String,

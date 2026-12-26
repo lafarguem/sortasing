@@ -1,4 +1,4 @@
-//! The lines shown while a song plays, each word timed in its reference recording: as heard in it, as a tab writes them under
+//! The lines shown while a song plays, each word timed in its original: as heard in it, as a tab writes them under
 //! its notes, or as the lyrics are written (src/zong/along.py tells how they were tried).
 
 use crate::{compare::{Heard, likeness}, lyrics::words, rating::hundredths};

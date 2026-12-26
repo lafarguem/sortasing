@@ -6,7 +6,7 @@ carries a secret, so that nobody else on the network can send takes. The takes j
 as with `zong rec --later`, and the page follows them (a Session) as they're filed: asking which song one is,
 when that isn't clear, then showing how it rated.
 
-The page can also play a song's reference recording to sing along to (along.Session): it gets the recording and its
+The page can also play a song's original to sing along to (along.Session): it gets the recording and its
 melody, sends what its microphone hears as fast as answers come back (some 15 times a second), and draws the
 pitches read. Connections are kept open between requests, or each would start with a new handshake.
 
@@ -16,7 +16,7 @@ draw of the one picked, and the take itself.
 It shows your library (shelf.py): each song's takes, how they rated and how they've gone, to play or replay.
 
 The app for Android does all that without the page: it sends its takes, whenever this Mac is there, and gets the songs
-with their reference recordings. It calls each take by an id of its own (X-Sent-As), kept with the take, so that it's
+with their originals. It calls each take by an id of its own (X-Sent-As), kept with the take, so that it's
 never filed twice, and that the app can tell what became of it (/takes/sent). Away from this Mac, it sorts them itself: they
 come with what it heard in them, and are only filed. It reads the link's QR code too, which
 also says which certificate is this Mac's (code()).
@@ -273,7 +273,7 @@ class Server(ThreadingHTTPServer):
     def __init__(self, songs: Library, secret: str, cert: Path | None, key: Path | None, port: int,
                  received: Callable[[Path, float, int], None], session: Session | None = None, filing: bool = False,
                  max_bytes: int = MAX_UPLOAD_BYTES, sing: "Singing | None" = None,
-                 replay: "Replaying | None" = None, references: "Callable[[], zong_core.Marks] | None" = None,
+                 replay: "Replaying | None" = None, marks: "Callable[[], zong_core.Marks] | None" = None,
                  from_app: bool = False, changed: Callable[[], None] = lambda: None,
                  settings: Config | None = None):
         super().__init__(("0.0.0.0" if cert else "127.0.0.1", port), _Handler)
@@ -286,7 +286,7 @@ class Server(ThreadingHTTPServer):
         self.songs, self.secret, self.received, self.max_bytes = songs, secret, received, max_bytes
         self.session, self.filing = session or Session(), filing  # filing: they're filed here as they come
         self.sing, self.replay = sing, replay
-        self.references = references  # what takes are rated by: with it, the page shows the library
+        self.marks = marks  # what takes are rated by: with it, the page shows the library
         self.window = cert is None
         self.from_app = from_app  # the desktop app puts this up, not `zong serve`: the page says so
         self.changed = changed  # told once the library or the settings were, from the phone
@@ -644,7 +644,7 @@ class _Handler(BaseHTTPRequestHandler):
                         part -= len(some)
             try:
                 song = self.server.songs.add_song(unquote(self.headers.get("X-Song", "")), unquote(self.headers.get("X-Artist", "")) or None)
-                self.server.songs.take_reference(song, json.loads(files[0].read_text()), *files[1:])
+                self.server.songs.take_original(song, json.loads(files[0].read_text()), *files[1:])
             except (ValueError, KeyError, TypeError, audio.AudioError) as error:
                 return self._json(422, error=str(error))
         self.server.changed()
@@ -653,7 +653,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _drop_original(self) -> None:
         asked = self._sent_json()
         title = asked.get("title") if isinstance(asked, dict) else None
-        if title not in self.server.songs.songs() or not self.server.songs.remove_reference(title):
+        if title not in self.server.songs.songs() or not self.server.songs.remove_original(title):
             return self._json(404, error="that song has no original")
         self.server.changed()
         self._json(200, ok=True)
@@ -698,28 +698,28 @@ class _Handler(BaseHTTPRequestHandler):
     def _library(self, path: str, asked: dict) -> None:
         """Your songs (/library), the takes of the one titled `title` (/library/song), and the recording of its
         `take`th, or the one in `file` (/library/audio), as they're filed."""
-        from zong import references as refs, shelf
+        from zong import originals, shelf
         from zong.listener import Listener
 
-        songs, references = self.server.songs, self.server.references
+        songs, marks = self.server.songs, self.server.marks
         if path == "/library":
-            return self._json(200, available=references is not None, songs=[
-                {**song, **shelf.changed(songs, song["title"])} for song in shelf.songs(songs, references())]
-                if references else [])
+            return self._json(200, available=marks is not None, songs=[
+                {**song, **shelf.changed(songs, song["title"])} for song in shelf.songs(songs, marks())]
+                if marks else [])
         title, number = asked.get("title", [""])[0], asked.get("take", [""])[0]
         takes = songs.songs().get(title)
-        if references is None or takes is None:
+        if marks is None or takes is None:
             return self._json(404, error="that song isn't in your library")
         if path == "/library/known":  # for the app to recognize it, and rate its takes, by itself
-            reference = songs.reference(title)
+            original = songs.original(title)
             return self._json(200, heard=[take.transcript for take in songs.takes_of(title) if take.transcript], genius_id=songs.genius_id(title),
-                              artist=songs.artist(title), octaves=refs.octaves(songs, title, reference) if reference else 0)
-        if path == "/library/original" and (original := songs.reference_data(title)):
+                              artist=songs.artist(title), octaves=originals.octaves(songs, title, original) if original else 0)
+        if path == "/library/original" and (original := songs.original_data(title)):
             return self._json(200, **original)
         if path == "/library/song":
-            shown = shelf.song(songs, title, references(), Listener())
-            return self._json(200, title=title, lines=shown["lines"], reference=shown["reference"] and {
-                name: shown["reference"][name] for name in ("shown", "outdated", "replayed")},
+            shown = shelf.song(songs, title, marks(), Listener())
+            return self._json(200, title=title, lines=shown["lines"], original=shown["original"] and {
+                name: shown["original"][name] for name in ("shown", "outdated", "replayed")},
                 takes=[_shared(take) for take in shown["takes"]])
         if "file" in asked:  # its number changes once an older one is deleted
             take = next((take for take in takes if take.name == asked["file"][0]), None)

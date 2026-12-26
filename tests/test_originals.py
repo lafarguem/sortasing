@@ -1,4 +1,4 @@
-"""Rating a song against a reference melody: `zong original`, and what filing, `progress` and `play` then
+"""Rating a song against the original's melody: `zong original`, and what filing, `progress` and `play` then
 say. The models are faked (see `zong` in conftest.py), and the melodies made up note by note (test_melody.py)."""
 
 import contextlib
@@ -10,7 +10,7 @@ import pytest
 from conftest import SONGS, add_take, mishear, recording
 from test_melody import LINES, lines_off, sing
 
-from zong import cli, feedback, melody, player, references, widgets, youtube
+from zong import cli, feedback, melody, player, originals, widgets, youtube
 from zong.lyrics import words
 from zong.rating import Metrics
 
@@ -27,15 +27,15 @@ def harbor(zong, tone, tmp_path):
     return zong
 
 
-def set_reference(zong, melody=None):
+def set_original(zong, melody=None):
     zong.melody = melody or sing()
     result = zong("original", "harbor", str(zong.original))
     assert result.exit_code == 0, result.output
     return result
 
 
-def test_a_reference_is_set_shown_and_removed(harbor):
-    result = set_reference(harbor)
+def test_an_original_is_set_shown_and_removed(harbor):
+    result = set_original(harbor)
     assert "“Harbor Lights” is now rated against the melody of original.mp3 (6 lines heard)" in text(result)
     assert "1 of its takes was filed before Zong kept their melody" in text(result)
     assert "Original" in text(harbor("songs")) and "✓" in text(harbor("songs"))
@@ -56,7 +56,7 @@ def test_the_command_still_goes_by_its_former_name(harbor):
     assert " original " in listed and " reference " not in listed
 
 
-def test_a_reference_is_only_for_a_song_you_have(harbor):
+def test_an_original_is_only_for_a_song_you_have(harbor):
     result = harbor("original", "night river", str(harbor.original))
     assert result.exit_code == 1 and "No song called “night river”" in text(result)
 
@@ -66,7 +66,7 @@ def test_a_recording_with_too_little_singing_isnt_kept(harbor):
     result = harbor("original", "harbor", str(harbor.original))
     assert result.exit_code == 1 and "Heard only 14 words sung in original.mp3: too few to follow its melody" \
         in text(result)
-    assert not harbor.library.has_reference("Harbor Lights")
+    assert not harbor.library.has_original("Harbor Lights")
 
 
 def verse_of(song):
@@ -81,7 +81,7 @@ def test_the_song_is_recognized_from_the_recording(harbor):
 
     assert result.exit_code == 0, result.output
     assert "It sounds like “Harbor Lights”. Rate that song against it?" in text(result)
-    assert harbor.library.has_reference("Harbor Lights")
+    assert harbor.library.has_original("Harbor Lights")
 
 
 def test_you_say_which_song_when_it_isnt_recognized(harbor):
@@ -105,7 +105,7 @@ def test_a_recording_of_another_song_is_questioned(harbor, tone, answer, kept):
     assert result.exit_code == 0, result.output
     assert "Its lyrics sound like “Gravel Road”, not “Harbor Lights”. Use it for “Harbor Lights” anyway?" \
         in text(result)
-    assert harbor.library.has_reference("Harbor Lights") == kept and not harbor.library.has_reference("Gravel Road")
+    assert harbor.library.has_original("Harbor Lights") == kept and not harbor.library.has_original("Gravel Road")
 
 
 def test_a_recording_that_isnt_there_is_reported(harbor):
@@ -114,7 +114,7 @@ def test_a_recording_that_isnt_there_is_reported(harbor):
 
 
 def test_a_take_is_rated_on_the_melody_and_told_which_lines_are_off(harbor, tmp_path, rng):
-    set_reference(harbor)
+    set_original(harbor)
     harbor.heard = mishear(SONGS["Harbor Lights"], 0.2, rng)
     harbor.melody = sing(off=-1.0)  # a semitone under, all the way through
 
@@ -132,8 +132,8 @@ def test_a_take_is_rated_on_the_melody_and_told_which_lines_are_off(harbor, tmp_
     assert new.melody == harbor.melody
 
 
-def test_a_take_that_hardly_matches_the_reference_is_rated_on_the_scale(harbor, tmp_path, rng):
-    set_reference(harbor)
+def test_a_take_that_hardly_matches_the_original_is_rated_on_the_scale(harbor, tmp_path, rng):
+    set_original(harbor)
     harbor.heard = mishear(SONGS["Harbor Lights"], 0.2, rng)
     harbor.melody = sing(order=[0, 1])
 
@@ -145,7 +145,7 @@ def test_a_take_that_hardly_matches_the_reference_is_rated_on_the_scale(harbor, 
 
 
 def test_progress_follows_the_melody_of_takes_filed_before(harbor):
-    set_reference(harbor)
+    set_original(harbor)
     harbor.transcribed.clear()
     harbor.melody = sing(flat_line=2)  # what the take filed before turns out to have sung
 
@@ -161,7 +161,7 @@ def test_progress_follows_the_melody_of_takes_filed_before(harbor):
 
 
 def test_the_worst_and_best_takes_are_picked_by_the_melody(harbor, tone, monkeypatch):
-    set_reference(harbor)
+    set_original(harbor)
     # On the scale, the take a semitone under would be the best (5¢ off), and the one on the melody the worst.
     for day, metrics, sung in ((2, Metrics(5, 0.02), sing(off=-1.0)), (3, Metrics(35, 0.02), sing())):
         add_take(harbor.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, day, 20, 0), LINES, metrics=metrics,
@@ -178,8 +178,8 @@ def test_the_worst_and_best_takes_are_picked_by_the_melody(harbor, tone, monkeyp
             and "pitch 10.0/10 (0¢ off the melody · centered)" in text(result))
 
 
-def test_a_reference_analyzed_by_an_older_version_is_set_again(harbor):
-    set_reference(harbor)
+def test_an_original_analyzed_by_an_older_version_is_set_again(harbor):
+    set_original(harbor)
     file = harbor.library.root / "Harbor Lights" / ".reference.json"
     data = json.loads(file.read_text())
     data["melody"]["version"] = 0
@@ -212,7 +212,7 @@ def online(harbor, tone, monkeypatch):
     return harbor
 
 
-def test_the_original_is_found_on_youtube_for_a_song_without_a_reference(online):
+def test_the_original_is_found_on_youtube_for_a_song_without_an_original(online):
     result = online("original", "harbor", input="\n1\n")  # Enter: yes, look; 1: the official audio
 
     assert result.exit_code == 0, result.output
@@ -232,11 +232,11 @@ def test_nothing_is_downloaded_until_you_pick_a_video(online):
     result = online("original", "harbor", input="y\n7\n\n")  # 7 isn't one of them; Enter cancels
 
     assert "Type a number from 1 to 2" in text(result) and "Nothing was changed" in text(result)
-    assert online.downloaded == [] and not online.library.has_reference("Harbor Lights")
+    assert online.downloaded == [] and not online.library.has_original("Harbor Lights")
 
 
-def test_a_search_replaces_a_reference_and_goes_by_the_songs_artist(online, tone):
-    set_reference(online)
+def test_a_search_replaces_an_original_and_goes_by_the_songs_artist(online, tone):
+    set_original(online)
     add_take(online.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 2, 20, 0), LINES, genius_id=7,
              artist="The Originals")  # recognized on Genius
 
@@ -244,7 +244,7 @@ def test_a_search_replaces_a_reference_and_goes_by_the_songs_artist(online, tone
 
     assert result.exit_code == 0, result.output
     assert online.searched == ["The Originals Harbor Lights official audio"]
-    assert online.library.reference("Harbor Lights").file == "https://www.youtube.com/watch?v=b2"
+    assert online.library.original("Harbor Lights").file == "https://www.youtube.com/watch?v=b2"
 
 
 @pytest.fixture
@@ -264,7 +264,7 @@ def test_you_can_look_again_with_the_real_artist_who_is_then_kept(covered):
                                 "The Originals Harbor Lights official audio"]
     assert "Saved The Originals as the artist of “Harbor Lights”" in text(result)
     assert [take.artist for take in covered.library.takes_of("Harbor Lights")] == ["The Originals"] * 2
-    assert covered.library.reference("Harbor Lights").file == "https://www.youtube.com/watch?v=a1"
+    assert covered.library.original("Harbor Lights").file == "https://www.youtube.com/watch?v=a1"
 
 
 def test_an_artist_is_only_kept_once_you_pick_a_video_it_found(covered):
@@ -298,7 +298,7 @@ def test_when_youtube_finds_nothing_you_can_name_the_artist(online, monkeypatch)
     assert "YouTube found nothing for “Harbor Lights”. Another artist to search for, or Enter to cancel" \
         in text(result)
     assert online.library.takes_of("Harbor Lights")[0].artist == "The Originals"  # it had none
-    assert online.library.has_reference("Harbor Lights")
+    assert online.library.has_original("Harbor Lights")
 
 
 def test_a_link_is_downloaded(online):
@@ -344,11 +344,11 @@ def test_the_original_is_picked_with_the_arrow_keys(online, monkeypatch, keys, d
 
     assert result.exit_code == 0, result.output
     assert [url for url, _ in online.downloaded] == downloaded
-    assert online.library.has_reference("Harbor Lights") == bool(downloaded)
+    assert online.library.has_original("Harbor Lights") == bool(downloaded)
 
 
 def test_any_take_is_shown_against_the_melody(harbor, tone):
-    set_reference(harbor)
+    set_original(harbor)
     add_take(harbor.library, tone, "Harbor Lights", 2, 7, datetime(2026, 7, 1, 20, 0), LINES, metrics=Metrics(20, 0.02),
              melody=sing())  # the latest: on the melody
     harbor.melody = sing(flat_line=2)  # the first take, once its melody is followed
@@ -376,12 +376,12 @@ def test_you_pick_which_of_your_songs_it_is_with_the_arrow_keys(harbor, arrow_ke
     result = harbor("original", str(harbor.original), input=typed)
 
     assert result.exit_code == 0, result.output
-    assert "Number" not in result.output and harbor.library.has_reference("Harbor Lights") == kept
+    assert "Number" not in result.output and harbor.library.has_original("Harbor Lights") == kept
     assert ("You have no song called “nope”" in text(result)) == kept
 
 
 def test_a_take_is_told_its_lines_closest_to_the_melody_too(harbor, tmp_path, rng):
-    set_reference(harbor)
+    set_original(harbor)
     harbor.heard = mishear(SONGS["Harbor Lights"], 0.2, rng)
     harbor.melody = lines_off({0: 30, 1: 12, 2: -5, 3: -100, 4: 40, 5: 18})
     at = {n: feedback.clock(next(w[1] for w in harbor.melody.words if w[3] == n)) for n in range(6)}
@@ -395,9 +395,9 @@ def test_a_take_is_told_its_lines_closest_to_the_melody_too(harbor, tmp_path, rn
 
 @pytest.fixture
 def practiced(harbor, tone):
-    """Harbor Lights with a reference, and four takes: the first (filed before Zong kept melodies) sings three
+    """Harbor Lights with an original, and four takes: the first (filed before Zong kept melodies) sings three
     lines on the melody; the other three sing the third line flat, and one of them the fifth line sharp."""
-    set_reference(harbor)
+    set_original(harbor)
     for day, sung in ((2, lines_off({2: -100, 4: 80})), (3, lines_off({2: -90})), (4, lines_off({2: -110}))):
         add_take(harbor.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, day, 20, 0), LINES,
                  metrics=Metrics(20, 0.02), melody=sung)
@@ -436,7 +436,7 @@ def test_every_line_in_detail(practiced):
     assert cells[LINES[0]] == ["0¢ off · centered", "4", "████"]
 
 
-def test_lines_need_a_reference(harbor):
+def test_lines_need_an_original(harbor):
     result = harbor("progress", "harbor", "--lines")
     assert result.exit_code == 1 and "“Harbor Lights” has no original, so there's no melody to follow " \
                                       "its lines against. Give it one: zong original 'Harbor Lights'" in text(result)
@@ -444,9 +444,9 @@ def test_lines_need_a_reference(harbor):
     assert both.exit_code == 1 and "Choose one of --take and --lines" in text(both)
 
 
-def test_the_recording_is_kept_to_sing_along_to_and_goes_with_the_reference(harbor):
-    set_reference(harbor)
-    kept = harbor.library.reference("Harbor Lights")
+def test_the_recording_is_kept_to_sing_along_to_and_goes_with_the_original(harbor):
+    set_original(harbor)
+    kept = harbor.library.original("Harbor Lights")
     assert kept.sung_along and kept.contour[:2] == [-12.0, -12.0] and kept.contour[-1] is None
     folder = harbor.library.root / "Harbor Lights"
     assert kept.band == folder / ".reference-band.mp3" and kept.voice == folder / ".reference-voice.mp3"
@@ -457,40 +457,40 @@ def test_the_recording_is_kept_to_sing_along_to_and_goes_with_the_reference(harb
     assert not kept.band.exists() and not kept.voice.exists()
 
 
-def test_a_reference_set_before_recordings_were_kept_cant_be_sung_along_to(harbor):
-    harbor.library.set_reference("Harbor Lights", sing(), "original.mp3")
-    assert not harbor.library.reference("Harbor Lights").sung_along
+def test_an_original_set_before_recordings_were_kept_cant_be_sung_along_to(harbor):
+    harbor.library.set_original("Harbor Lights", sing(), "original.mp3")
+    assert not harbor.library.original("Harbor Lights").sung_along
 
 
 def test_singing_along_shows_the_lyrics_genius_has_of_a_recognized_song(harbor, tone):
     from zong import along
 
     misheard = sing(hear=lambda w: {"harbor": "arbor"}.get(w, w))
-    result = set_reference(harbor, misheard)  # Genius never recognized a take of it: the words heard
-    assert "Genius" not in text(result) and harbor.library.reference("Harbor Lights").lyrics is None
-    assert references.to_sing_along(harbor.library, "Harbor Lights").lines == along.lines(misheard)
+    result = set_original(harbor, misheard)  # Genius never recognized a take of it: the words heard
+    assert "Genius" not in text(result) and harbor.library.original("Harbor Lights").lyrics is None
+    assert originals.to_sing_along(harbor.library, "Harbor Lights").lines == along.lines(misheard)
 
     add_take(harbor.library, tone, "Harbor Lights", 8, 13, datetime(2026, 6, 2, 20, 0), LINES, genius_id=7)
-    result = set_reference(harbor, misheard)  # Genius can't be reached: still the words heard, and asked again later
-    assert "Couldn't reach Genius" in text(result) and harbor.library.reference("Harbor Lights").lyrics is None
+    result = set_original(harbor, misheard)  # Genius can't be reached: still the words heard, and asked again later
+    assert "Couldn't reach Genius" in text(result) and harbor.library.original("Harbor Lights").lyrics is None
 
     harbor.lyrics[7] = ("https://genius.com/harbor-lights-lyrics", [line.upper() + "!" for line in LINES])
-    result = set_reference(harbor, misheard)
+    result = set_original(harbor, misheard)
     assert f"shows its lyrics from Genius ({len(LINES)} lines)" in text(result)
-    shown = references.to_sing_along(harbor.library, "Harbor Lights").lines
+    shown = originals.to_sing_along(harbor.library, "Harbor Lights").lines
     assert [line["text"] for line in shown] == [line.upper() + "!" for line in LINES]
     assert [line["start"] for line in shown] == [line["start"] for line in along.lines(sing())]
     assert "its lyrics from https://genius.com/harbor-lights-lyrics" in text(harbor("original", "harbor"))
 
     harbor.lyrics[7] = ("https://genius.com/winter-town-lyrics", ["Down the winter town we go"] * 8)
-    result = set_reference(harbor, misheard)  # another song's: the words heard, and not asked for again
+    result = set_original(harbor, misheard)  # another song's: the words heard, and not asked for again
     assert "aren’t what's sung in the recording" in text(result)
-    assert harbor.library.reference("Harbor Lights").lyrics == {
+    assert harbor.library.original("Harbor Lights").lyrics == {
         "from": "https://genius.com/winter-town-lyrics", "text": ["Down the winter town we go"] * 8, "lines": []}
-    assert references.to_sing_along(harbor.library, "Harbor Lights").lines == along.lines(misheard)
+    assert originals.to_sing_along(harbor.library, "Harbor Lights").lines == along.lines(misheard)
 
 
-def test_a_batch_asks_every_question_first_then_sets_each_reference_and_looks_for_its_tab(online, tone, monkeypatch):
+def test_a_batch_asks_every_question_first_then_sets_each_original_and_looks_for_its_tab(online, tone, monkeypatch):
     from zong import songsterr
 
     add_take(online.library, tone, "Night River", 3, 7, datetime(2026, 6, 3, 20, 0), LINES)
@@ -505,7 +505,7 @@ def test_a_batch_asks_every_question_first_then_sets_each_reference_and_looks_fo
     out = text(result)
     assert out.index("Night River” is passed over") < out.index("1/1 Harbor Lights")  # every question first
     assert [url for url, _ in online.downloaded] == ["https://www.youtube.com/watch?v=a1"]
-    assert online.library.has_reference("Harbor Lights") and not online.library.has_reference("Night River")
+    assert online.library.has_original("Harbor Lights") and not online.library.has_original("Night River")
     assert asked == ["Harbor Lights"]
     assert "1 of 2 songs now have an original" in out
     assert "Songsterr had no tab that fits for “Harbor Lights”" in out
@@ -545,7 +545,7 @@ def test_a_song_is_added_from_youtube_before_any_take(online):
     result = online("original", "--new", "Gravel Road", input="1\n")
 
     assert result.exit_code == 0, result.output
-    assert online.library.songs()["Gravel Road"] == [] and online.library.has_reference("Gravel Road")
+    assert online.library.songs()["Gravel Road"] == [] and online.library.has_original("Gravel Road")
     assert online.searched == ["Gravel Road official audio"] and "Sing along to it" in text(result)
     again = online("original", "--new", "gravel road")
     assert again.exit_code == 1 and "You already have “Gravel Road”" in text(again)

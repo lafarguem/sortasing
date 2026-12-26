@@ -5,7 +5,7 @@ const library = $("library-view");
 const MEASURES = { overall: "Rating", pitch: "Pitch", timing: "Timing" };
 let opened = null;  // the song shown, as Python sent it; null for the list of songs
 let wanted = null;  // the title of the one asked for
-let onReference = false;  // whether it's the page of its reference that's shown
+let onOriginal = false;  // whether it's the page of its original that's shown
 let measure = "overall", byDate = true, search = "";
 let songs = null;  // every song, as Python last sent them
 const unfolded = new Set();  // the takes whose details are shown
@@ -17,7 +17,7 @@ function openLibrary() {
 function openSong(title) {
   wanted = title;
   opened = null;
-  onReference = false;
+  onOriginal = false;
   unfolded.clear();
   showOpening(songs?.find((song) => song.title === title) || { title, takes: 0 });
   library.scrollTop = 0;
@@ -115,27 +115,27 @@ function toSing(title) {
 }
 
 /** A song with no takes: what to do with it. */
-function toLearn(title, reference) {
+function toLearn(title, original) {
   const row = make("div", undefined, "row wrap learning");
-  if (reference?.contour) {
+  if (original?.contour) {
     row.append(toSing(title));
   }
-  if (reference) row.append(toReference(title, reference));
+  if (original) row.append(toOriginal(title, original));
   return [make("p", "No takes yet.", "dim"), row];
 }
 
-function removing(title, reference) {
+function removing(title, original) {
   const row = make("div", undefined, "row removing");
   const remove = () => { about.delete(title); looked.delete(title); wanted = opened = null; send("remove-song", { title }); };
-  row.append(reference ? twice("Remove song", "Remove the song and its original?", remove) : button("Remove song", remove));
+  row.append(original ? twice("Remove song", "Remove the song and its original?", remove) : button("Remove song", remove));
   return row;
 }
 
 const count = (number, thing) => `${number} ${thing}${number === 1 ? "" : "s"}`;
 
 function showSong() {
-  if (onReference) return showReference();
-  const { title, takes, lines: sung, reference, unrated } = opened, top = make("div", undefined, "titled");
+  if (onOriginal) return showOriginal();
+  const { title, takes, lines: sung, original, unrated } = opened, top = make("div", undefined, "titled");
   const back = button("All songs", backToSongs), latest = [...alone(takes)].reverse().find((take) => typeof take[measure] === "number");
   back.classList.add("back");
   top.append(titled(title));
@@ -152,29 +152,29 @@ function showSong() {
       measures.append(choice);
     }
     row.append(measures);
-    if (reference?.contour) row.append(toSing(title));
-    row.append(toReference(title, reference));
-    parts.push(...charted(takes), row, takesShown(title, takes, reference), ...linesShown(sung));
+    if (original?.contour) row.append(toSing(title));
+    row.append(toOriginal(title, original));
+    parts.push(...charted(takes), row, takesShown(title, takes, original), ...linesShown(sung));
   } else {
-    parts.push(...toLearn(title, reference), ...(reference ? [] : [referring(title, null)]), removing(title, reference));
+    parts.push(...toLearn(title, original), ...(original ? [] : [referring(title, null)]), removing(title, original));
   }
   library.replaceChildren(...parts);
 }
 
-/** The button to its reference's page, which says what's going on there. */
-function toReference(title, reference) {
+/** The button to its original's page, which says what's going on there. */
+function toOriginal(title, original) {
   const said = about.get(title), going = said?.doing ? `Original: ${said.doing}` : said?.unlike !== undefined || said?.waiting !== undefined
-    || said?.why || looked.has(title) ? "Check the original" : reference ? "Original" : "Add the original";
-  const made = button(going, () => { onReference = true; showSong(); library.scrollTop = 0; });
-  made.classList.add("to-reference");
+    || said?.why || looked.has(title) ? "Check the original" : original ? "Original" : "Add the original";
+  const made = button(going, () => { onOriginal = true; showSong(); library.scrollTop = 0; });
+  made.classList.add("to-original");
   return made;
 }
 
-function showReference() {
-  const { title, reference } = opened, back = button(title, () => { onReference = false; showSong(); });
+function showOriginal() {
+  const { title, original } = opened, back = button(title, () => { onOriginal = false; showSong(); });
   back.classList.add("back");
   library.replaceChildren(back, titled("Original"),
-    ...(reference?.outdated ? [make("p", "This original was set in an older version of Zong. Set it again to use it.", "against")] : []), referring(title, reference));
+    ...(original?.outdated ? [make("p", "This original was set in an older version of Zong. Set it again to use it.", "against")] : []), referring(title, original));
 }
 
 /** The takes sung alone: those sung along to the original aren't compared with them, unless there are only those. */
@@ -255,7 +255,7 @@ function unfold(number, scroll) {
   if (scroll) row.scrollIntoView({ block: "center" });
 }
 
-function takesShown(title, takes, reference) {
+function takesShown(title, takes, original) {
   const list = make("div", undefined, "takes");
   for (const take of [...takes].reverse()) {
     const row = make("details"), top = make("summary"), play = playButton((event) => {
@@ -266,7 +266,7 @@ function takesShown(title, takes, reference) {
     });
     row.dataset.take = take.number;
     play.setAttribute("aria-label", `Play take ${take.number}`);
-    const opening = () => { if (row.children.length === 1) row.append(takeDetails(title, take, reference, row)); };
+    const opening = () => { if (row.children.length === 1) row.append(takeDetails(title, take, original, row)); };
     top.append(play, make("span", `Take ${take.number}`), make("span", take.sung_along ? `${take.recorded} · sung along` : take.recorded, "dim"),
                make("span", typeof take[measure] === "number" ? take[measure].toFixed(1) : "–", "score"));
     row.append(top);
@@ -281,7 +281,7 @@ function takesShown(title, takes, reference) {
   return list;
 }
 
-function takeDetails(title, take, reference, row) {
+function takeDetails(title, take, original, row) {
   const { player, bar } = playback(take.path, row, `take ${take.number}`);
   player.addEventListener("pause", () => setTimeout(catchUp, 0));
   const body = make("div", undefined, "take-body");
@@ -300,7 +300,7 @@ function takeDetails(title, take, reference, row) {
     parts.push(part);
   }
   const more = make("div", undefined, "row");
-  if (reference && reference.replayed) more.append(button("Replay over the melody", () => show("replay", { song: title, take: take.number })));
+  if (original && original.replayed) more.append(button("Replay over the melody", () => show("replay", { song: title, take: take.number })));
   more.append(twice("Delete", "Really delete?", () => {
     player.pause();
     unfolded.clear();  // the takes after it are numbered again
@@ -327,18 +327,18 @@ function linesShown(sung) {
   return [make("h2", "Line by line"), table];
 }
 
-// A song's reference: the recording it's rated against. Python says how setting it goes, for each song.
+// A song's original: the recording it's rated against. Python says how setting it goes, for each song.
 const about = new Map();  // title -> what it last said
 const looked = new Map();  // title -> the videos found for it
 
-heard.reference = (said) => { about.set(said.title, said); refer(said.title); };
+heard.original = (said) => { about.set(said.title, said); refer(said.title); };
 heard.following = ({ title, share }) => {
   const said = about.get(title);
   if (said) said.share = share;
   for (const bar of document.querySelectorAll("progress[data-song]")) if (bar.dataset.song === title) bar.value = share;
 };
 
-/** How far along setting a song's reference is, if that's known. */
+/** How far along setting a song's original is, if that's known. */
 function progressing(title) {
   const bar = make("progress"), share = about.get(title)?.share;
   bar.dataset.song = title;
@@ -353,9 +353,9 @@ function refer(title) {
     return;
   }
   const shown = library.querySelector(".referring");
-  const going = library.querySelector(".to-reference");
-  if (shown && opened && opened.title === title) shown.replaceWith(referring(title, opened.reference));
-  else if (going && opened?.title === title) going.replaceWith(toReference(title));
+  const going = library.querySelector(".to-original");
+  if (shown && opened && opened.title === title) shown.replaceWith(referring(title, opened.original));
+  else if (going && opened?.title === title) going.replaceWith(toOriginal(title));
   else if (about.get(title)?.why) refuse(`${title}: ${about.get(title).why}`);
   else if (about.get(title)?.said) toast(`${title}: ${about.get(title).said}`);
 }
@@ -371,10 +371,10 @@ function option(name, value, ...actions) {
   return line;
 }
 
-function referring(title, reference) {
+function referring(title, original) {
   const box = make("div", undefined, "referring"), said = about.get(title), found = looked.get(title);
   const ask = (what, more = {}) => {
-    if (what === "reference" && !reference && opened && !opened.takes.length) more = { ...more, tab: true };  // a new song
+    if (what === "original" && !original && opened && !opened.takes.length) more = { ...more, tab: true };  // a new song
     about.set(title, { doing: "Waiting…" });
     looked.delete(title);
     send(what, { title, ...more });
@@ -392,8 +392,8 @@ function referring(title, reference) {
   }
   if (said?.unlike !== undefined) {
     const row = make("div", undefined, "row");
-    row.append(main("Use anyway", () => ask("keep-reference")),
-               button("Don't use it", () => { about.delete(title); send("drop-reference", { title }); refer(title); }));
+    row.append(main("Use anyway", () => ask("keep-original")),
+               button("Don't use it", () => { about.delete(title); send("drop-original", { title }); refer(title); }));
     box.append(make("p", said.unlike ? `This sounds like “${said.unlike}”, not “${title}”.`
                     : `The lyrics don't match your takes of “${title}”.`), row);
     return box;
@@ -403,39 +403,39 @@ function referring(title, reference) {
 
   const file = async () => {
     const [picked] = await pick(`Choose a recording of “${title}”`, kinds);
-    if (picked) ask("reference", { file: picked });
+    if (picked) ask("original", { file: picked });
   };
-  if (!reference) {
+  if (!original) {
     const row = make("div", undefined, "row wrap");
     row.append(main("Find the original on YouTube", () => ask("search")), button("Choose a file…", file));
     box.append(row);
     return box;
   }
-  const again = reference.outdated && reference.again ? [button("Set again", () => ask("reference", reference.again))] : [];
-  box.append(option("Recording", reference.shown, ...again, button("Find on YouTube", () => ask("search")), button("Choose a file…", file)));
-  if (reference.contour) {
-    box.append(option("Tab", reference.tab_name || "None",
-      menu(reference.tab ? "Replace" : "Add", () => [["Best match on Songsterr", () => ask("tab")],
+  const again = original.outdated && original.again ? [button("Set again", () => ask("original", original.again))] : [];
+  box.append(option("Recording", original.shown, ...again, button("Find on YouTube", () => ask("search")), button("Choose a file…", file)));
+  if (original.contour) {
+    box.append(option("Tab", original.tab_name || "None",
+      menu(original.tab ? "Replace" : "Add", () => [["Best match on Songsterr", () => ask("tab")],
         ["Choose on Songsterr…", () => ask("wait-tab")],
         ["Guitar Pro file…", async () => {
           const [picked] = await pick(`Choose a Guitar Pro tab of “${title}”`, ["gp"]);
           if (picked) ask("tab", { file: picked });
         }]], { right: true }),
-      ...(reference.tab ? [button("Remove", () => send("remove-tab", { title }))] : [])));
+      ...(original.tab ? [button("Remove", () => send("remove-tab", { title }))] : [])));
   }
-  if (reference.tab) {
-    const others = reference.tracks.length > 1 ? [menu("Change", () => reference.tracks.map((name) =>
-      [name, () => ask("tab", { track: name }), name === reference.tab]), { right: true })] : [];
-    box.append(option("Melody track", reference.tab, ...others));
+  if (original.tab) {
+    const others = original.tracks.length > 1 ? [menu("Change", () => original.tracks.map((name) =>
+      [name, () => ask("tab", { track: name }), name === original.tab]), { right: true })] : [];
+    box.append(option("Melody track", original.tab, ...others));
   }
-  box.append(twice("Remove original", "Really remove it?", () => send("remove-reference", { title })));  // it can take a minute to set again
+  box.append(twice("Remove original", "Really remove it?", () => send("remove-original", { title })));  // it can take a minute to set again
   return box;
 }
 
 function videos(title, { artist, videos: found }, ask) {
   const list = make("div", undefined, "songs small");
   for (const video of found) {
-    const row = button("", () => ask("reference", { link: video.link, artist })), text = make("span");
+    const row = button("", () => ask("original", { link: video.link, artist })), text = make("span");
     text.append(make("strong", video.title), make("div", [video.channel, video.length, video.about].filter(Boolean).join(" · "),
                                                   "dim about"));
     row.append(text);
@@ -452,15 +452,15 @@ function videos(title, { artist, videos: found }, ask) {
   };
   return [make("p", found.length ? "Which one is the original?" : "Nothing found on YouTube.", "dim"), list,
     line("Original artist", "Search again", (name) => ask("search", { artist: name }), artist),
-    line("Or paste a link", "Use link", (link) => ask("reference", { link })),
+    line("Or paste a link", "Use link", (link) => ask("original", { link })),
     button("Cancel", () => { looked.delete(title); refer(title); })];
 }
 
-// The references of several songs in one go: which songs, then the original of each, then they're all set in turn.
+// The originals of several songs in one go: which songs, then the original of each, then they're all set in turn.
 let batch = null;  // {stage: "choose", "pick" or "go", titles, at: the one asked about, picks: title -> what's asked}
 
 function startBatch() {
-  batch = { stage: "choose", titles: songs.filter((song) => !song.reference).map((song) => song.title), at: 0, picks: new Map() };
+  batch = { stage: "choose", titles: songs.filter((song) => !song.original).map((song) => song.title), at: 0, picks: new Map() };
   showBatch();
 }
 
@@ -496,7 +496,7 @@ function setPicked() {
   batch.stage = "go";
   for (const [title, asked] of batch.picks) {
     about.set(title, { doing: "Waiting…" });
-    send("reference", { title, ...asked, tab: true });
+    send("original", { title, ...asked, tab: true });
   }
 }
 
@@ -530,7 +530,7 @@ function batchChoice() {
       batch.titles = batch.titles.filter((title) => title !== song.title).concat(box.checked ? [song.title] : []);
       recount();
     };
-    label.append(box, ` ${song.title} `, make("span", song.reference ? "replaces its current original" : "", "dim"));
+    label.append(box, ` ${song.title} `, make("span", song.original ? "replaces its current original" : "", "dim"));
     rows.push([song.title, label]);
   }
   list.append(find, ...rows.map(([, row]) => row), none);
@@ -542,7 +542,7 @@ function batchPick() {
   const title = batch.titles[batch.at], found = looked.get(title), said = about.get(title);
   const parts = [make("h2", `${title} (${batch.at + 1} of ${batch.titles.length})`)];
   const ask = (what, more) => {
-    if (what === "reference") return picked(more);
+    if (what === "original") return picked(more);
     looked.delete(title);
     about.set(title, { doing: "Looking on YouTube…" });
     send(what, { title, ...more });

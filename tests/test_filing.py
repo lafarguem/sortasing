@@ -339,12 +339,12 @@ def test_whats_analyzed_is_the_take_as_filed(zong, tone, monkeypatch):
 
 
 def test_takes_can_be_saved_in_apple_lossless(zong, tone, rng):
-    from test_melody import REFERENCE
+    from test_melody import ORIGINAL
 
     add_take(zong.library, tone, "Harbor Lights", 2, 7, datetime(2020, 6, 2, 20, 0),
              mishear(SONGS["Harbor Lights"], 0.3, rng))  # an mp3, filed before
     config.save(config.Config(library=str(zong.library.root), take_format="m4a"))
-    zong.heard, zong.melody = mishear(SONGS["Harbor Lights"], 0.3, rng, keep=0.6), REFERENCE
+    zong.heard, zong.melody = mishear(SONGS["Harbor Lights"], 0.3, rng, keep=0.6), ORIGINAL
 
     result = zong("add", str(tone))
 
@@ -355,7 +355,7 @@ def test_takes_can_be_saved_in_apple_lossless(zong, tone, rng):
     codec = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0",
                             str(new.path)], capture_output=True, text=True, check=True).stdout.strip()
     assert codec == "alac"
-    assert new.transcript == "\n".join(zong.heard) and new.metrics == zong.metrics and new.melody == REFERENCE
+    assert new.transcript == "\n".join(zong.heard) and new.metrics == zong.metrics and new.melody == ORIGINAL
     zong.library.save_metrics(new.path, Metrics(12, 0.03))
     assert zong.library.takes_of("Harbor Lights")[1].metrics == Metrics(12, 0.03)
     assert "?" not in zong("songs", "harbor").output  # its length is read too

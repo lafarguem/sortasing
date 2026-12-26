@@ -14,7 +14,7 @@ import pytest
 from conftest import SONGS, add_take, hearing, mishear, recording
 from test_melody import LINES, sing
 
-from zong import config, desktop, filing, isolate, library, models, recorder, references, rmvpe, shelf, songsterr, youtube
+from zong import config, desktop, filing, isolate, library, models, recorder, originals, rmvpe, shelf, songsterr, youtube
 from zong.library import Note
 from zong.listener import Listener
 from zong.rating import Metrics
@@ -265,7 +265,7 @@ def test_a_song_is_shown_at_once_then_again_as_its_takes_get_rated(app, zong, to
     app.do({"do": "songs"})
     app.window.wait(lambda: app.window.last("songs"))
     assert app.window.last("songs")["songs"] == [
-        {"title": "Harbor Lights", "takes": 2, "latest": "2026-06-02 20:00", "rating": None, "reference": False, "sung": False}]
+        {"title": "Harbor Lights", "takes": 2, "latest": "2026-06-02 20:00", "rating": None, "original": False, "sung": False}]
     app.do({"do": "song", "title": "Harbor Lights"})
     app.window.wait(lambda: (app.window.last("song") or {}).get("unrated") == 0)
     assert [s["unrated"] for s in app.window.said if s["event"] == "song"] == [2, 1, 0]
@@ -297,7 +297,7 @@ def test_what_the_views_show_is_there_before_they_are_opened(zong, tone, monkeyp
         app.close()
 
 
-def test_a_songs_takes_are_compared_once_until_one_or_its_reference_changes(harbor, zong, monkeypatch):
+def test_a_songs_takes_are_compared_once_until_one_or_its_original_changes(harbor, zong, monkeypatch):
     from zong import melody, shelf
     from zong.listener import Listener
 
@@ -306,21 +306,21 @@ def test_a_songs_takes_are_compared_once_until_one_or_its_reference_changes(harb
 
     def shown():
         compared.clear()
-        song = shelf.song(library, "Harbor Lights", config.Config().references(), Listener())
+        song = shelf.song(library, "Harbor Lights", config.Config().marks(), Listener())
         return song["takes"][0], len(compared)
 
     path = library.songs()["Harbor Lights"][0]
     library.save_melody(path, sing(off=0.2))
     before, times = shown()
-    assert times == 0  # no reference
-    library.set_reference("Harbor Lights", sing(), "original.mp3")
+    assert times == 0  # no original
+    library.set_original("Harbor Lights", sing(), "original.mp3")
     against, times = shown()
     assert times == 1 and against["pitch"] != before["pitch"]
     assert shown() == (against, 0)
     library.save_melody(path, sing(off=0.4))
     flatter, times = shown()
     assert times == 1 and flatter["pitch"] < against["pitch"]
-    library.remove_reference("Harbor Lights")
+    library.remove_original("Harbor Lights")
     assert shown() == (before, 0)
 
 
@@ -449,17 +449,17 @@ def harbor(app, zong, tone):
 
 
 def referring(app, **asked):
-    """What setting the reference last said, once it's over."""
+    """What setting the original last said, once it's over."""
     before = len(app.window.said)
     app.do({"title": "Harbor Lights", **asked})
 
     def over():
-        return next((s for s in app.window.said[before:] if s["event"] == "reference" and "doing" not in s), None)
+        return next((s for s in app.window.said[before:] if s["event"] == "original" and "doing" not in s), None)
     app.window.wait(over)
     return over()
 
 
-def test_a_reference_is_found_on_youtube_set_and_removed(harbor, zong, monkeypatch):
+def test_an_original_is_found_on_youtube_set_and_removed(harbor, zong, monkeypatch):
     searched, folders = [], []
 
     def download(url, folder):
@@ -475,35 +475,35 @@ def test_a_reference_is_found_on_youtube_set_and_removed(harbor, zong, monkeypat
         {"link": VIDEO.url, "title": VIDEO.title, "channel": "The Originals", "about": "1994", "length": "3:21"}]
 
     harbor.do({"do": "song", "title": "Harbor Lights"})
-    said = referring(harbor, do="reference", link=VIDEO.url, artist="The Originals")
+    said = referring(harbor, do="original", link=VIDEO.url, artist="The Originals")
 
     assert said["said"].startswith("Rated against the melody of Harbor Lights (Official Audio) from now on (6 lines")
-    assert zong.library.reference("Harbor Lights").file == VIDEO.url and not folders[0].exists()
+    assert zong.library.original("Harbor Lights").file == VIDEO.url and not folders[0].exists()
     assert zong.library.artist("Harbor Lights") == "The Originals"
-    harbor.window.wait(lambda: (harbor.window.last("song") or {}).get("reference")
+    harbor.window.wait(lambda: (harbor.window.last("song") or {}).get("original")
                        and harbor.window.last("song")["unrated"] == 0)  # its take's melody is followed by itself
-    assert harbor.window.last("song")["reference"]["again"] == {"link": VIDEO.url}
-    referring(harbor, do="remove-reference")
-    assert not zong.library.has_reference("Harbor Lights")
+    assert harbor.window.last("song")["original"]["again"] == {"link": VIDEO.url}
+    referring(harbor, do="remove-original")
+    assert not zong.library.has_original("Harbor Lights")
 
 
 def test_a_recording_that_sounds_like_another_song_is_asked_about(harbor, zong):
     zong.melody = sing(song=["completely other words are sung here all along"] * 6, tune=[[0] * 8] * 6)
-    assert referring(harbor, do="reference", file=str(harbor.mic))["unlike"] == ""
-    assert not zong.library.has_reference("Harbor Lights")
-    assert "said" in referring(harbor, do="keep-reference")
-    assert zong.library.has_reference("Harbor Lights")
+    assert referring(harbor, do="original", file=str(harbor.mic))["unlike"] == ""
+    assert not zong.library.has_original("Harbor Lights")
+    assert "said" in referring(harbor, do="keep-original")
+    assert zong.library.has_original("Harbor Lights")
 
 
-def test_why_a_reference_isnt_set_is_said(harbor, zong, tmp_path, monkeypatch):
-    assert "isn't a link" in referring(harbor, do="reference", link="--exec=rm")["why"]
+def test_why_an_original_isnt_set_is_said(harbor, zong, tmp_path, monkeypatch):
+    assert "isn't a link" in referring(harbor, do="original", link="--exec=rm")["why"]
     (tmp_path / "notes.mp3").write_text("not audio")
-    assert "can't be used" in referring(harbor, do="reference", file=str(tmp_path / "notes.mp3"))["why"]
+    assert "can't be used" in referring(harbor, do="original", file=str(tmp_path / "notes.mp3"))["why"]
     zong.melody = sing(order=[0, 1])
-    assert "Only 14 words" in referring(harbor, do="reference", file=str(harbor.mic))["why"]
+    assert "Only 14 words" in referring(harbor, do="original", file=str(harbor.mic))["why"]
     assert "original first" in referring(harbor, do="tab")["why"]
     zong.melody = sing()
-    referring(harbor, do="reference", file=str(harbor.mic))
+    referring(harbor, do="original", file=str(harbor.mic))
     assert "Songsterr couldn't be reached" in referring(harbor, do="tab")["why"]
     monkeypatch.setattr(youtube, "search", lambda query: (_ for _ in ()).throw(youtube.YouTubeError("no network")))
     assert "no network" in referring(harbor, do="search")["why"]
@@ -561,7 +561,7 @@ def test_a_newer_version_is_told_of(app, monkeypatch, version, assets, told):
 
 @pytest.fixture
 def tabbed(harbor, zong, monkeypatch):
-    """Harbor Lights with a reference, and Songsterr's tab of it: two singers on the same notes, and a bass."""
+    """Harbor Lights with an original, and Songsterr's tab of it: two singers on the same notes, and a bass."""
     from test_songsterr import SENT, beat, heard, note, notes, read, track, voice_track
 
     tune = [57, 60, 62, 64, 60, 57, 55, 57]
@@ -569,8 +569,8 @@ def tabbed(harbor, zong, monkeypatch):
     bass = track([[beat((1, 2), note(45, 4)), beat((1, 2), note(45, 4))]] * 12)
     [voice] = read(singer)
     contour = heard([(a + 2.0, b + 2.0, p - 69) for a, b, p in notes(voice)], 28)
-    follow = desktop.refs.follow
-    monkeypatch.setattr(desktop.refs, "follow", lambda *args: (follow(*args)[0], contour, follow(*args)[2]))
+    follow = desktop.originals.follow
+    monkeypatch.setattr(desktop.originals, "follow", lambda *args: (follow(*args)[0], contour, follow(*args)[2]))
     monkeypatch.setattr(songsterr, "find", lambda title, artist=None: [27])
     monkeypatch.setattr(songsterr, "fetch", lambda song_id: songsterr.song(SENT))
     monkeypatch.setattr(songsterr, "download", lambda tab: [
@@ -580,23 +580,23 @@ def tabbed(harbor, zong, monkeypatch):
     return harbor
 
 
-def test_a_reference_can_come_with_its_tab_and_another_of_its_tracks_be_picked(tabbed, zong):
-    said = referring(tabbed, do="reference", file=str(tabbed.mic), tab=True)["said"]
+def test_an_original_can_come_with_its_tab_and_another_of_its_tracks_be_picked(tabbed, zong):
+    said = referring(tabbed, do="original", file=str(tabbed.mic), tab=True)["said"]
     assert "Rated against the melody" in said and "Singing along to “Harbor Lights” now follows" in said
     assert "--track" not in said
-    assert zong.library.reference("Harbor Lights").tab["tracks"] == ["Singer", "Singer 2", "Bass"]
+    assert zong.library.original("Harbor Lights").tab["tracks"] == ["Singer", "Singer 2", "Bass"]
     for name in ("Singer 2", "Singer"):  # its whole name, though the other's starts the same
         assert "said" in referring(tabbed, do="tab", track=name)
-        assert zong.library.reference("Harbor Lights").tab["track"] == name
+        assert zong.library.original("Harbor Lights").tab["track"] == name
     assert "No track of" in referring(tabbed, do="tab", track="Bass")["why"]
-    assert zong.library.reference("Harbor Lights").tab["track"] == "Singer"
+    assert zong.library.original("Harbor Lights").tab["track"] == "Singer"
 
 
-def test_a_reference_without_a_tab_on_songsterr_is_still_set(tabbed, zong, monkeypatch):
+def test_an_original_without_a_tab_on_songsterr_is_still_set(tabbed, zong, monkeypatch):
     monkeypatch.setattr(songsterr, "find", lambda title, artist=None: [])
-    said = referring(tabbed, do="reference", file=str(tabbed.mic), tab=True)["said"]
+    said = referring(tabbed, do="original", file=str(tabbed.mic), tab=True)["said"]
     assert said.endswith("No tab: Songsterr has no tab called “Harbor Lights”.")
-    assert zong.library.has_reference("Harbor Lights")
+    assert zong.library.has_original("Harbor Lights")
 
 
 def test_the_bookmark_sends_a_tab(tabbed, zong, monkeypatch):
@@ -610,7 +610,7 @@ def test_the_bookmark_sends_a_tab(tabbed, zong, monkeypatch):
     monkeypatch.setattr(songsterr.Waiting, "LINGER", 0.1)
     opened = []
     monkeypatch.setattr("webbrowser.open", opened.append)
-    referring(tabbed, do="reference", file=str(tabbed.mic))
+    referring(tabbed, do="original", file=str(tabbed.mic))
 
     assert referring(tabbed, do="wait-tab")["waiting"] == ""
     tabbed.window.wait(lambda: opened)
@@ -627,10 +627,10 @@ def test_the_bookmark_sends_a_tab(tabbed, zong, monkeypatch):
         return json.load(urllib.request.urlopen(request))
 
     assert send({"title": "junk"})["ok"] is False
-    assert "Can't read it" in tabbed.window.last("reference")["waiting"]
+    assert "Can't read it" in tabbed.window.last("original")["waiting"]
     assert send(tabbed.sent)["ok"] is True
-    assert "now follows" in tabbed.window.last("reference")["said"]
-    assert zong.library.reference("Harbor Lights").tab["file"] == tabbed.sent["url"]
+    assert "now follows" in tabbed.window.last("original")["said"]
+    assert zong.library.original("Harbor Lights").tab["file"] == tabbed.sent["url"]
 
 
 def test_one_of_several_recordings_that_dont_match_is_got_again(harbor, zong, tone):
@@ -639,10 +639,10 @@ def test_one_of_several_recordings_that_dont_match_is_got_again(harbor, zong, to
     add_take(zong.library, tone, "Gravel Road", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
     zong.melody = sing(song=["completely other words are sung here all along"] * 6, tune=[[0] * 8] * 6)
     for title in ("Harbor Lights", "Gravel Road"):
-        assert "unlike" in referring(harbor, do="reference", title=title, file=str(harbor.mic))
+        assert "unlike" in referring(harbor, do="original", title=title, file=str(harbor.mic))
     for title in ("Harbor Lights", "Gravel Road"):  # only the last is still at hand
-        assert "said" in referring(harbor, do="keep-reference", title=title)
-        assert zong.library.has_reference(title)
+        assert "said" in referring(harbor, do="keep-original", title=title)
+        assert zong.library.has_original(title)
 
 
 def test_the_app_puts_up_the_page_for_the_phone(app, zong, tmp_path, rng, monkeypatch):
@@ -733,7 +733,7 @@ def test_a_song_is_added_then_removed_before_any_take(harbor, zong):
         "event": "added-song", "title": "Harbor Lights", "new": False}
     assert "can't be called" in last("added-song", do="add-song", title="Unsorted")["why"]
     shown = last("song", do="song", title="Night River")
-    assert shown["takes"] == [] and shown["reference"] is None and zong.library.artist("Night River") == "Them"
+    assert shown["takes"] == [] and shown["original"] is None and zong.library.artist("Night River") == "Them"
     assert [s["title"] for s in last("songs", do="remove-song", title="Night River")["songs"]] == ["Harbor Lights"]
     assert "no takes" in last("error", do="remove-song", title="Harbor Lights")["text"]
     assert len(zong.library.takes_of("Harbor Lights")) == 1
@@ -743,7 +743,7 @@ def test_a_song_is_added_then_removed_before_any_take(harbor, zong):
 def singer(app, zong, monkeypatch):
     """The app, with Harbor Lights to sing along to: `sing(seconds)` is what the window sends as you do."""
     monkeypatch.setattr(rmvpe, "salience", lambda window, device=None: hearing(window, 0.0, 0.9))
-    monkeypatch.setattr(references, "sung_along", lambda songs: ["Harbor Lights"])
+    monkeypatch.setattr(originals, "sung_along", lambda songs: ["Harbor Lights"])
     add_take(zong.library, app.mic, "Harbor Lights", 0, 20, datetime(2026, 9, 1, 10, 0), ["something else"], metrics=Metrics(20, 0.02))
     app.window.wait(lambda: app._server)
     app.sing = app._server.sing
@@ -764,8 +764,8 @@ def test_a_take_recorded_while_singing_along_is_filed_under_that_song(singer, zo
     assert (alone.sung_along, along.sung_along) == (False, True)
     assert "best" not in shown["result"]["rating"]  # those sung alone aren't compared with it
     assert [p.name for p in zong.library.incoming.iterdir()] == [".filing.lock"]
-    song, = shelf.songs(zong.library, singer.settings.references())
-    first, second = shelf.song(zong.library, "Harbor Lights", singer.settings.references(), Listener())["takes"]
+    song, = shelf.songs(zong.library, singer.settings.marks())
+    first, second = shelf.song(zong.library, "Harbor Lights", singer.settings.marks(), Listener())["takes"]
     assert song["rating"] == first["overall"] != second["overall"] and second["sung_along"]
 
 

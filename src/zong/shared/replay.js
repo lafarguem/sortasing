@@ -1,5 +1,5 @@
 // Replaying a take over its song's melody: Zong lays the melody along the take (replay.py), each moment of the take given
-// the moment of the reference it sings, and sends what to draw with the take itself. The take plays here, and the picture
+// the moment of the original it sings, and sends what to draw with the take itself. The take plays here, and the picture
 // is the one drawn when singing along, with all you sang there from the start.
 "use strict";
 

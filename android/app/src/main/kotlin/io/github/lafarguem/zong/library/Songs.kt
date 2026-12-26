@@ -115,9 +115,6 @@ class Songs(private val folder: File, private val heard: File, private val later
         return Original.of(title, mine)
     }
 
-    /** What its takes are compared with, if there's something. Waits. */
-    fun reference(title: String): Heard? = original(title)?.heard
-
     /** What it takes to sing along to it. Waits. */
     fun score(title: String): Score {
         val original = original(title) ?: throw IOException("it has no original")
@@ -143,7 +140,7 @@ class Songs(private val folder: File, private val heard: File, private val later
         val listed = mac.json("/library").getJSONArray("songs").objects()
         val before = known.objects().associateBy { it.getString("title") }
         fun as_of(entry: JSONObject?, name: String) = entry?.opt(name)?.toString()
-        val changed = listed.filter { !place(it.getString("title")).run { resolve("known.json").exists() && resolve("about.json").exists() == it.getBoolean("reference") } || before[it.getString("title")]?.toString() != it.toString() }
+        val changed = listed.filter { !place(it.getString("title")).run { resolve("known.json").exists() && resolve("about.json").exists() == it.getBoolean("original") } || before[it.getString("title")]?.toString() != it.toString() }
         if (changed.isEmpty() && before.size == listed.size) return
         val now = before.toMutableMap()
         fun keep() {
@@ -162,12 +159,12 @@ class Songs(private val folder: File, private val heard: File, private val later
                 synchronized(this) { place.resolve("takes.json").replace(takes.but { later.deletes(title, it) }.toString()) }
                 val known = mac.json("/library/known", "title" to title)
                 place.resolve("known.json").replace(known.toString())
-                if (entry.getBoolean("reference") && !later.drops(title) && (as_of(before[title], "reference_changed") != as_of(entry, "reference_changed") || !place.resolve("about.json").exists())) {
+                if (entry.getBoolean("original") && !later.drops(title) && (as_of(before[title], "original_changed") != as_of(entry, "original_changed") || !place.resolve("about.json").exists())) {
                     if (entry.getBoolean("sung")) for (part in listOf("band", "voice")) mac.file(place.resolve("$part.mp3"), "/sing/audio", "title" to title, "part" to part)
                     Original.of(title, place, mac.json("/library/original", "title" to title)).save()
                 }
             } catch (_: Refused) { continue }  // it's gone meanwhile: it's asked again the next time
-            if (!entry.getBoolean("reference")) clearOriginal(place)
+            if (!entry.getBoolean("original")) clearOriginal(place)
             now[title] = entry
             keep()
         }

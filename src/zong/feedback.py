@@ -1,4 +1,4 @@
-"""How takes rated: rating those that aren't yet, comparing them with their song's reference melody, and saying it
+"""How takes rated: rating those that aren't yet, comparing them with their song's original, and saying it
 in words."""
 
 import os
@@ -17,30 +17,30 @@ ALL_CLOSE = f"No line strays {melody.FAR_CENTS}¢ or more from the melody."
 
 @dataclass
 class Rated:
-    """A take's measurements, and how it compares with its song's reference melody (when the song has one,
+    """A take's measurements, and how it compares with its song's original (when the song has one,
     and enough of the take could be compared with it)."""
     metrics: rating.Metrics
     comparison: melody.Comparison | None = None
 
-    def scores(self, references: zong_core.Marks) -> dict[str, float | None]:
-        return rating.scores(self.metrics, references, self.comparison.typical if self.comparison else None)
+    def scores(self, marks: zong_core.Marks) -> dict[str, float | None]:
+        return rating.scores(self.metrics, marks, self.comparison.typical if self.comparison else None)
 
 
-def rated(metrics: rating.Metrics | None, sung: melody.Melody | None, reference: lib.Reference | None,
+def rated(metrics: rating.Metrics | None, sung: melody.Melody | None, original: lib.Original | None,
           ) -> Rated | None:
     """None for a take not rated yet."""
     if metrics is None:
         return None
-    return Rated(metrics, melody.compare(sung, reference.melody) if reference and sung else None)
+    return Rated(metrics, melody.compare(sung, original.melody) if original and sung else None)
 
 
-def reference_of(songs: Library, song: str, listener: Listener) -> lib.Reference | None:
-    """The song's reference melody, if it has one that's up to date."""
-    reference = songs.reference(song)
-    if reference and reference.melody is None:
-        listener.outdated_reference(song, reference)
+def original_of(songs: Library, song: str, listener: Listener) -> lib.Original | None:
+    """The song's original, if it has one that's up to date."""
+    original = songs.original(song)
+    if original and original.melody is None:
+        listener.outdated_original(song, original)
         return None
-    return reference
+    return original
 
 
 def rate(songs: Library, takes: list[Take], listener: Listener, with_melody: bool = False) -> list[Take]:
@@ -67,31 +67,31 @@ def rate(songs: Library, takes: list[Take], listener: Listener, with_melody: boo
 
 
 def rate_all(songs: Library, song: str, listener: Listener,
-             ) -> tuple[list[Take], list[Rated | None], lib.Reference | None]:
+             ) -> tuple[list[Take], list[Rated | None], lib.Original | None]:
     """A song's takes, oldest first, each with its rating (None if it has no measurements), against the
-    song's reference melody when it has one. Raises models.NotDownloaded."""
-    reference = reference_of(songs, song, listener)
-    takes = rate(songs, songs.takes_of(song, melody=reference is not None), listener,
-                 with_melody=reference is not None)
+    song's original when it has one. Raises models.NotDownloaded."""
+    original = original_of(songs, song, listener)
+    takes = rate(songs, songs.takes_of(song, melody=original is not None), listener,
+                 with_melody=original is not None)
 
     def ratings() -> list[Rated | None]:
-        return [rated(t.metrics, t.melody, reference) for t in takes]
+        return [rated(t.metrics, t.melody, original) for t in takes]
 
-    if reference is None:
+    if original is None:
         return takes, ratings(), None
     with listener.step("Comparing your takes with the original's melody…"):
-        return takes, ratings(), reference
+        return takes, ratings(), original
 
 
 def compared(takes: list[Take], ratings: list[Rated | None]) -> list[tuple[int, Take, melody.Comparison]]:
-    """The latest takes compared with the song's reference melody (melody.RECENT_TAKES at most), oldest first,
+    """The latest takes compared with the song's original (melody.RECENT_TAKES at most), oldest first,
     with their numbers."""
     return [(n, t, r.comparison) for n, (t, r) in enumerate(zip(takes, ratings), 1)
             if r and r.comparison][-melody.RECENT_TAKES:]
 
 
-def score_text(rated: Rated, key: str, references: zong_core.Marks, figures: bool = True) -> str:
-    score = rated.scores(references)[key]
+def score_text(rated: Rated, key: str, marks: zong_core.Marks, figures: bool = True) -> str:
+    score = rated.scores(marks)[key]
     if key == "pitch" and not figures:
         return f"pitch {score:.1f}/10"
     if key == "pitch":
@@ -105,23 +105,23 @@ def score_text(rated: Rated, key: str, references: zong_core.Marks, figures: boo
     return f"rated {score:.1f}/10"
 
 
-def rating_parts(rated: Rated, earlier: list[Rated], references: zong_core.Marks, pitch_figures: bool = True,
+def rating_parts(rated: Rated, earlier: list[Rated], marks: zong_core.Marks, pitch_figures: bool = True,
                  ) -> tuple[float | None, list[str], str | None]:
     """A take's overall rating (None if it couldn't be rated), what it's made of, and how it compares with your
     best among `earlier` takes."""
-    s = rated.scores(references)
-    details = [score_text(rated, key, references, figures=pitch_figures or key != "pitch")
+    s = rated.scores(marks)
+    details = [score_text(rated, key, marks, figures=pitch_figures or key != "pitch")
                for key in rating.METRICS if s[key] is not None]
     if s["pitch"] is None:
         details.append("pitch: not enough singing to judge")
-    best = max((score for r in earlier if (score := r.scores(references)["overall"]) is not None), default=None)
+    best = max((score for r in earlier if (score := r.scores(marks)["overall"]) is not None), default=None)
     against = None if best is None or s["overall"] is None else BEST_YET if s["overall"] > best else f"your best: {best:.1f}"
     return s["overall"], details, against
 
 
 def melody_points(comparison: melody.Comparison,
                   ) -> tuple[str | None, str | None, list[melody.Line], list[melody.Line]]:
-    """What stands out in a take against the reference melody: your instrument's key, where your lines sit,
+    """What stands out in a take against the original's melody: your instrument's key, where your lines sit,
     and the lines furthest from it and closest to it."""
     return (melody.transposed(comparison), melody.sitting(comparison), melody.furthest(comparison),
             melody.closest(comparison))

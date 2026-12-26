@@ -54,26 +54,26 @@ def test_unrecognizable_takes_go_to_unsorted(tmp_path, tone):
 
 
 def test_a_takes_melody_is_kept_in_it_and_read_only_when_asked(tmp_path, tone):
-    from test_melody import REFERENCE
+    from test_melody import ORIGINAL
 
     songs = Library(tmp_path)
-    add_take(songs, tone, "Song", 0, 9, datetime(2026, 1, 1), [], melody=REFERENCE)
+    add_take(songs, tone, "Song", 0, 9, datetime(2026, 1, 1), [], melody=ORIGINAL)
     assert songs.takes_of("Song")[0].melody is None  # it's long: recognizing a song doesn't need it
-    assert songs.takes_of("Song", melody=True)[0].melody == REFERENCE
+    assert songs.takes_of("Song", melody=True)[0].melody == ORIGINAL
 
 
-def test_a_songs_reference_moves_with_its_folder(tmp_path, tone):
-    from test_melody import REFERENCE
+def test_a_songs_original_moves_with_its_folder(tmp_path, tone):
+    from test_melody import ORIGINAL
 
     songs = Library(tmp_path)
     add_take(songs, tone, "Song", 0, 9, datetime(2026, 1, 1), [])
-    songs.set_reference("Song", REFERENCE, "~/Music/original.mp3")
+    songs.set_original("Song", ORIGINAL, "~/Music/original.mp3")
     (tmp_path / "Song").rename(tmp_path / "Renamed")
-    reference = songs.reference("Renamed")
-    assert reference.melody == REFERENCE and reference.file == "~/Music/original.mp3"
-    assert list(songs.songs()) == ["Renamed"] and songs.takes_of("Renamed")  # the reference isn't a take
-    assert songs.remove_reference("Renamed") and songs.reference("Renamed") is None
-    assert not songs.remove_reference("Renamed")
+    original = songs.original("Renamed")
+    assert original.melody == ORIGINAL and original.file == "~/Music/original.mp3"
+    assert list(songs.songs()) == ["Renamed"] and songs.takes_of("Renamed")  # the original isn't a take
+    assert songs.remove_original("Renamed") and songs.original("Renamed") is None
+    assert not songs.remove_original("Renamed")
 
 
 def test_a_recording_is_dated_by_what_it_says_of_itself(tmp_path):
@@ -96,8 +96,8 @@ def test_a_song_added_before_its_first_take(tmp_path, tone):
 
     lines = SONGS["Harbor Lights"].split(" / ")
     assert library.match(lines) == []
-    library.set_reference("Harbor Lights", Melody(lines, [], [], None), "original.mp3")
-    assert is_confident(lines, library.match(lines))  # by its reference's lyrics
+    library.set_original("Harbor Lights", Melody(lines, [], [], None), "original.mp3")
+    assert is_confident(lines, library.match(lines))  # by its original's lyrics
     library.add_take(library.encode(tone, 2, 7), "Harbor Lights", datetime(2026, 6, 1, 20, 0), ["something else"])
     assert library.match(lines)[0][1] < 0.1  # then by its takes' own
     assert library.artist("Harbor Lights") == "The Originals"

@@ -2,7 +2,7 @@
 
 Songsterr turns away pages and API calls that don't come from a browser (a "Quick check"), so a bookmark does the
 asking: clicked on the song's tab on songsterr.com, it reads where Songsterr keeps that tab (the song, its revision
-and tracks, which the page embeds) and opens Zong's page on this Mac with it, in a small window. While `zong reference <song>
+and tracks, which the page embeds) and opens Zong's page on this Mac with it, in a small window. While `zong original <song>
 --songsterr` waits, that page is served here (Waiting), and hands it on: each track is then downloaded from
 Songsterr's CDN, which serves anyone, and read (tracks()). The page `zong` opened follows it (/status): reading,
 then found, when it closes itself, or why the tab doesn't fit.
@@ -18,7 +18,7 @@ then found, when it closes itself, or why the tab doesn't fit.
   of 299 such notes, the text had 298 syllables; on another, 166 for 137 notes: more of its last line written
   than is sung, which falls off the end. Only the first text is read (others would be other verses, on a repeat).
 - Songsterr's API answers anyone where a song's tab is kept (/api/meta/<song>), and which songs match a search
-  (/api/songs): `zong reference --songsterr` asks it (find(), fetch()), and falls back on the bookmark if it
+  (/api/songs): `zong original --songsterr` asks it (find(), fetch()), and falls back on the bookmark if it
   doesn't answer, as its pages don't to anything but a browser.
 
 As in songsterr-downloader (github.com/Metaphysics0/songsterr-downloader, MIT), whose bookmarklet this one follows.
@@ -82,7 +82,7 @@ def fetch(song_id: int) -> zong_core.SongsterrSong:
 
 
 def song_id(url: str) -> int | None:
-    """The song a tab's page on songsterr.com is of (as Song.url), or "songsterr:<song>" (see refs.lay_songsterr())."""
+    """The song a tab's page on songsterr.com is of (as Song.url), or "songsterr:<song>" (see originals.lay_songsterr())."""
     found = re.search(r"^(?:https://www\.songsterr\.com/.*-s|songsterr:)(\d+)$", url)
     return int(found.group(1)) if found else None
 

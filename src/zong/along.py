@@ -1,4 +1,4 @@
-"""Singing along to a song's reference recording, your pitch drawn as you sing (`zong serve`, the page's Sing
+"""Singing along to a song's original, your pitch drawn as you sing (`zong serve`, the page's Sing
 tab): the recording plays in your headphones, its singer's melody scrolls by, and what you sing is drawn over it,
 a fifth of a second behind you. You can play your instrument along. Nothing is kept of it, unless you record yourself
 while you sing: then what the microphone sends is a take of that song, marked as sung along.
@@ -43,7 +43,7 @@ import numpy as np
 from zong import zong_core
 from zong.library import Library, Note
 
-CONTOUR_HOP = 0.02  # the reference's melody is kept every 20 ms
+CONTOUR_HOP = 0.02  # the original's melody is kept every 20 ms
 SURE = 0.5  # how sure the tracker is of a voice, for it to be drawn plainly, not faintly
 
 
@@ -95,7 +95,7 @@ def unpacked(pitch: bytes) -> list[float | None]:
 
 
 def tab_words(words: list[list] | None) -> list[zong_core.TabWord]:
-    """The words a tab writes under its notes, as kept (references.keep_tab()), as zong_core takes them."""
+    """The words a tab writes under its notes, as kept (originals.keep_tab()), as zong_core takes them."""
     return [zong_core.TabWord(text=text, start=start, end=end,
                               syllables=[zong_core.TabSyllable(text=part, start=since) for part, since in parts])
             for text, start, end, parts in words or []]
@@ -119,7 +119,7 @@ def sung_lines(lines: list[dict]) -> list[zong_core.SungLine]:
 
 
 def lines(melody) -> list[dict]:
-    """The lines of a reference's melody (melody.Melody) with the times they and their words are sung at, as shown()."""
+    """The lines of an original's melody (melody.Melody) with the times they and their words are sung at, as shown()."""
     return shown(zong_core.heard_lines(melody.heard()))
 
 

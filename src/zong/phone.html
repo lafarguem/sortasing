@@ -332,7 +332,7 @@ const GONE = ONLY ? "Can't reach your Mac. Is zong replay still running?" : FROM
   : "Can't reach your Mac. Is zong serve still running?";
 const GONE_MEANWHILE = FROM_APP ? "Can't reach your Mac. Check that Zong is open and your phone is on the same Wi-Fi."
   : "Can't reach your Mac. Check that zong serve is running and your phone is on the same Wi-Fi.";
-const SET_REFERENCE = FROM_APP ? "In Zong on your Mac, open a song in the Library and add its original."
+const SET_ORIGINAL = FROM_APP ? "In Zong on your Mac, open a song in the Library and add its original."
   : "Set a song's original on your Mac with zong original (again, if it was set before Zong 0.9).";
 const mac = Mac({ at: () => ({ url: "", key }), gone: GONE, goneMeanwhile: GONE_MEANWHILE,
                   allow: "This page can't use the microphone. Allow it from the icon next to the address" });
@@ -750,7 +750,7 @@ async function showSong({ title, takes, rating }) {
     card.append(make("div", "Often off the melody", "song"), list);
     box.append(card);
   }
-  if (song.reference) box.append(make("p", `Rated against ${song.reference.shown}.`, "dim"));
+  if (song.original) box.append(make("p", `Rated against ${song.original.shown}.`, "dim"));
 }
 
 /** How the takes rated, first to latest. The list under it says the same. */
@@ -785,7 +785,7 @@ function takeFiled(song, take) {
     play.type = "button";
     play.addEventListener("click", () => playTake(song.title, take.number, play));
     card.append(play);
-    if (song.reference && song.reference.replayed) {
+    if (song.original && song.original.replayed) {
       const replay = make("button", "Replay over the melody");
       replay.type = "button";
       replay.addEventListener("click", () => {
@@ -827,7 +827,7 @@ const replaying = Replaying($("replay"), mac, goBack, ONLY ? "" : "Back");
 const tuning = Tuning($("tuner"), mac, listening.tune, showTunings);
 
 const songsToSing = Songs($("sing-songs"), "sing", {
-  none: "No songs to sing along to yet. " + SET_REFERENCE,
+  none: "No songs to sing along to yet. " + SET_ORIGINAL,
   row: (title) => {
     const row = make("button", title);
     row.addEventListener("click", () => {
@@ -840,7 +840,7 @@ const songsToSing = Songs($("sing-songs"), "sing", {
 });
 
 const songsToReplay = Songs($("replay-songs"), "replay", {
-  none: "Nothing to replay yet: a song needs a take and an original. " + SET_REFERENCE,
+  none: "Nothing to replay yet: a song needs a take and an original. " + SET_ORIGINAL,
   row: (song) => {
     const row = make("button", song.title);
     row.addEventListener("click", () => { opened(() => turnTo("replay-songs")); takesToReplay(song); });

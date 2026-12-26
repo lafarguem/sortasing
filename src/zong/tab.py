@@ -1,4 +1,4 @@
-"""A song's melody as written in a tab, to sing along to (along.py) in place of the melody heard in the reference
+"""A song's melody as written in a tab, to sing along to (along.py) in place of the melody heard in the original
 recording: a singer slides into notes, bends them and adds some, so what's heard wanders; the tab says which notes
 the song is made of. The tab comes from Songsterr (songsterr.py), or from a Guitar Pro file, as Songsterr saves them.
 

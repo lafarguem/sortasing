@@ -6,7 +6,7 @@ import zipfile
 
 import pytest
 from test_melody import sing
-from test_reference import harbor, set_reference, text  # noqa: F401 (a fixture)
+from test_originals import harbor, set_original, text  # noqa: F401 (a fixture)
 
 from zong import along, tab
 
@@ -187,10 +187,10 @@ def test_a_tab_of_another_song_isnt_laid(tmp_path, rng):
     assert tab.place(tracks, [None] * 1000) is None
 
 
-def test_shed_reference_takes_a_tab_and_singing_along_goes_by_its_notes(harbor, tmp_path):
-    from zong import references
+def test_shed_original_takes_a_tab_and_singing_along_goes_by_its_notes(harbor, tmp_path):
+    from zong import originals
 
-    set_reference(harbor)
+    set_original(harbor)
     file = gp(tmp_path / "harbor.gp", song())
     tracks = tab.tracks(file)
     folder = harbor.library.root / "Harbor Lights"
@@ -201,23 +201,23 @@ def test_shed_reference_takes_a_tab_and_singing_along_goes_by_its_notes(harbor, 
     result = harbor("original", "harbor", "--tab", str(file))
     assert result.exit_code == 0, result.output
     assert "Singing along to “Harbor Lights” now follows “Singer” in harbor.gp." in text(result)
-    reference = harbor.library.reference("Harbor Lights")
-    assert reference.tab["track"] == "Singer" and reference.tab["notes"][0] == pytest.approx([2.0, 2.5, -12.0], abs=0.08)
-    assert references.to_sing_along(harbor.library, "Harbor Lights").notes == reference.tab["notes"]
+    original = harbor.library.original("Harbor Lights")
+    assert original.tab["track"] == "Singer" and original.tab["notes"][0] == pytest.approx([2.0, 2.5, -12.0], abs=0.08)
+    assert originals.to_sing_along(harbor.library, "Harbor Lights").notes == original.tab["notes"]
 
     assert "follows the melody of its recording again" in text(harbor("original", "harbor", "--no-tab"))
-    assert harbor.library.reference("Harbor Lights").tab is None
-    assert references.to_sing_along(harbor.library, "Harbor Lights").notes is None
+    assert harbor.library.original("Harbor Lights").tab is None
+    assert originals.to_sing_along(harbor.library, "Harbor Lights").notes is None
     assert "has no tab" in text(harbor("original", "harbor", "--no-tab"))
 
 
-def test_a_tab_needs_a_reference_kept_and_a_file_that_fits(harbor, tmp_path):
+def test_a_tab_needs_an_original_kept_and_a_file_that_fits(harbor, tmp_path):
     file = gp(tmp_path / "harbor.gp", song())
-    harbor.library.set_reference("Harbor Lights", sing(), "original.mp3")  # as before recordings were kept
+    harbor.library.set_original("Harbor Lights", sing(), "original.mp3")  # as before recordings were kept
     result = harbor("original", "harbor", "--tab", str(file))
     assert result.exit_code == 1 and "“Harbor Lights” has none kept" in text(result)
 
-    set_reference(harbor)  # its singer holds one note: no track follows that
+    set_original(harbor)  # its singer holds one note: no track follows that
     result = harbor("original", "harbor", "--tab", str(file))
     assert result.exit_code == 1 and "No track of harbor.gp matches the melody" in text(result)
     result = harbor("original", "harbor", "--tab", str(tmp_path / "missing.gp"))
@@ -227,10 +227,10 @@ def test_a_tab_needs_a_reference_kept_and_a_file_that_fits(harbor, tmp_path):
     assert result.exit_code == 1 and "Can't read notes.gp" in text(result)
 
 
-def test_shed_reference_takes_the_track_you_name(harbor, tmp_path, rng):
+def test_shed_original_takes_the_track_you_name(harbor, tmp_path, rng):
     from zong import cli  # noqa: F401
 
-    set_reference(harbor)
+    set_original(harbor)
     voice, sung = stacked(rng)
     doubled = voice[:-1] + [[(None, "Whole")]]
     band = {name: bars for name, bars in song(40).items() if name != "Singer"}
@@ -245,7 +245,7 @@ def test_shed_reference_takes_the_track_you_name(harbor, tmp_path, rng):
     assert "“Bea | Backing Vocals” is nearly as close: --track picks a track by its name instead." in shown
     shown = text(harbor("original", "harbor", "--tab", str(file), "--track", "backing"))
     assert "now follows “Bea | Backing Vocals” in harbor.gp." in shown and "nearly as close" not in shown
-    assert harbor.library.reference("Harbor Lights").tab["track"] == "Bea | Backing Vocals"
+    assert harbor.library.original("Harbor Lights").tab["track"] == "Bea | Backing Vocals"
 
     result = harbor("original", "harbor", "--tab", str(file), "--track", "piano")
     assert result.exit_code == 1 and "none of its tracks is named “piano”" in text(result)

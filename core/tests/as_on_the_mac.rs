@@ -148,9 +148,9 @@ fn a_voice_rates_the_same() {
 fn takes_compare_the_same_with_their_melody() {
     let mut compared = 0;
     for song in rated()["songs"].as_array().unwrap() {
-        let reference = heard(&song["reference"]);
+        let original = heard(&song["original"]);
         for take in song["takes"].as_array().unwrap() {
-            let (ours, theirs) = (compare(&heard(&take["take"]), &reference), &take["comparison"]);
+            let (ours, theirs) = (compare(&heard(&take["take"]), &original), &take["comparison"]);
             assert_eq!(ours.is_some(), !theirs.is_null());
             let Some(ours) = ours else { continue };
             assert_eq!((u64::from(ours.shift), ours.by_instrument), (theirs["shift"].as_u64().unwrap(), theirs["by_instrument"].as_bool().unwrap()));

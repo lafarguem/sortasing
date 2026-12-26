@@ -123,7 +123,7 @@ class Sorter(private val app: Application, private val takes: Takes, private val
 
     private suspend fun file(take: Take, listened: Listened, song: String?) {
         val rated = withContext(Dispatchers.Default) {
-            val comparison = song?.let(songs::reference)?.let { compare(listened.heard, it) }
+            val comparison = song?.let(songs::original)?.heard?.let { compare(listened.heard, it) }
             val scores = scores(listened.pitch?.off, listened.tempo, comparison?.typical, shared.marks)
             val (furthest, closest) = comparison?.let(::remarks) ?: listOf(emptyList(), emptyList())
             fun lines(remarks: List<uniffi.zong_core.Remark>) = remarks.map { Line(it.time, it.text, it.off) }

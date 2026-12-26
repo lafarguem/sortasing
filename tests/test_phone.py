@@ -371,7 +371,7 @@ def test_the_phone_is_shown_the_lines_furthest_from_the_melody(zong, phone_take,
     from test_melody import LINES, sing
 
     add_take(zong.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
-    zong.library.set_reference("Harbor Lights", sing(), "original.mp3")
+    zong.library.set_original("Harbor Lights", sing(), "original.mp3")
     zong.heard, zong.melody = mishear(SONGS["Harbor Lights"], 0.2, rng), sing(off=-1.0)  # a semitone under
 
     phone_take.file()
@@ -387,7 +387,7 @@ def test_the_phone_is_shown_the_lines_closest_to_the_melody_too(zong, phone_take
     from test_melody import LINES, lines_off, sing
 
     add_take(zong.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
-    zong.library.set_reference("Harbor Lights", sing(), "original.mp3")
+    zong.library.set_original("Harbor Lights", sing(), "original.mp3")
     zong.heard, zong.melody = mishear(SONGS["Harbor Lights"], 0.2, rng), lines_off({0: 8, 3: -100})
 
     phone_take.file()
@@ -503,7 +503,7 @@ def test_shed_serve_offers_to_sing_along_to_the_songs_whose_recording_is_kept(zo
     served = []
     monkeypatch.setattr(phone, "Server", lambda *args, **kwargs: served.append(kwargs["sing"]) or FakeServer(*args))
     add_take(zong.library, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
-    zong.library.set_reference("Harbor Lights", sing(), "original.mp3")  # as before recordings were kept
+    zong.library.set_original("Harbor Lights", sing(), "original.mp3")  # as before recordings were kept
 
     result = zong("serve")
     assert served[0].titles == []
@@ -576,7 +576,7 @@ def test_the_page_shows_the_library(server, tone):
     add_take(server.songs, tone, "Harbor Lights", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
     headers = {"X-Zong-Key": server.secret}
     assert json.loads(request(server, "GET", "/library", headers=headers)[1]) == {"available": False, "songs": []}
-    server.running.references = config.Config().references
+    server.running.marks = config.Config().marks
     assert [s["title"] for s in json.loads(request(server, "GET", "/library", headers=headers)[1])["songs"]] == [
         "Harbor Lights"]
     status, song = request(server, "GET", "/library/song?title=Harbor%20Lights", headers=headers)
@@ -703,7 +703,7 @@ def test_what_the_app_heard_must_make_sense(server, tmp_path):
 def test_the_app_gets_what_songs_are_recognized_by(server, tmp_path):
     from zong.rating import DEFAULTS
 
-    server.running.references = lambda: DEFAULTS
+    server.running.marks = lambda: DEFAULTS
 
     def known(title):
         return json.loads(request(server, "GET", f"/library/known?title={title}", headers={"X-Zong-Key": server.secret})[1])
@@ -712,7 +712,7 @@ def test_the_app_gets_what_songs_are_recognized_by(server, tmp_path):
     add_take(server.songs, source, "Harbor Lights", 0, 20, datetime(2026, 9, 1), ["la la", "lo"])
     assert known("Harbor%20Lights") == {"heard": ["la la\nlo"], "genius_id": None, "artist": None, "octaves": 0}
     server.songs.add_song("Gravel Road")
-    server.songs.set_reference("Gravel Road", sing_of(["dust on the wheel"]), "original.mp3")
+    server.songs.set_original("Gravel Road", sing_of(["dust on the wheel"]), "original.mp3")
     assert known("Gravel%20Road")["heard"] == []  # its original's words come with it
     original = json.loads(request(server, "GET", "/library/original?title=Gravel%20Road", headers={"X-Zong-Key": server.secret})[1])
     assert original["file"] == "original.mp3" and original["melody"]["words"] == [["la", 1.0, 1.5, 0]]
@@ -736,13 +736,13 @@ def test_the_app_gives_and_removes_a_songs_original(server, tmp_path):
     assert give({**kept, "melody": None}) == 422
     assert give(kept, song="..") == 422 and not told
     assert give(kept) == 200 and told
-    assert server.songs.reference_data("Gravel Road") == kept
+    assert server.songs.original_data("Gravel Road") == kept
     assert server.songs.artist("Gravel Road") == "The Larks"
     assert (server.songs.root / "Gravel Road" / ".reference-voice.mp3").stat().st_size > 1000
 
     delete = lambda: request(server, "POST", "/library/original/delete", json.dumps({"title": "Gravel Road"}), key | {"Content-Type": "application/json"})[0]
     assert delete() == 200
-    assert server.songs.reference_data("Gravel Road") is None
+    assert server.songs.original_data("Gravel Road") is None
     assert delete() == 404
 
 

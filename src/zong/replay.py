@@ -1,4 +1,4 @@
-"""Replaying a take over its song's melody (`zong replay`): the take plays, the melody of the song's reference
+"""Replaying a take over its song's melody (`zong replay`): the take plays, the melody of the song's original
 recording scrolls by with its words, as when singing along (along.py), and what you sang is drawn over it.
 
 The page is `zong serve`'s (phone.html), whose Replay tab does the same for any take (Session); `zong replay` shows
@@ -6,18 +6,18 @@ it with nothing but the take asked for (Server).
 
 Singing along, the recording sets the time. A take has its own: another tempo, an intro of its own, a solo left
 out, a chorus sung once more. So the melody is laid along the take first, each moment of the take given the moment
-of the reference it sings (follow(), in core/src/follow.rs, where all named here is). As nothing is live, the whole take is there to go by:
+of the original it sings (follow(), in core/src/follow.rs, where all named here is). As nothing is live, the whole take is there to go by:
 
 - Its pitch is read with all of the take around each moment (rating.pitch_track()'s way), not half a second of it.
 - The two melodies are laid along each other moment by moment (dynamic time warping): the take may go up to twice
-  as fast as the reference or half as fast, a note of yours on the same note of the melody (in any octave) costing
-  nothing, one FAR semitones off or more the most, and so does singing where the reference doesn't, or the other
+  as fast as the original or half as fast, a note of yours on the same note of the melody (in any octave) costing
+  nothing, one FAR semitones off or more the most, and so does singing where the original doesn't, or the other
   way round.
 - A melody alone doesn't tell the first verse from the second. The words do: where a few words in a row were heard
-  in both (anchors()), the take is drawn there. Every place a run of words is sung in the reference counts, so a
+  in both (anchors()), the take is drawn there. Every place a run of words is sung in the original counts, so a
   chorus goes to whichever of its times keeps the take going forward.
-- The take may leave the reference where it is and pick it up elsewhere (a solo left out, a verse sung again), at
-  a price (JUMP): what it's worth over some seconds of singing. And the reference may wait while the take goes
+- The take may leave the original where it is and pick it up elsewhere (a solo left out, a verse sung again), at
+  a price (JUMP): what it's worth over some seconds of singing. And the original may wait while the take goes
   on (a longer intro, a break), for next to nothing while nothing is sung: nothing is drawn of it meanwhile.
 - A take sung in another key than the one the melody is looked for in would cost the most everywhere, and be laid
   anywhere. So it's first laid in each of the 12 keys, ROUGHLY, and the cheapest is its key; then laid again
@@ -29,17 +29,17 @@ there (OTHER_KEY or more away, all through), it's drawn where the voice sings it
 
 Tried on 25 takes of 9 songs, by one amateur:
 - 12 were sung a semitone and a half or more from the melody as their instrument played it, all through: 8 of
-  them a fourth or a fifth away, though the chords were clearly in the reference's key (melody.key()'s closeness:
+  them a fourth or a fifth away, though the chords were clearly in the original's key (melody.key()'s closeness:
   0.71 to 0.87 there, and nowhere more). Laid where the voice sings (which is why the 12 keys are tried), 38 to
-  64% of the moments sung in both were within half a semitone of the reference's melody on 10 of them; laid in
+  64% of the moments sung in both were within half a semitone of the original's melody on 10 of them; laid in
   the instrument's key, 13 to 41%, and the words a second or two from their notes.
 - Over the 25, 54% of the moments sung in both were within half a semitone (19 to 79%), and a take was followed in
   1 to 7 stretches (2.7 on average).
-- Leaving the reference at 80 and a moment sung in one only at 0.6 followed the takes in fewer stretches (1.9), but
+- Leaving the original at 80 and a moment sung in one only at 0.6 followed the takes in fewer stretches (1.9), but
   laid a chorus sung twice after a solo left out over the solo. At 50, and 0.8 for the take's, it's followed.
-- With the reference free to wait for 1 (WAIT_START) and a moment sung meanwhile at 0.6, it waited at every
-  breath: one take's 150 s were laid on the reference's first 60, in 36 stretches.
-- On a take of Space Song (four choruses where the reference sings two, then six for eight), each of the 20 lines
+- With the original free to wait for 1 (WAIT_START) and a moment sung meanwhile at 0.6, it waited at every
+  breath: one take's 150 s were laid on the original's first 60, in 36 stretches.
+- On a take of Space Song (four choruses where the original sings two, then six for eight), each of the 20 lines
   came up within a second of where the take's own words were heard.
 """
 
@@ -60,7 +60,7 @@ SITS = 0.15  # semitones the voice sits from the melody as drawn, all through, f
 
 
 def sung(path: Path, device: str | None = None) -> list[float | None]:
-    """A take's pitch all through, as along.contour() gives a reference's: read from the take as recorded, where
+    """A take's pitch all through, as along.contour() gives an original's: read from the take as recorded, where
     RMVPE follows the voice over the instrument (rating.pitch_track()). On the GPU unless `device` says otherwise
     (rmvpe.pitch())."""
     from zong import along, audio, rating, rmvpe
@@ -92,7 +92,7 @@ class Replay:
     contour: list[float | None]  # the melody as the take goes, its notes and its lines (laid())
     notes: list[list[float]] | None
     lines: list[dict]
-    key: int  # how many semitones above the reference's the take's instrument plays (under it if negative)
+    key: int  # how many semitones above the original's the take's instrument plays (under it if negative)
     apart: int  # how many semitones above where the instrument plays it the melody is drawn: where the voice sings it
     lean: float  # how far from the melody as drawn the voice sits all through, in semitones (under it if negative)
     audio: bytes  # the take, as an mp3
@@ -104,14 +104,14 @@ class Replay:
                 "sung": {"hop": CONTOUR_HOP, "pitch": self.sung}}
 
 
-def of(title: str, label: str, path: Path, take, reference, contour: list[float | None],
+def of(title: str, label: str, path: Path, take, original, contour: list[float | None],
        notes: list[list[float]] | None, lines: list[dict], device: str | None = None) -> Replay:
     """A take (the recording at `path`, and what was kept of it: a melody.Melody, or None) over its song's
-    reference: its melody.Melody, its singer's pitch all through (`contour`), and the tab's notes and the lines
+    original: its melody.Melody, its singer's pitch all through (`contour`), and the tab's notes and the lines
     shown when singing along to it (along.Song's). `device`: see sung()."""
     mine = sung(path, device)
     followed = zong_core.follow(
-        packed(mine), take and take.heard(), packed(contour), reference.heard(),
+        packed(mine), take and take.heard(), packed(contour), original.heard(),
         None if notes is None else [zong_core.Note(start=start, end=end, pitch=pitch) for start, end, pitch in notes], sung_lines(lines))
     return Replay(title, label, mine, unpacked(followed.contour),
                   None if followed.notes is None else [[note.start, note.end, round(note.pitch, 2)] for note in followed.notes],

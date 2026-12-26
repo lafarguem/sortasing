@@ -4,11 +4,11 @@ use crate::{lyrics::{FEWEST_WORDS, MATCH_SCORE, SUGGESTED, SUGGESTED_SCORE}, mel
 use std::collections::{BTreeSet, HashMap};
 
 const SAME_WORD: f64 = 0.7; // how alike two words are to be taken for the same one, misheard or not
-const LEAST_SCORE: f64 = 4.0; // of a line's words with the reference's: about 3 words
+const LEAST_SCORE: f64 = 4.0; // of a line's words with the original's: about 3 words
 const SLACK: f64 = 0.15; // seconds: a note starting this close to a word is sung on it
 const FEWEST_NOTES: usize = 3; // of a line
 const FEWEST_LINES: usize = 3; // of a take
-const FIFTH_MARGIN: f64 = 0.1; // how much closer the chords must be a fifth away than in the reference's key
+const FIFTH_MARGIN: f64 = 0.1; // how much closer the chords must be a fifth away than in the original's key
 const FAR: f64 = 60.0; // cents: lines that far are pointed out…
 const CLOSE: f64 = 20.0; // …and so are those that close…
 const MOST: usize = 3; // …this many of each
@@ -22,7 +22,7 @@ pub struct HeardWord {
     pub line: u32,
 }
 
-/// What's kept of a take, or of a reference, to compare them.
+/// What's kept of a take, or of an original, to compare them.
 #[derive(Clone, uniffi::Record)]
 pub struct Heard {
     pub lines: Vec<String>,
@@ -41,7 +41,7 @@ pub struct Line {
     pub cents: f64,
 }
 
-/// One of the reference's lines, as sung in one of the take's.
+/// One of the original's lines, as sung in one of the take's.
 #[derive(Clone, Debug, uniffi::Record)]
 pub struct Passage {
     pub line: u32,
@@ -52,7 +52,7 @@ pub struct Passage {
 
 #[derive(Clone, Debug, uniffi::Record)]
 pub struct Comparison {
-    /// How many semitones above the reference it's played, from 0 to 11…
+    /// How many semitones above the original it's played, from 0 to 11…
     pub shift: u32,
     /// …by its chords. Without an instrument, it's the key the voice fits best.
     pub by_instrument: bool,
@@ -121,27 +121,27 @@ pub fn remarks(comparison: &Comparison) -> Vec<Vec<Remark>> {
     [furthest(comparison), closest(comparison)].iter().map(|lines| lines.iter().map(remark).collect()).collect()
 }
 
-/// How many semitones above the reference's the take's instrument plays, from 0 to 11. None if there are no chords to tell by,
+/// How many semitones above the original's the take's instrument plays, from 0 to 11. None if there are no chords to tell by,
 /// or no words they share.
 #[uniffi::export]
-pub fn key(take: &Heard, reference: &Heard) -> Option<u32> {
-    played(take, reference, &align(&take.words, &reference.words)).map(|shift| shift as u32)
+pub fn key(take: &Heard, original: &Heard) -> Option<u32> {
+    played(take, original, &align(&take.words, &original.words)).map(|shift| shift as u32)
 }
 
-/// None if too little of it is what the reference sings.
+/// None if too little of it is what the original sings.
 #[uniffi::export]
-pub fn compare(take: &Heard, reference: &Heard) -> Option<Comparison> {
-    let pairs = align(&take.words, &reference.words);
-    let (mine, theirs) = (notes_on_words(take), notes_on_words(reference));
-    let mut compared = Vec::new(); // the take's word, the reference's, and how far the note is, in semitones
+pub fn compare(take: &Heard, original: &Heard) -> Option<Comparison> {
+    let pairs = align(&take.words, &original.words);
+    let (mine, theirs) = (notes_on_words(take), notes_on_words(original));
+    let mut compared = Vec::new(); // the take's word, the original's, and how far the note is, in semitones
     for &(word, other) in &pairs {
         let (sung, meant) = (&mine[word], &theirs[other]);
         if meant.is_empty() {
             continue;
         }
         for (i, &note) in sung.iter().enumerate() {
-            let at = (i * (meant.len() - 1)) as f64 / (sung.len() - 1).max(1) as f64; // spread over the reference's, in order
-            let target = pitch(&reference.notes[meant[at.round_ties_even() as usize]]).round_ties_even();
+            let at = (i * (meant.len() - 1)) as f64 / (sung.len() - 1).max(1) as f64; // spread over the original's, in order
+            let target = pitch(&original.notes[meant[at.round_ties_even() as usize]]).round_ties_even();
             compared.push((word, other, pitch(&take.notes[note]) - target));
         }
     }
@@ -149,7 +149,7 @@ pub fn compare(take: &Heard, reference: &Heard) -> Option<Comparison> {
         return None;
     }
     let off = |away: f64, shift: usize| 100.0 * ((away - shift as f64 + 6.0).rem_euclid(12.0) - 6.0);
-    let by_chords = played(take, reference, &pairs);
+    let by_chords = played(take, original, &pairs);
     let shift = by_chords.unwrap_or_else(|| {
         first_most((0..OCTAVE).map(|shift| compared.iter().filter(|(_, _, away)| off(*away, shift).abs() < 50.0).count() as f64))
     });
@@ -167,7 +167,7 @@ pub fn compare(take: &Heard, reference: &Heard) -> Option<Comparison> {
         return None;
     }
 
-    let both = |&(word, other, _): &(usize, usize, f64)| (take.words[word].line, reference.words[other].line);
+    let both = |&(word, other, _): &(usize, usize, f64)| (take.words[word].line, original.words[other].line);
     let mut order = Vec::new();
     for lines in compared.iter().map(both) {
         if !order.contains(&lines) {
@@ -196,9 +196,9 @@ fn first_most(values: impl Iterator<Item = f64>) -> usize {
     values.enumerate().fold((0, f64::NEG_INFINITY), |best, (i, value)| if value > best.1 { (i, value) } else { best }).0
 }
 
-/// How many semitones above the reference's the take's instrument plays, by the chords under the same words.
-fn played(take: &Heard, reference: &Heard, pairs: &[(usize, usize)]) -> Option<usize> {
-    let (mine, theirs) = (floats(take.chords.as_ref()?), floats(reference.chords.as_ref()?));
+/// How many semitones above the original's the take's instrument plays, by the chords under the same words.
+fn played(take: &Heard, original: &Heard, pairs: &[(usize, usize)]) -> Option<usize> {
+    let (mine, theirs) = (floats(take.chords.as_ref()?), floats(original.chords.as_ref()?));
     if pairs.is_empty() {
         return None;
     }
@@ -214,8 +214,8 @@ fn played(take: &Heard, reference: &Heard, pairs: &[(usize, usize)]) -> Option<u
     Some(if matches!(shift, 5 | 7) && closeness[shift] - closeness[0] < FIFTH_MARGIN { 0 } else { shift })
 }
 
-/// Each of the take's lines placed where it fits best in the reference: the words that are the same, in each.
-fn align(take: &[HeardWord], reference: &[HeardWord]) -> Vec<(usize, usize)> {
+/// Each of the take's lines placed where it fits best in the original: the words that are the same, in each.
+fn align(take: &[HeardWord], original: &[HeardWord]) -> Vec<(usize, usize)> {
     let mut known: HashMap<&str, Vec<f64>> = HashMap::new();
     let mut lines: Vec<(u32, Vec<usize>)> = Vec::new();
     for (i, word) in take.iter().enumerate() {
@@ -225,7 +225,7 @@ fn align(take: &[HeardWord], reference: &[HeardWord]) -> Vec<(usize, usize)> {
         }
         known.entry(&word.text).or_insert_with(|| {
             let mut seen: HashMap<&str, f64> = HashMap::new();
-            reference.iter().map(|other| *seen.entry(&other.text).or_insert_with(|| likeness(&word.text, &other.text))).collect()
+            original.iter().map(|other| *seen.entry(&other.text).or_insert_with(|| likeness(&word.text, &other.text))).collect()
         });
     }
     let place_line = |rows: &Vec<usize>| {

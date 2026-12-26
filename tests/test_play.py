@@ -182,7 +182,7 @@ def test_a_mistyped_library_is_reported_not_created(tmp_path, command):
     assert not typo.exists()
 
 
-def test_stricter_reference_points_lower_every_score(songs, tmp_path, monkeypatch):
+def test_stricter_marks_lower_every_score(songs, tmp_path, monkeypatch):
     from zong import config
 
     monkeypatch.setattr(config, "PATH", tmp_path / "config.toml")

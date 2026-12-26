@@ -82,33 +82,33 @@ def test_token_is_optional(setup, tmp_path):
     assert result.exit_code == 0 and config.load().genius_token is None
 
 
-def test_rating_reference_points_can_be_changed(setup, tmp_path):
+def test_rating_marks_can_be_changed(setup, tmp_path):
     # An inconsistent pitch range (10/10 above 0/10) is asked again.
     result = setup(str(tmp_path), "", "", "y", "20", "10", "3", "15", "", "", "", "", "120", "80", tokens=[""])
     assert result.exit_code == 0, result.output
     assert "must be below the 0/10 value, and at most 50" in result.output and "Between 0 and 100" in result.output
-    references = config.load().references()
-    assert (references.pitch_best_cents, references.pitch_worst_cents) == (3, 15)
-    assert (references.timing_best_percent, references.timing_worst_percent) == (1, 6)  # kept
-    assert (references.melody_best_cents, references.melody_worst_cents) == (15, 100)  # and the melody's
-    assert references.pitch_weight_percent == 80
+    marks = config.load().marks()
+    assert (marks.pitch_best_cents, marks.pitch_worst_cents) == (3, 15)
+    assert (marks.timing_best_percent, marks.timing_worst_percent) == (1, 6)  # kept
+    assert (marks.melody_best_cents, marks.melody_worst_cents) == (15, 100)  # and the melody's
+    assert marks.pitch_weight_percent == 80
 
 
-def test_the_melodys_reference_points_can_be_changed(setup, tmp_path):
+def test_the_melodys_marks_can_be_changed(setup, tmp_path):
     # Up to two semitones (200¢) for 0/10.
     result = setup(str(tmp_path), "", "", "y", "", "", "10", "300", "10", "60", "", "", "", tokens=[""])
     assert result.exit_code == 0, result.output
     assert "Pitch against the original's melody" in text(result) and "at most 200" in text(result)
-    references = config.load().references()
-    assert (references.melody_best_cents, references.melody_worst_cents) == (10, 60)
-    assert (references.pitch_best_cents, references.pitch_worst_cents) == (12, 38)
+    marks = config.load().marks()
+    assert (marks.melody_best_cents, marks.melody_worst_cents) == (10, 60)
+    assert (marks.pitch_best_cents, marks.pitch_worst_cents) == (12, 38)
 
 
 def test_a_hand_edited_inconsistent_range_is_refused(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "PATH", tmp_path / "config.toml")
     config.save(config.Config(pitch_best_cents=30, pitch_worst_cents=10))
     with pytest.raises(SystemExit, match="inconsistent"):
-        config.load().references()
+        config.load().marks()
 
 
 def test_config_round_trips_awkward_values(tmp_path, monkeypatch):
@@ -153,8 +153,8 @@ def test_an_endless_timing_range_is_asked_again(setup, tmp_path):
     result = setup(str(tmp_path), "", "", "y", "", "", "", "", "1", "inf", "1", "8", "", tokens=[""])
     assert result.exit_code == 0, result.output
     assert "at most 15" in text(result)
-    references = config.load().references()
-    assert (references.timing_best_percent, references.timing_worst_percent) == (1, 8)
+    marks = config.load().marks()
+    assert (marks.timing_best_percent, marks.timing_worst_percent) == (1, 8)
 
 
 def test_arrow_keys_pick_the_microphone_and_slide_the_ratings(setup, tmp_path):
@@ -162,7 +162,7 @@ def test_arrow_keys_pick_the_microphone_and_slide_the_ratings(setup, tmp_path):
             "down", "enter",  # "Adjust them"
             "left", "left", "enter",  # pitch 10/10 within 12¢ -> 10¢
             "enter",  # pitch 0/10 from 38¢, kept
-            "right", "enter",  # against a reference melody, 10/10 within 15¢ -> 16¢
+            "right", "enter",  # against the original's melody, 10/10 within 15¢ -> 16¢
             "down", "enter",  # and 0/10 from 100¢ -> 75¢ (a big step)
             "right", "enter",  # timing 10/10 within ±1% -> ±1.5%
             "up", "enter",  # timing 0/10 from ±6% -> ±8.5% (a big step)
@@ -182,10 +182,10 @@ def test_a_config_from_an_earlier_version_gets_todays_pitch_default():
     config.PATH.parent.mkdir(parents=True)
     config.PATH.write_text("pitch_best_cents = 5.0\npitch_worst_cents = 25.0\n"  # as earlier versions saved them all
                            "timing_best_percent = 1.0\ntiming_worst_percent = 6.0\n")
-    assert config.load().references() == rating.DEFAULTS
+    assert config.load().marks() == rating.DEFAULTS
     config.PATH.write_text("pitch_best_cents = 5.0\npitch_worst_cents = 10.0\n")  # chosen, since today's would clash
-    references = config.load().references()
-    assert (references.pitch_best_cents, references.pitch_worst_cents) == (5, 10)
+    marks = config.load().marks()
+    assert (marks.pitch_best_cents, marks.pitch_worst_cents) == (5, 10)
 
 
 def test_settings_left_at_their_defaults_arent_saved():
@@ -214,7 +214,7 @@ def test_a_take_format_typed_by_hand_is_refused(tmp_path, monkeypatch):
 
 @pytest.fixture
 def library(tmp_path):
-    """A library with a song, its reference, a take waiting to be filed, and Finder's .DS_Store."""
+    """A library with a song, its original, a take waiting to be filed, and Finder's .DS_Store."""
     old = tmp_path / "Zong"
     (old / "Harbor Lights").mkdir(parents=True)
     (old / "Harbor Lights" / "2026-06-01_20-00.mp3").write_bytes(b"take")

@@ -1,5 +1,5 @@
 """How far listening to a recording is, told as it goes: its voice is separated, its lyrics are heard, then it's measured
-(filing.py, references.py). The core reckons it (core/src/course.rs), as in the phone app."""
+(filing.py, originals.py). The core reckons it (core/src/course.rs), as in the phone app."""
 
 import threading
 from collections.abc import Callable, Iterator
