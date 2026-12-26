@@ -798,7 +798,7 @@ def test_a_take_recorded_while_singing_along_is_filed_under_that_song(singer, zo
     assert [p.name for p in zong.library.incoming.iterdir()] == [".filing.lock"]
     song, = shelf.songs(zong.library, singer.settings.marks())
     first, second = shelf.song(zong.library, "Harbor Lights", singer.settings.marks(), Listener())["takes"]
-    assert song["rating"] == first["overall"] != second["overall"] and second["sung_along"]
+    assert song["rating"] == second["overall"] != first["overall"] and second["sung_along"]  # the latest, however it was sung
 
 
 def test_a_take_being_sung_is_kept_when_the_app_closes_and_filed_the_next_time(singer, zong):

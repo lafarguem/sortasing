@@ -47,7 +47,7 @@ enum class Kind(val said: String) {
 
 data class Song(val title: String, val takes: List<Filed>, val original: About? = null) {  // the oldest first
     val canSing get() = original?.canSing == true
-    val rating get() = (takes.lastOrNull { !it.sungAlong } ?: takes.lastOrNull())?.rated?.overall
+    val rating get() = takes.lastOrNull()?.rated?.overall
 }
 
 /** What a song's folders are called. */

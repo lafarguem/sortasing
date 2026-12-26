@@ -7,13 +7,14 @@ from zong import feedback, filing, library as lib, melody, originals as original
 from zong.library import Library, Take
 from zong.listener import Listener
 
-_rated: dict[Path, tuple[tuple, feedback.Rated | None, bool]] = {}  # a take -> as of when, how it rated, sung along?
+_rated: dict[Path, tuple[tuple, feedback.Rated | None]] = {}  # a take -> as of when, how it rated
 _sung_along: dict[tuple[Path, str], tuple[int | None, bool]] = {}  # a song -> as of when, and whether it can be
 
 
 def songs(library: Library, marks: zong_core.Marks, at_once: bool = False) -> list[dict]:
-    """Every song, with how many takes it has, when the latest was recorded, how the latest sung alone rated (or else
-    the latest; None if it hasn't been yet), whether it has an original, and whether it can be sung along to. `at_once`: only with the ratings already known, reading no take."""
+    """Every song, with how many takes it has, when the latest was recorded, how the latest rated (None if
+    it hasn't been yet), whether it has an original, and whether it can be sung along to. `at_once`: only with the
+    ratings already known, reading no take."""
     return [{"title": title, "takes": len(paths), "latest": feedback.when(paths[-1]) if paths else None,
              "rating": _latest(library, title, paths, marks, at_once),
              "original": library.has_original(title), "sung": _sung(library, title)} for title, paths in library.songs().items()]
@@ -35,27 +36,22 @@ def _sung(library: Library, title: str) -> bool:
 
 
 def _latest(library: Library, title: str, paths: list[Path], marks: zong_core.Marks, at_once: bool) -> float | None:
-    ratings = (_rating(library, title, path, at_once) for path in reversed(paths))
-    first = found = next(ratings, None)
-    while found and found[1]:  # sung along
-        found = next(ratings, None)
-    rated = (found or first or (None, False))[0]
+    rated = _rating(library, title, paths[-1], at_once) if paths else None
     return rated.scores(marks)["overall"] if rated else None
 
 
-def _rating(library: Library, title: str, path: Path, at_once: bool = False) -> tuple[feedback.Rated | None, bool]:
-    """How a take rated, and whether it was sung along. It's only read again once it, or its song's original, has
-    changed."""
+def _rating(library: Library, title: str, path: Path, at_once: bool = False) -> feedback.Rated | None:
+    """How a take rated. It's only read again once it, or its song's original, has changed."""
     try:
         as_of = _as_of(library, title, path)
     except OSError:
-        return None, False
+        return None
     if path not in _rated or _rated[path][0] != as_of:
         if at_once:
-            return None, False
+            return None
         take, original = library.take(path, title), library.original(title)
-        _rated[path] = as_of, feedback.rated(take.metrics, take.melody, original if original and original.melody else None), take.sung_along
-    return _rated[path][1:]
+        _rated[path] = as_of, feedback.rated(take.metrics, take.melody, original if original and original.melody else None)
+    return _rated[path][1]
 
 
 def _as_of(library: Library, title: str, path: Path) -> tuple:
@@ -71,7 +67,7 @@ def _ratings(library: Library, title: str, paths: list[Path], listener: Listener
     for path, as_of in zip(paths, before):
         take = library.take(path, title)
         if path not in _rated or _rated[path][0] != as_of:
-            _rated[path] = as_of, feedback.rated(take.metrics, take.melody, original), take.sung_along
+            _rated[path] = as_of, feedback.rated(take.metrics, take.melody, original)
         takes.append(take)
         ratings.append(_rated[path][1])
     return takes, ratings, original

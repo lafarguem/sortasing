@@ -43,6 +43,12 @@ class SongsTest {
         assertEquals(alone, Kind.Along.of(alone))
     }
 
+    @Test fun `a song rates as its latest take, sung along or not`() {
+        fun take(number: Int, along: Boolean, overall: Double) =
+            Filed("$number", "Harbor Lights", number, "", along, Rated.from(JSONObject().put("overall", overall)))
+        assertEquals(8.0, Song("Harbor Lights", listOf(take(1, false, 6.0), take(2, true, 8.0))).rating!!, 0.0)
+    }
+
     @Test fun `a song that can't be read doesn't hide the others, and is got again`() {
         fromTheMac("Harbor Lights").resolve("takes.json").writeText("{\"takes\": []}")
         fromTheMac("Gravel Road").resolve("takes.json").writeText("{\"tak")
