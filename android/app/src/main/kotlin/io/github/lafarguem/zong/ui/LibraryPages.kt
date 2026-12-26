@@ -16,7 +16,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -155,33 +156,39 @@ import kotlinx.coroutines.launch
 
 private fun takes(song: Song) = when (song.takes.size) { 0 -> "No takes yet"; 1 -> "1 take"; else -> "${song.takes.size} takes" }
 
-/** How it rates, beside how its takes did: a line, and those sung along apart from it. Touched, it's how the take nearest rated instead:
- * tapping that opens it. */
+/** How it rates, beside how its takes did: a line, and those sung along apart from it. Touched, it says how the take nearest rated:
+ * tapping that again opens it. */
 @Composable private fun Ratings(song: Song, modifier: Modifier, onOpen: (Filed) -> Unit) {
     val rated = remember(song.takes) { song.takes.filter { it.rated.overall != null } }
     var touched by remember(rated) { mutableStateOf<Filed?>(null) }
-    val shown = touched?.rated?.overall ?: song.rating ?: rated.lastOrNull()?.rated?.overall ?: return
+    val shown = song.rating ?: rated.lastOrNull()?.rated?.overall ?: return
     if (rated.size < 2) return Text(outOfTen(shown), Type.figure, modifier = modifier)
     val lined = rated.filterNot(Filed::sungAlong).ifEmpty { rated }
     val (dim, hot, bg) = Triple(colors.dim, colors.hot, colors.bg)
     val (fg, rule) = colors.fg to colors.line
-    fun PointerInputScope.touch(x: Float) {
+    val (written, said) = rememberTextMeasurer() to Type.strong.copy(color = colors.fg, fontFeatureSettings = "tnum")
+    fun PointerInputScope.nearest(x: Float): Filed {
         val edge = 8.dp.toPx()
-        touched = rated[((x - edge) / (size.width - 2 * edge) * (rated.size - 1)).roundToInt().coerceIn(rated.indices)]
+        return rated[((x - edge) / (size.width - 2 * edge) * (rated.size - 1)).roundToInt().coerceIn(rated.indices)]
     }
     Row(modifier.fillMaxWidth(), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
-        Column(Modifier.widthIn(min = 116.dp).tap(touched != null) { touched?.let(onOpen) }) {
+        Column {
             Text(outOfTen(shown), Type.figure)
-            Text(touched?.let { "Take ${it.number}" } ?: "Latest", Type.small, colors.dim)
+            Text("Latest", Type.small, colors.dim)
         }
-        Canvas(Modifier.weight(1f).height(112.dp).pointerInput(rated) { detectTapGestures(onPress = { touch(it.x) }) }
-            .pointerInput(rated) { detectHorizontalDragGestures { event, _ -> event.consume(); touch(event.position.x) } }) {
+        Canvas(Modifier.weight(1f).height(128.dp).semantics { contentDescription = "Ratings" }.pointerInput(rated) { detectTapGestures { at -> nearest(at.x).let { if (it == touched) onOpen(it) else touched = it } } }
+            .pointerInput(rated) { detectHorizontalDragGestures { event, _ -> event.consume(); touched = nearest(event.position.x) } }) {
             val (least, most) = rated.minOf { it.rated.overall!! } to rated.maxOf { it.rated.overall!! }
             val reach = maxOf(1.5, (most - least) / 2)
             val edge = 8.dp.toPx()
+            val top = 24.dp.toPx()  // what's said of the one touched is over them
             fun place(take: Filed) = Offset(edge + (size.width - 2 * edge) * rated.indexOf(take) / (rated.size - 1),
-                (size.height / 2 - (size.height / 2 - edge) * (take.rated.overall!! - (least + most) / 2) / reach).toFloat())
-            touched?.let { place(it).x.let { x -> drawLine(rule, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx()) } }
+                ((size.height + top) / 2 - ((size.height - top) / 2 - edge) * (take.rated.overall!! - (least + most) / 2) / reach).toFloat())
+            touched?.let { take ->
+                val (x, score) = place(take).x to written.measure(outOfTen(take.rated.overall!!), said)
+                drawLine(rule, Offset(x, top), Offset(x, size.height), 2.dp.toPx())
+                drawText(score, topLeft = Offset((x - score.size.width / 2).coerceIn(0f, size.width - score.size.width), 0f))
+            }
             val path = Path()
             lined.map(::place).forEachIndexed { i, at -> if (i == 0) path.moveTo(at.x, at.y) else path.lineTo(at.x, at.y) }
             drawPath(path, dim, style = Stroke(2.dp.toPx()))

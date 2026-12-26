@@ -8,7 +8,6 @@ let wanted = null;  // the title of the one asked for
 let onOriginal = false;  // whether it's the page of its original that's shown
 let measure = "overall", byDate = true, search = "";
 let songs = null;  // every song, as Python last sent them
-const unfolded = new Set();  // the takes whose details are shown
 
 function openLibrary() {
   if (wanted) send("song", { title: wanted }); else { if (!library.children.length) showSongs(); send("songs"); }
@@ -18,7 +17,7 @@ function openSong(title) {
   wanted = title;
   opened = null;
   onOriginal = false;
-  unfolded.clear();
+  closeTake();
   showOpening(songs?.find((song) => song.title === title) || { title, takes: 0 });
   library.scrollTop = 0;
   send("song", { title });
@@ -35,6 +34,7 @@ function showOpening({ title, takes, rating }) {
 
 function backToSongs() {
   wanted = opened = null;
+  closeTake();
   send("song", { title: null });  // stops rating the one left
   showSongs();
   send("songs");
@@ -50,8 +50,7 @@ heard.songs = (said) => {
 
 heard.song = (said) => {
   if (said.title !== wanted) return;
-  const playing = library.querySelector("audio");
-  if (playing && !playing.paused) { later = said; return; }  // a take playing isn't cut off
+  if (player() && !player().paused) { later = said; return; }  // a take playing isn't cut off
   opened = said;
   showSong();
 };
@@ -126,7 +125,7 @@ function toLearn(title, original) {
 
 function removing(title, original) {
   const row = make("div", undefined, "row removing");
-  const remove = () => { about.delete(title); looked.delete(title); wanted = opened = null; send("remove-song", { title }); };
+  const remove = () => { about.delete(title); looked.delete(title); wanted = opened = null; closeTake(); send("remove-song", { title }); };
   row.append(original ? twice("Remove song", "Remove the song and its original?", remove) : button("Remove song", remove));
   return row;
 }
@@ -154,11 +153,12 @@ function showSong() {
     row.append(measures);
     if (original?.contour) row.append(toSing(title));
     row.append(toOriginal(title, original));
-    parts.push(...charted(takes), row, takesShown(title, takes, original), ...linesShown(sung));
+    parts.push(...charted(takes), row, takesShown(takes), ...linesShown(sung));
   } else {
     parts.push(...toLearn(title, original), ...(original ? [] : [referring(title, null)]), removing(title, original));
   }
   library.replaceChildren(...parts);
+  showTake();
 }
 
 /** The button to its original's page, which says what's going on there. */
@@ -171,6 +171,7 @@ function toOriginal(title, original) {
 }
 
 function showOriginal() {
+  closeTake();
   const { title, original } = opened, back = button(title, () => { onOriginal = false; showSong(); });
   back.classList.add("back");
   library.replaceChildren(back, titled("Original"),
@@ -187,58 +188,63 @@ function charted(takes) {
   if (points.length < 2) return [];
   const scores = points.map((take) => take[measure]), lowest = Math.min(...scores), highest = Math.max(...scores);
   const middle = (lowest + highest) / 2, reach = Math.max(1.5, (highest - lowest) / 2);  // what's between them fills it, but a small change stays small
-  const W = 764, H = 150, left = 8, right = 8, top = 26, bottom = 14;
-  const x = (i) => left + (W - left - right) * i / (points.length - 1);
-  const y = (score) => top + (H - top - bottom) * (0.5 - (score - middle) / (2 * reach));
-  const lined = alone(points), latest = points.indexOf(lined[lined.length - 1]);
-  const svg = drawn("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img", tabindex: 0,
-    "aria-label": `${MEASURES[measure]} of ${points.length} takes, from ${points[0][measure].toFixed(1)} to `
-      + `${points[points.length - 1][measure].toFixed(1)} out of 10` });
-  svg.append(drawn("path", { class: "line", d: lined.map((take, i) => `${i ? "L" : "M"}${x(points.indexOf(take))} ${y(take[measure])}`).join("") }));
-  const last = points.length - 1, best = points.indexOf(lined.reduce((b, take) => (take[measure] >= b[measure] ? take : b)));
-  points.forEach((take, i) => {
-    const [cx, cy] = [x(i), y(take[measure])];
-    if (!lined.includes(take)) svg.append(drawn("path", { d: `M${cx} ${cy - 6}l6 6l-6 6l-6 -6z`, class: "dot" }));
-    else if (points.length <= 40) svg.append(drawn("circle", { cx, cy, r: 4, class: "dot" }));
-  });
-  svg.append(drawn("circle", { cx: x(latest), cy: y(points[latest][measure]), r: 6, class: "last" }));
-  const named = (i, text, anchor) => svg.append(drawn("text", { x: anchor === "start" ? 2 : x(i), y: y(points[i][measure]) - 12, "text-anchor": anchor }, text));
-  if (best !== 0 && x(best) > 90) named(0, points[0][measure].toFixed(1), "start");
-  if (best !== latest) named(best, `best ${points[best][measure].toFixed(1)}`, best ? "middle" : "start");
-  const cross = drawn("line", { y1: top, y2: H - bottom, class: "cross", visibility: "hidden" });
-  const ring = drawn("circle", { r: 6, class: "dot", visibility: "hidden" });
-  svg.append(cross, ring);
-  const tip = make("div", undefined, "tip"), box = make("div", undefined, "charted");
-  tip.hidden = true;
-  let at = last;
-  const point = (i) => {
-    at = Math.max(0, Math.min(last, i));
-    const take = points[at];
-    for (const [name, value] of Object.entries({ x1: x(at), x2: x(at), visibility: "visible" })) cross.setAttribute(name, value);
-    for (const [name, value] of Object.entries({ cx: x(at), cy: y(take[measure]), visibility: "visible" })) ring.setAttribute(name, value);
-    tip.replaceChildren(make("strong", `Take ${take.number}`), make("div", take.sung_along ? `${take.recorded} · sung along` : take.recorded, "dim"),
-      ...Object.entries(MEASURES).filter(([key]) => take[key] !== null).map(([key, name]) => make("div", `${name} ${take[key].toFixed(1)}`)));
-    tip.hidden = false;
-    const share = x(at) / W;
-    tip.style.left = `${share * 100}%`;
-    tip.style.transform = `translateX(${share > .5 ? "calc(-100% - 12px)" : "12px"})`;
-  };
-  const leave = () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); ring.setAttribute("visibility", "hidden"); };
-  svg.addEventListener("pointermove", (event) => {
-    const frame = svg.getBoundingClientRect();
-    point(Math.round(((event.clientX - frame.left) / frame.width * W - left) / (W - left - right) * last));
-  });
-  svg.addEventListener("pointerleave", leave);
-  svg.addEventListener("focus", () => point(at));
-  svg.addEventListener("blur", leave);
-  svg.addEventListener("click", () => unfold(points[at].number, true));
-  svg.addEventListener("keydown", (event) => {
-    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (step) { event.preventDefault(); point(at + step); }
-    if (event.key === "Enter") unfold(points[at].number, true);
-  });
-  box.append(svg, tip);
+  const box = make("div", undefined, "charted");
+  new ResizeObserver(([{ contentRect }]) => { if (contentRect.width) draw(contentRect.width); }).observe(box);
   return [box];
+
+  function draw(W) {
+    const H = 150, left = 8, right = 8, top = 26, bottom = 14;
+    const x = (i) => left + (W - left - right) * i / (points.length - 1);
+    const y = (score) => top + (H - top - bottom) * (0.5 - (score - middle) / (2 * reach));
+    const lined = alone(points), latest = points.indexOf(lined[lined.length - 1]);
+    const svg = drawn("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img", tabindex: 0,
+      "aria-label": `${MEASURES[measure]} of ${points.length} takes, from ${points[0][measure].toFixed(1)} to `
+        + `${points[points.length - 1][measure].toFixed(1)} out of 10` });
+    svg.append(drawn("path", { class: "line", d: lined.map((take, i) => `${i ? "L" : "M"}${x(points.indexOf(take))} ${y(take[measure])}`).join("") }));
+    const last = points.length - 1, best = points.indexOf(lined.reduce((b, take) => (take[measure] >= b[measure] ? take : b)));
+    points.forEach((take, i) => {
+      const [cx, cy] = [x(i), y(take[measure])];
+      if (!lined.includes(take)) svg.append(drawn("path", { d: `M${cx} ${cy - 6}l6 6l-6 6l-6 -6z`, class: "dot" }));
+      else if (W / points.length >= 18) svg.append(drawn("circle", { cx, cy, r: 4, class: "dot" }));
+    });
+    svg.append(drawn("circle", { cx: x(latest), cy: y(points[latest][measure]), r: 6, class: "last" }));
+    const named = (i, text, anchor) => svg.append(drawn("text", { x: anchor === "start" ? 2 : x(i), y: y(points[i][measure]) - 12, "text-anchor": anchor }, text));
+    if (best !== 0 && x(best) > 90) named(0, points[0][measure].toFixed(1), "start");
+    if (best !== latest) named(best, `best ${points[best][measure].toFixed(1)}`, best ? "middle" : "start");
+    const cross = drawn("line", { y1: top, y2: H - bottom, class: "cross", visibility: "hidden" });
+    const ring = drawn("circle", { r: 6, class: "dot", visibility: "hidden" });
+    svg.append(cross, ring);
+    const tip = make("div", undefined, "tip");
+    tip.hidden = true;
+    let at = last;
+    const point = (i) => {
+      at = Math.max(0, Math.min(last, i));
+      const take = points[at];
+      for (const [name, value] of Object.entries({ x1: x(at), x2: x(at), visibility: "visible" })) cross.setAttribute(name, value);
+      for (const [name, value] of Object.entries({ cx: x(at), cy: y(take[measure]), visibility: "visible" })) ring.setAttribute(name, value);
+      tip.replaceChildren(make("strong", `Take ${take.number}`), make("div", take.sung_along ? `${take.recorded} · sung along` : take.recorded, "dim"),
+        ...Object.entries(MEASURES).filter(([key]) => take[key] !== null).map(([key, name]) => make("div", `${name} ${take[key].toFixed(1)}`)));
+      tip.hidden = false;
+      const share = x(at) / W;
+      tip.style.left = `${share * 100}%`;
+      tip.style.transform = `translateX(${share > .5 ? "calc(-100% - 12px)" : "12px"})`;
+    };
+    const leave = () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); ring.setAttribute("visibility", "hidden"); };
+    svg.addEventListener("pointermove", (event) => {
+      const frame = svg.getBoundingClientRect();
+      point(Math.round(((event.clientX - frame.left) / frame.width * W - left) / (W - left - right) * last));
+    });
+    svg.addEventListener("pointerleave", leave);
+    svg.addEventListener("focus", () => point(at));
+    svg.addEventListener("blur", leave);
+    svg.addEventListener("click", () => openTake(points[at].file));
+    svg.addEventListener("keydown", (event) => {
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+      if (step) { event.preventDefault(); point(at + step); }
+      if (event.key === "Enter") openTake(points[at].file);
+    });
+    box.replaceChildren(svg, tip);
+  }
 }
 
 function drawn(tag, attributes, text) {
@@ -248,67 +254,18 @@ function drawn(tag, attributes, text) {
   return made;
 }
 
-function unfold(number, scroll) {
-  const row = library.querySelector(`[data-take="${number}"]`);
-  if (!row) return;
-  row.open = true;
-  if (scroll) row.scrollIntoView({ block: "center" });
-}
-
-function takesShown(title, takes, original) {
+function takesShown(takes) {
   const list = make("div", undefined, "takes");
   for (const take of [...takes].reverse()) {
-    const row = make("details"), top = make("summary"), play = playButton((event) => {
-      event.preventDefault();  // it doesn't fold the take
-      if (!row.open) { row.open = true; opening(); }
-      const player = row.querySelector("audio");
-      if (player.paused) hear(player); else player.pause();
-    });
-    row.dataset.take = take.number;
+    const row = make("div", undefined, "take"), play = playButton(() => playTake(take.file)), open = button("", () => (held === take.file ? closeTake() : openTake(take.file)));
+    row.dataset.file = take.file;
     play.setAttribute("aria-label", `Play take ${take.number}`);
-    const opening = () => { if (row.children.length === 1) row.append(takeDetails(title, take, original, row)); };
-    top.append(play, make("span", `Take ${take.number}`), make("span", take.sung_along ? `${take.recorded} · sung along` : take.recorded, "dim"),
-               make("span", typeof take[measure] === "number" ? take[measure].toFixed(1) : "–", "score"));
-    row.append(top);
-    row.addEventListener("toggle", () => {
-      if (!row.open) { unfolded.delete(take.number); row.querySelector("audio")?.pause(); return; }
-      unfolded.add(take.number);
-      opening();
-    });
-    if (unfolded.has(take.number)) row.open = true;
+    open.append(make("span", `Take ${take.number}`), make("span", take.sung_along ? `${take.recorded} · sung along` : take.recorded, "dim"),
+                make("span", typeof take[measure] === "number" ? take[measure].toFixed(1) : "–", "score"));
+    row.append(play, open);
     list.append(row);
   }
   return list;
-}
-
-function takeDetails(title, take, original, row) {
-  const { player, bar } = playback(take.path, row, `take ${take.number}`);
-  player.addEventListener("pause", () => setTimeout(catchUp, 0));
-  const body = make("div", undefined, "take-body");
-  const parts = [player, bar, make("p", take.rating ? detailed(take.rating) : take.rated ? "" : "Not rated yet.")];
-  for (const note of take.notes) parts.push(make("p", note, "dim"));
-  const go = (list) => {  // to hear a line
-    [...list.querySelectorAll("li")].forEach((item) => {
-      const [minutes, seconds] = item.firstChild.textContent.split(" ")[0].split(":").map(Number);
-      item.title = "Play from here";
-      item.classList.add("heard");
-      item.onclick = () => { player.currentTime = Math.max(0, minutes * 60 + seconds - 1); hear(player); };
-    });
-  };
-  for (const part of [...lines(WORK_ON, take.furthest, "far"), ...lines(SPOT_ON, take.closest, "close")]) {
-    if (part.tagName === "UL") go(part);
-    parts.push(part);
-  }
-  const more = make("div", undefined, "row");
-  if (original && original.replayed) more.append(button("Replay over the melody", () => show("replay", { song: title, take: take.number })));
-  more.append(twice("Delete", "Really delete?", () => {
-    player.pause();
-    unfolded.clear();  // the takes after it are numbered again
-    send("delete-take", { title, file: take.file });
-  }));
-  parts.push(more);
-  body.append(...parts);
-  return body;
 }
 
 function linesShown(sung) {
