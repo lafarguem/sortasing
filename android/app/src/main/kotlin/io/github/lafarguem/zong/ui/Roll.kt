@@ -108,6 +108,12 @@ private fun DrawScope.nowLine(color: Color) = drawRect(color, Offset(NOW_AT * si
     }
 }
 
+private val OCTAVES = listOf(215f, 258f, 300f, 172f)  // hues: violet then purple going up, teal going down, and round again
+
+/** An octave's colour, so that a leap of an octave shows: the plainest where its singer sings it. `over`: lighter, for the line over the notes. */
+private fun Colors.octave(octave: Int, over: Boolean = false) =
+    if (octave == 0) { if (over) fg else dim } else Color.hsl(OCTAVES[octave.mod(4)], 0.5f, if (over) 0.72f else 0.62f)
+
 /** The melody, in every octave: strongest where its singer sings it. */
 private fun DrawScope.melody(roll: Roll, colors: Colors, at: Double, step: Float, x: (Double) -> Float, y: (Float) -> Float, path: Path) {
     val (from, to) = at - NOW_AT * SPAN to at + (1 - NOW_AT) * SPAN
@@ -120,7 +126,14 @@ private fun DrawScope.melody(roll: Roll, colors: Colors, at: Double, step: Float
             val pitch = note.pitch + 12 * octave
             if (pitch !in low..high) continue
             val left = x(note.start)
-            drawRoundRect(colors.dim.copy(alpha = if (octave == 0) 0.5f else 0.22f), Offset(left, y(pitch + 0.5f) + 1), Size(maxOf(x(note.end) - left - 2, 3f), step - 2), CornerRadius(4.dp.toPx()))
+            val (corner, size) = Offset(left, y(pitch + 0.5f) + 1) to Size(maxOf(x(note.end) - left - 2, 3f), step - 2)
+            val color = colors.octave(octave)
+            drawRoundRect(color.copy(alpha = if (octave == 0) 0.45f else 0.3f), corner, size, CornerRadius(4.dp.toPx()))
+            if (octave == 0) {  // outlined, inside its edge
+                val edge = 1.5.dp.toPx()
+                drawRoundRect(color.copy(alpha = 0.95f), corner + Offset(edge / 2, edge / 2), Size(maxOf(size.width - edge, 1f), size.height - edge),
+                    CornerRadius(3.5.dp.toPx()), Stroke(edge))
+            }
         }
     }
     val drawn = score.notes.isNotEmpty()  // then the singer is a thin line over the notes
@@ -137,7 +150,7 @@ private fun DrawScope.melody(roll: Roll, colors: Colors, at: Double, step: Float
             }
             before = pitch
         }
-        drawPath(path, colors.dim.copy(alpha = if (octave == 0) 0.6f else 0.25f),
+        drawPath(path, colors.octave(octave, drawn).copy(alpha = if (octave != 0) 0.3f else if (drawn) 0.7f else 0.6f),
             style = Stroke(if (drawn) 1.5.dp.toPx() else maxOf(5.dp.toPx(), step * 0.5f), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
