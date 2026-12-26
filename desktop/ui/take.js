@@ -40,7 +40,7 @@ function showTake() {
 
 function takeShown(title, take, replayed) {
   const top = make("header", undefined, "row"), name = make("div", undefined, "grow");
-  name.append(make("h2", `Take ${take.number}`), make("p", take.sung_along ? `${take.recorded} · sung along` : take.recorded, "dim"));
+  name.append(make("h2", `Take ${take.number}`), make("p", take.sung_along ? `${dated(take.recorded)} · sung along` : dated(take.recorded), "dim"));
   top.append(name, closeButton(closeTake));
 
   const listen = make("div", undefined, "listen");

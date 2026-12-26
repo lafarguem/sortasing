@@ -380,12 +380,13 @@ async function start() {
     say("This browser won't let the page use the microphone. Open the https:// link shown on your Mac.");
     return;
   }
+  button.disabled = true;  // a second tap would start another
   try {
     stream = await listening.record.open();
   } catch (error) {
     say(mac.whyNoMicrophone(error, "try again."));
     return;
-  }
+  } finally { button.disabled = false; }
   const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg"].find(
     (t) => MediaRecorder.isTypeSupported(t));
   recorder = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 256000 } : {});
@@ -776,7 +777,7 @@ function progress(takes) {
 
 function takeFiled(song, take) {
   const card = make("details", undefined, "take"), top = make("summary");
-  top.append(make("span", `Take ${take.number} · ${take.recorded}`), make("strong", take.overall === null ? "–" : take.overall.toFixed(1)));
+  top.append(make("span", `Take ${take.number} · ${dated(take.recorded)}`), make("strong", take.overall === null ? "–" : take.overall.toFixed(1)));
   card.append(top);
   card.addEventListener("toggle", () => {
     if (!card.open) { const audio = card.querySelector("audio"); if (audio) audio.pause(); return; }
@@ -855,7 +856,7 @@ function takesToReplay({ title, takes }) {
   back.addEventListener("click", goBack);
   turnTo("replay-takes");
   $("replay-takes").replaceChildren(make("div", title, "song-name"), ...takes.map((recorded, i) => {
-    const choice = make("button", `Take ${i + 1} · ${recorded}`);
+    const choice = make("button", `Take ${i + 1} · ${dated(recorded)}`);
     choice.type = "button";
     choice.addEventListener("click", () => {
       opened(() => { replaying.stop(); turnTo("replay-takes"); });

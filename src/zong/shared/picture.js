@@ -70,7 +70,8 @@ const Picture = (() => {
     canvas.addEventListener("pointermove", (event) => { if (held) panPicture(view, canvas, event.clientY - held.y, held.low); });
     for (const end of ["pointerup", "pointercancel"]) canvas.addEventListener(end, () => { held = null; });
     canvas.addEventListener("wheel", (event) => {
-      if (!view.song) return;
+      const page = canvas.closest(".view");
+      if (!view.song || page && page.scrollHeight > page.clientHeight + 1) return;  // it's the page that scrolls, when it's longer than the window
       event.preventDefault();
       panPicture(view, canvas, -Math.max(-40, Math.min(40, event.deltaY * 0.3)));  // a wheel's notch: 2 or 3 semitones
     }, { passive: false });
@@ -147,6 +148,7 @@ const Picture = (() => {
     const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
     ink.font = "11px -apple-system, sans-serif";
     ink.textBaseline = "middle";
+    const names = [];  // written over the rest
     let named = Infinity;  // where the last name was written: they're kept apart
     for (let note = Math.ceil(low - 0.5); note < high + 0.5; note++) {  // the picture may sit between two notes
       const name = NOTES[((note % 12) + 12) % 12];
@@ -157,9 +159,7 @@ const Picture = (() => {
       }
       if ((name.length === 1 || step >= 13) && named - y(note) >= 12) {
         named = y(note);
-        ink.globalAlpha = 0.65;
-        ink.fillStyle = inkColor("--dim");
-        ink.fillText(`${name}${Math.floor((note + 69) / 12) - 1}`, 4, y(note));
+        names.push([`${name}${Math.floor((note + 69) / 12) - 1}`, y(note)]);
       }
     }
     // The melody: each stretch sung without a break, as a band half a semitone thick, in every octave in the picture,
@@ -236,6 +236,14 @@ const Picture = (() => {
         } else { ink.moveTo(x(point.t) - 0.6, y(point.pitch)); ink.lineTo(x(point.t), y(point.pitch)); }
       }
       ink.stroke();
+    }
+    for (const [name, at] of names) {
+      ink.globalAlpha = 0.8;
+      ink.fillStyle = inkColor("--bg");
+      block(ink, 1, at - 6.5, ink.measureText(name).width + 6, 13, 3);
+      ink.globalAlpha = 1;
+      ink.fillStyle = inkColor("--dim");
+      ink.fillText(name, 4, at);
     }
     ink.globalAlpha = 1;
     ink.fillStyle = inkColor("--hot");
@@ -321,7 +329,7 @@ const Picture = (() => {
       <button type="button" id="${page}-play" class="main">Play</button>${beside}
       <button type="button" id="${page}-back" class="skip on-left">−10 s</button>
       <button type="button" id="${page}-forward" class="skip on-right">+10 s</button>
-      <button type="button" id="${page}-start" class="under again">Start over</button>
+      <button type="button" id="${page}-start" class="under again" aria-label="Back to the start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5.5v13M18.5 5.5l-9 6.5l9 6.5z"/></svg></button>
       <span class="grow"></span>${buttons}
     </div>${after}`;
 

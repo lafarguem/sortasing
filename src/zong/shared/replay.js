@@ -50,7 +50,7 @@ function Replaying(box, mac, leave, leaving) {
     pitch.forEach((sung, i) => { if (sung !== null) trace.push({ t: i * hop, pitch: sung, off: null, sure: true }); });
     Object.assign(replay, { song, buffer, trace, seconds: buffer.duration, screen: awake() });
     $("r-song").textContent = song.title;
-    $("r-take").textContent = song.take.replace("recorded ", "");
+    $("r-take").textContent = song.take.replace("recorded ", "").replace(/\d{4}-\d\d-\d\d \d\d:\d\d/, dated);
     $("r-moved").checked = false;
     $("r-sits").hidden = !song.sits;
     if (song.sits) {

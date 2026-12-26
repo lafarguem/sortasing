@@ -52,3 +52,12 @@ function awake() {
   } catch (_) { /* the screen may sleep */ }
   return { release() { over = true; lock?.release().catch(() => {}); } };
 }
+
+/** When a take was recorded, as it's written on this device: the time, after the day if it isn't today, and the year if it isn't this one. */
+function dated(recorded) {
+  const at = new Date(String(recorded).replace(" ", "T")), now = new Date();
+  if (Number.isNaN(at.getTime())) return recorded;
+  const year = at.getFullYear() === now.getFullYear() ? {} : { year: "numeric" };
+  const day = at.toDateString() === now.toDateString() ? {} : { day: "numeric", month: "short", ...year };
+  return at.toLocaleString([], { ...day, hour: "numeric", minute: "2-digit" });
+}

@@ -36,9 +36,6 @@ function Singing(box, mac, mic, leave, leaving, recorder) {
   </div>
   <p class="dim" id="s-wait"></p>` });
 
-  $("s-start").innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5.5v13M18.5 5.5l-9 6.5l9 6.5z"/></svg>`;
-  $("s-start").setAttribute("aria-label", "Back to the start");
-
   // Zong is told of starts and stops one after the other, so that leaving a song never stops the next one.
   let last = Promise.resolve();
   const inTurn = (path, asked) => (last = last.catch(() => {}).then(() => mac.post(path, asked)));

@@ -14,6 +14,11 @@ const singing = Singing($("sing"), mac, listening.sing, leaveSing, "Back to the 
 const replaying = Replaying($("replay"), mac, () => show("library"), "Back to the take");
 const tuning = Tuning($("tuner"), mac, listening.tune, showTunings);
 
+for (const [place, back] of [["sing", "s-stop"], ["replay", "r-stop"]]) {  // at the top left, as everywhere in the window
+  $(back).classList.add("back");
+  $(place).prepend($(back));
+}
+
 /** The menu of a view's microphones, in each of these places. */
 async function showListening(use, relisten, ...places) {
   const mic = listening[use], { any, named, now } = await mic.choices(), again = () => showListening(use, relisten, ...places);

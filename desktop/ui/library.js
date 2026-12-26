@@ -62,10 +62,16 @@ function headed(title, rating) {
   return top;
 }
 
+/** Which take the large number is of: those sung along to the original aren't counted, when there are others. */
+function whichTake(takes, take) {
+  const after = takes.slice(takes.indexOf(take) + 1);
+  return !after.length ? "Latest take" : after.every((one) => one.sung_along) ? "Latest take on your own" : `Take ${take.number}`;
+}
+
 function showOpening({ title, takes, rating }) {
   const back = button("All songs", backToSongs);
   back.classList.add("back");
-  library.replaceChildren(back, headed(title, takes && measure === "overall" ? rating : null), make("p", "", "dim"), ...(takes > 1 ? bones(1, "chart-bone") : []), ...bones(Math.min(takes, 8), "take-bone"));
+  library.replaceChildren(back, headed(title, takes && measure === "overall" ? rating : null), ...(takes && measure === "overall" && typeof rating === "number" ? [make("p", "\u00a0", "dim which")] : []), make("p", "", "dim"), ...(takes > 1 ? bones(1, "chart-bone") : []), ...bones(Math.min(takes, 8), "take-bone"));
 }
 
 function backToSongs() {
@@ -182,10 +188,10 @@ const count = (number, thing) => `${number} ${thing}${number === 1 ? "" : "s"}`;
 function showSong() {
   if (onOriginal) return showOriginal();
   const { title, takes, lines: sung, original, unrated } = opened;
-  const back = button("All songs", backToSongs), latest = [...alone(takes)].reverse().find((take) => typeof take[measure] === "number");
+  const back = button("All songs", backToSongs), latest = alone(takes).findLast((take) => typeof take[measure] === "number");
   back.classList.add("back");
   const left = make("p", unrated ? `${count(unrated, "take")} ${unrated === 1 ? "isn't" : "aren't"} rated yet.` : "", "dim doing");
-  const parts = [back, headed(title, latest?.[measure]), left];
+  const parts = [back, headed(title, latest?.[measure]), ...(latest ? [make("p", whichTake(takes, latest), "dim which")] : []), left];
   if (takes.length) {
     const row = make("div", undefined, "row"), measures = make("div", undefined, "segments");
     measures.setAttribute("role", "group");
@@ -220,7 +226,7 @@ function showOriginal() {
   const { title, original } = opened, back = button(title, () => { onOriginal = false; showSong(); });
   back.classList.add("back");
   library.replaceChildren(back, titled("Original"),
-    ...(original?.outdated ? [make("p", "This original was set in an older version of Zong. Set it again to use it.", "against")] : []), referring(title, original));
+    ...(original?.outdated ? [make("p", "This original was set in an older version of Zong. Set it again to use it.", "failed")] : []), referring(title, original));
 }
 
 /** The takes sung alone: those sung along to the original aren't compared with them, unless there are only those. */
@@ -235,7 +241,7 @@ function charted(takes) {
   const middle = (lowest + highest) / 2, reach = Math.max(1.5, (highest - lowest) / 2);  // what's between them fills it, but a small change stays small
   const box = make("div", undefined, "charted");
   new ResizeObserver(([{ contentRect }]) => { if (contentRect.width) draw(contentRect.width); }).observe(box);
-  return [box];
+  return [box, ...(alone(points).length < points.length ? [make("p", "◇ Sung along", "dim key")] : [])];
 
   function draw(W) {
     const H = 150, left = 8, right = 8, top = 26, bottom = 14;
@@ -268,7 +274,7 @@ function charted(takes) {
       const take = points[at];
       for (const [name, value] of Object.entries({ x1: x(at), x2: x(at), visibility: "visible" })) cross.setAttribute(name, value);
       for (const [name, value] of Object.entries({ cx: x(at), cy: y(take[measure]), visibility: "visible" })) ring.setAttribute(name, value);
-      tip.replaceChildren(make("strong", `Take ${take.number}`), make("div", take.sung_along ? `${take.recorded} · sung along` : take.recorded, "dim"),
+      tip.replaceChildren(make("strong", `Take ${take.number}`), make("div", take.sung_along ? `${dated(take.recorded)} · sung along` : dated(take.recorded), "dim"),
         ...Object.entries(MEASURES).filter(([key]) => take[key] !== null).map(([key, name]) => make("div", `${name} ${take[key].toFixed(1)}`)));
       tip.hidden = false;
       const share = x(at) / W;
@@ -306,7 +312,7 @@ function takesShown(takes) {
     const row = make("div", undefined, "take"), play = playButton(() => playTake(take.file)), open = button("", () => (held === take.file ? closeTake() : openTake(take.file)));
     row.dataset.file = take.file;
     play.setAttribute("aria-label", `Play take ${take.number}`);
-    open.append(make("span", `Take ${take.number}`), make("span", take.sung_along ? `${take.recorded} · sung along` : take.recorded, "dim"),
+    open.append(make("span", `Take ${take.number}`), make("span", take.sung_along ? `${dated(take.recorded)} · sung along` : dated(take.recorded), "dim"),
                 make("span", typeof take[measure] === "number" ? take[measure].toFixed(1) : "–", "score"));
     row.append(play, open);
     list.append(row);

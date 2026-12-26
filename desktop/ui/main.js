@@ -57,13 +57,19 @@ function button(text, pressed) {
   return made;
 }
 
-/** One that's pressed twice, for what can't be taken back at once: `sure` is what it says the second time. */
+/** One that's pressed twice, for what can't be taken back at once: `sure` is what it says the second time. A double click is one
+ * press, and it's as it was after a moment. */
 function twice(text, sure, act) {
-  return button(text, ({ currentTarget: pressed }) => {
-    if (pressed.dataset.sure) return act();
-    pressed.dataset.sure = "yes";
-    pressed.textContent = sure;
+  let since = 0, calming = 0;
+  const made = button(text, () => {
+    if (since) return performance.now() - since > 500 ? act() : undefined;
+    since = performance.now();
+    made.textContent = sure;
+    calming = setTimeout(calm, 5000);
   });
+  const calm = () => { clearTimeout(calming); since = 0; made.textContent = text; };
+  made.classList.add("destroys");
+  return made;
 }
 
 const GONE = "Couldn't play that take. It may have been moved or deleted.";
@@ -285,12 +291,6 @@ const asks = (take) => take.status === "question" || take.status === "short";
 const STATES = { filing: "Filing…", skipped: "Skipped", waiting: "Waiting to be filed", kept: "Waiting to be filed", failed: "Not filed",
                  short: "Keep it?", question: "Which song?", unsure: "Not sure which song" };
 
-/** When it was: the time, after the day if it isn't today. */
-function recordedAt({ started }) {
-  const at = new Date(started), day = at.toDateString() === new Date().toDateString() ? {} : { day: "numeric", month: "short" };
-  return at.toLocaleString([], { ...day, hour: "2-digit", minute: "2-digit" });
-}
-
 /** How far along a take being filed is. */
 function progressOf(take) {
   const bar = make("progress");
@@ -312,12 +312,16 @@ function turnTo(id) {
   $("record-view").scrollTop = 0;
 }
 
-/** Hearing a take, whatever became of it. */
+/** Hearing a take, whatever became of it. What plays it stays the same as long as its recording does: it isn't cut off. */
+let listened = null;  // {id, path, player, box}
 function listenTo(take) {
+  if (listened?.id === take.id && listened.path === take.path) return listened.box;
   const box = make("div", undefined, "listen");
   box.append(playButton(() => { if (player.paused) hear(player); else player.pause(); }));
   const { player, bar } = playback(take.path, box, "the take", take.seconds);
   box.append(bar, player);
+  player.addEventListener("pause", () => setTimeout(showFront, 0));  // what there's to say of it may have waited
+  listened = { id: take.id, path: take.path, player, box };
   return box;
 }
 
@@ -327,7 +331,7 @@ function shownTake(take) {
   const back = button("Back", () => turnTo(null)), parts = [back];
   back.classList.add("back");
   parts.push(make("p", `${take.name ? `${take.name} · ${started.toLocaleDateString()}`
-    : recordedAt(take)} · ${clock(take.seconds)}`, "dim"));
+    : dated(take.started)} · ${clock(take.seconds)}`, "dim"));
   if (take.status === "filed") {
     const top = make("div", undefined, "titled");
     top.append(titled(result.song));
@@ -373,6 +377,9 @@ function shownTake(take) {
 
 function showTakes(takes) {
   const known = new Set(session.map((take) => take.id)), fresh = takes.filter((take) => !known.has(take.id));
+  const asked = new Set(session.filter(asks).map((take) => take.id)), asking = takes.filter(asks);
+  if (view !== "record" && view !== "sing" && asking.some((take) => !asked.has(take.id))) toast("A take has a question for you, in Record.");
+  document.querySelector("#tabs [data-tab=record]").classList.toggle("asking", asking.length > 0);
   session = takes;
   if (recorded && fresh.length) { front = fresh.at(-1).id; recorded = false; }  // the one just recorded: any other is only listed
   else if (!takes.some((take) => take.id === front)) front = null;
@@ -388,17 +395,22 @@ function showFront() {
   const take = ready && !recording ? session.find((one) => one.id === front) : undefined, shown = take ? JSON.stringify({ ...take, progress: undefined }) : "";
   $("stage").hidden = Boolean(take);
   $("front").hidden = !take;
-  if (shown !== fronted) $("front").replaceChildren(...(take ? shownTake(take) : []));  // so a name being typed isn't lost
-  fronted = shown;
+  const playing = take && listened?.id === take.id && listened.path !== take.path && !listened.player.paused;  // its file moved, as it was filed
+  if (shown !== fronted && !playing) {  // so a name being typed isn't lost
+    $("front").replaceChildren(...(take ? shownTake(take) : []));
+    fronted = shown;
+  }
+  if (!take) listened = null;
   if (doing) sayDoing();
   const listed = take || recording ? [] : [...session].reverse().sort((a, b) => asks(b) - asks(a));  // those asking, then the latest
   const list = make("div", undefined, "songs small");
   for (const one of listed) {
     const row = button("", () => turnTo(one.id)), result = one.result;
     row.classList.toggle("asking", asks(one));
+    row.classList.toggle("unfiled", one.status === "failed");
     row.append(make("strong", one.status === "filed" ? result.song : one.song || one.name || STATES[one.status] || STATES.waiting),
       make("span", one.status !== "filed" && (one.song || one.name) ? STATES[one.status] || STATES.waiting
-        : recordedAt(one), "dim"));
+        : dated(one.started), "dim"));
     if (typeof result?.overall === "number") row.append(make("span", result.overall.toFixed(1), "score"));
     if (one.status === "filing") row.append(progressOf(one));
     list.append(row);
@@ -462,6 +474,7 @@ const heard = {
   installed() { progress(null); start(); },
   "install-failed"({ why }) { failed(why); },
   models({ names, bytes }) {
+    if (taking()) stopTaking();  // it's kept, to be filed once they're there
     ready = false;
     showRecording(false);
     if (settingUp) { settingUp = false; return download(); }
