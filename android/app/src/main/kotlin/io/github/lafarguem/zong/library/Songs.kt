@@ -35,6 +35,16 @@ data class Filed(
     val file: String,
     val song: String, val number: Int, val recorded: String, val sungAlong: Boolean, val rated: Rated, val here: Take? = null)
 
+/** Which of a song's takes are looked at. */
+enum class Kind(val said: String) {
+    All("All"), Alone("On your own"), Along("◇ Sung along");
+
+    /** Those of this kind; all of them when there aren't both: there's nothing to pick then. */
+    fun of(takes: List<Filed>) = if (this == All || !mixed(takes)) takes else takes.filter { it.sungAlong == (this == Along) }
+
+    companion object { fun mixed(takes: List<Filed>) = takes.any(Filed::sungAlong) && !takes.all(Filed::sungAlong) }
+}
+
 data class Song(val title: String, val takes: List<Filed>, val original: About? = null) {  // the oldest first
     val canSing get() = original?.canSing == true
     val rating get() = (takes.lastOrNull { !it.sungAlong } ?: takes.lastOrNull())?.rated?.overall

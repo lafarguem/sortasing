@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.lafarguem.zong.Zong
+import io.github.lafarguem.zong.library.Kind
 import kotlinx.coroutines.launch
 import android.Manifest
 
@@ -61,6 +62,7 @@ enum class Within { Code, Licenses }
 @Stable class Places {
     var tab by mutableStateOf(Tab.Record)
     var song by mutableStateOf<String?>(null)  // the one open in the Library
+    var kind by mutableStateOf(Kind.All)  // …and its takes on the graph
     var singing by mutableStateOf(false)  // …along to it: see SingPage
     var sound by mutableStateOf(false)  // how singing along to it sounds, in a drawer
     var within by mutableStateOf<Within?>(null)  // in Settings

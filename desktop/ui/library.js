@@ -3,10 +3,11 @@
 
 const library = $("library-view");
 const MEASURES = { overall: "Rating", pitch: "Pitch", timing: "Timing" };
+const KINDS = { all: "All", alone: "On your own", along: "◇ Sung along" };
 let opened = null;  // the song shown, as Python sent it; null for the list of songs
 let wanted = null;  // the title of the one asked for
 let onOriginal = false;  // whether it's the page of its original that's shown
-let measure = "overall", byDate = true, search = "";
+let measure = "overall", kind = "all", byDate = true, search = "";
 let songs = null;  // every song, as Python last sent them
 
 function openLibrary() {
@@ -65,10 +66,11 @@ function headed(title, rating) {
 /** Which take the large number is of: those sung along to the original aren't counted, when there are others. */
 function whichTake(takes, take) {
   const after = takes.slice(takes.indexOf(take) + 1);
-  return !after.length ? "Latest take" : after.every((one) => one.sung_along) ? "Latest take on your own" : `Take ${take.number}`;
+  return !after.length ? "Latest take" : take.sung_along && after.every((one) => !one.sung_along) ? "Latest sung along" : after.every((one) => one.sung_along) ? "Latest take on your own" : `Take ${take.number}`;
 }
 
 function showOpening({ title, takes, rating }) {
+  if (kind === "along") rating = null;  // the list says how the latest sung alone rated
   const back = button("All songs", backToSongs);
   back.classList.add("back");
   library.replaceChildren(back, headed(title, takes && measure === "overall" ? rating : null), ...(takes && measure === "overall" && typeof rating === "number" ? [make("p", "\u00a0", "dim which")] : []), make("p", "", "dim"), ...(takes > 1 ? bones(1, "chart-bone") : []), ...bones(Math.min(takes, 8), "take-bone"));
@@ -188,7 +190,7 @@ const count = (number, thing) => `${number} ${thing}${number === 1 ? "" : "s"}`;
 function showSong() {
   if (onOriginal) return showOriginal();
   const { title, takes, lines: sung, original, unrated } = opened;
-  const back = button("All songs", backToSongs), latest = alone(takes).findLast((take) => typeof take[measure] === "number");
+  const back = button("All songs", backToSongs), latest = alone(ofKind(takes)).at(-1);
   back.classList.add("back");
   const left = make("p", unrated ? `${count(unrated, "take")} ${unrated === 1 ? "isn't" : "aren't"} rated yet.` : "", "dim doing");
   const parts = [back, headed(title, latest?.[measure]), ...(latest ? [make("p", whichTake(takes, latest), "dim which")] : []), left];
@@ -232,34 +234,53 @@ function showOriginal() {
 /** The takes sung alone: those sung along to the original aren't compared with them, unless there are only those. */
 const alone = (takes) => { const found = takes.filter((take) => !take.sung_along); return found.length ? found : takes; };
 
+/** Whether some were rated of each kind, sung alone and along: then either can be shown without the other. */
+const mixed = (takes) => new Set(takes.filter((take) => typeof take[measure] === "number").map((take) => take.sung_along)).size > 1;
+
+/** The takes rated, of the kind picked. */
+const ofKind = (takes) => takes.filter((take) => typeof take[measure] === "number" && (kind === "all" || !mixed(takes) || take.sung_along === (kind === "along")));
+
+/** Under the chart: which takes it shows. */
+function kindsShown() {
+  const row = make("div", undefined, "kinds");
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", "Takes on the graph");
+  for (const [key, name] of Object.entries(KINDS)) {
+    const choice = button(name, () => { kind = key; showSong(); library.querySelector(".kinds [aria-pressed=true]")?.focus({ preventScroll: true }); });
+    choice.setAttribute("aria-pressed", key === kind);
+    row.append(choice);
+  }
+  return row;
+}
+
 /** How the takes rated, first to latest: a line, with each take to point at, and those sung along apart from it. The takes
  * listed below say the same. */
 function charted(takes) {
-  const points = takes.filter((take) => take[measure] !== null && take[measure] !== undefined);
-  if (points.length < 2) return [];
+  const both = mixed(takes), points = ofKind(takes);
+  if (points.length < 2 && !both) return [];
   const scores = points.map((take) => take[measure]), lowest = Math.min(...scores), highest = Math.max(...scores);
   const middle = (lowest + highest) / 2, reach = Math.max(1.5, (highest - lowest) / 2);  // what's between them fills it, but a small change stays small
   const box = make("div", undefined, "charted");
   new ResizeObserver(([{ contentRect }]) => { if (contentRect.width) draw(contentRect.width); }).observe(box);
-  return [box, ...(alone(points).length < points.length ? [make("p", "◇ Sung along", "dim key")] : [])];
+  return [box, ...(both ? [kindsShown()] : [])];
 
   function draw(W) {
     const H = 150, left = 8, right = 8, top = 26, bottom = 14;
-    const x = (i) => left + (W - left - right) * i / (points.length - 1);
+    const x = (i) => (points.length > 1 ? left + (W - left - right) * i / (points.length - 1) : W / 2);
     const y = (score) => top + (H - top - bottom) * (0.5 - (score - middle) / (2 * reach));
     const lined = alone(points), latest = points.indexOf(lined[lined.length - 1]);
     const svg = drawn("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img", tabindex: 0,
-      "aria-label": `${MEASURES[measure]} of ${points.length} takes, from ${points[0][measure].toFixed(1)} to `
+      "aria-label": `${MEASURES[measure]} of ${count(points.length, "take")}, from ${points[0][measure].toFixed(1)} to `
         + `${points[points.length - 1][measure].toFixed(1)} out of 10` });
     svg.append(drawn("path", { class: "line", d: lined.map((take, i) => `${i ? "L" : "M"}${x(points.indexOf(take))} ${y(take[measure])}`).join("") }));
     const radius = Math.min(4, (W / points.length - 14) / 2);  // smaller where they'd touch
     const last = points.length - 1, best = points.indexOf(lined.reduce((b, take) => (take[measure] >= b[measure] ? take : b)));
     points.forEach((take, i) => {
       const [cx, cy] = [x(i), y(take[measure])];
-      if (!lined.includes(take)) svg.append(drawn("path", { d: `M${cx} ${cy - 6}l6 6l-6 6l-6 -6z`, class: "dot" }));
+      if (both && take.sung_along) svg.append(diamond(cx, cy, i === latest ? "last" : "dot", lined.includes(take) ? radius + 2 : 6));
       else if (radius > .8) svg.append(drawn("circle", { cx, cy, r: radius, class: "dot" }));
     });
-    svg.append(drawn("circle", { cx: x(latest), cy: y(points[latest][measure]), r: 6, class: "last" }));
+    if (!both || !points[latest].sung_along) svg.append(drawn("circle", { cx: x(latest), cy: y(points[latest][measure]), r: 6, class: "last" }));
     const named = (i, text, anchor) => svg.append(drawn("text", { x: anchor === "start" ? 2 : x(i), y: y(points[i][measure]) - 12, "text-anchor": anchor }, text));
     if (best !== 0 && best / last > .15) named(0, points[0][measure].toFixed(1), "start");
     if (best !== latest) named(best, `best ${points[best][measure].toFixed(1)}`, best ? "middle" : "start");
@@ -298,6 +319,8 @@ function charted(takes) {
     box.replaceChildren(svg, tip);
   }
 }
+
+const diamond = (x, y, className, r) => drawn("path", { d: `M${x} ${y - r}l${r} ${r}l${-r} ${r}l${-r} ${-r}z`, class: className });
 
 function drawn(tag, attributes, text) {
   const made = document.createElementNS("http://www.w3.org/2000/svg", tag);

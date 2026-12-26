@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.text.drawText
@@ -43,9 +45,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.lafarguem.zong.Zong
 import io.github.lafarguem.zong.library.Filed
+import io.github.lafarguem.zong.library.Kind
 import io.github.lafarguem.zong.library.Song
 import io.github.lafarguem.zong.library.Stage
 import io.github.lafarguem.zong.library.Take
@@ -132,7 +136,7 @@ import kotlinx.coroutines.launch
                 Back { places.song = null }
                 Text(song.title, Type.page)
                 Text(takes(song), Type.body, colors.dim, Modifier.padding(top = 6.dp))
-                Ratings(song, Modifier.padding(top = 28.dp)) { places.take = Shown.Filed(song.title, it.file) }
+                Ratings(song, places.kind, { places.kind = it }, Modifier.padding(top = 28.dp)) { places.take = Shown.Filed(song.title, it.file) }
                 if (song.canSing) Slab("Sing along", Modifier.fillMaxWidth().padding(top = 32.dp), colors.hot, app.recorder.now == null, Icons.Sing) {
                     app.singing.open(song.title)
                     places.singing = true
@@ -161,18 +165,21 @@ private fun takes(song: Song) = when (song.takes.size) { 0 -> "No takes yet"; 1 
 private fun which(song: Song, headline: Filed) = when {
     headline == song.takes.last() -> "Latest"
     song.takes.takeLastWhile { it != headline }.all(Filed::sungAlong) -> "Latest on your own"
+    song.takes.takeLastWhile { it != headline }.none(Filed::sungAlong) && headline.sungAlong -> "Latest sung along"
     else -> "Take ${headline.number}"
 }
 
 /** How it rates, beside how its takes did: a line, and those sung along apart from it. Touched, it says how the take nearest rated:
  * tapping that again opens it. */
-@Composable private fun Ratings(song: Song, modifier: Modifier, onOpen: (Filed) -> Unit) {
-    val rated = remember(song.takes) { song.takes.filter { it.rated.overall != null } }
+@Composable private fun Ratings(song: Song, kind: Kind, onKind: (Kind) -> Unit, modifier: Modifier, onOpen: (Filed) -> Unit) {
+    val every = remember(song.takes) { song.takes.filter { it.rated.overall != null } }
+    val mixed = Kind.mixed(every)
+    val rated = remember(every, kind) { kind.of(every) }
     var touched by remember(rated) { mutableStateOf<Filed?>(null) }
-    val headline = song.takes.lastOrNull { !it.sungAlong }?.takeIf { it in rated } ?: rated.lastOrNull() ?: return
-    val shown = headline.rated.overall!!
-    if (rated.size < 2) return Text(outOfTen(shown), Type.figure, modifier = modifier)
     val lined = rated.filterNot(Filed::sungAlong).ifEmpty { rated }
+    val headline = lined.lastOrNull() ?: return
+    val shown = headline.rated.overall!!
+    if (every.size < 2) return Text(outOfTen(shown), Type.figure, modifier = modifier)
     val (dim, hot, bg) = Triple(colors.dim, colors.hot, colors.bg)
     val (fg, rule) = colors.fg to colors.line
     val (written, said) = rememberTextMeasurer() to Type.strong.copy(color = colors.fg, fontFeatureSettings = "tnum")
@@ -180,41 +187,46 @@ private fun which(song: Song, headline: Filed) = when {
         val edge = 8.dp.toPx()
         return rated[((x - edge) / (size.width - 2 * edge) * (rated.size - 1)).roundToInt().coerceIn(rated.indices)]
     }
-    Row(modifier.fillMaxWidth(), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
-        Column {
-            Text(outOfTen(shown), Type.figure)
-            Text(which(song, headline), Type.small, colors.dim)
-            if (lined.size < rated.size) Text("◇ Sung along", Type.small, colors.dim)
-        }
-        Canvas(Modifier.weight(1f).height(128.dp).semantics { contentDescription = "Ratings" }.pointerInput(rated) { detectTapGestures { at -> nearest(at.x).let { if (it == touched) onOpen(it) else touched = it } } }
-            .pointerInput(rated) { detectHorizontalDragGestures { event, _ -> event.consume(); touched = nearest(event.position.x) } }) {
-            val (least, most) = rated.minOf { it.rated.overall!! } to rated.maxOf { it.rated.overall!! }
-            val reach = maxOf(1.5, (most - least) / 2)
-            val edge = 8.dp.toPx()
-            val top = 24.dp.toPx()  // what's said of the one touched is over them
-            fun place(take: Filed) = Offset(edge + (size.width - 2 * edge) * rated.indexOf(take) / (rated.size - 1),
-                ((size.height + top) / 2 - ((size.height - top) / 2 - edge) * (take.rated.overall!! - (least + most) / 2) / reach).toFloat())
-            touched?.let { take ->
-                val (x, score) = place(take).x to written.measure(outOfTen(take.rated.overall!!), said)
-                drawLine(rule, Offset(x, top), Offset(x, size.height), 2.dp.toPx())
-                drawText(score, topLeft = Offset((x - score.size.width / 2).coerceIn(0f, size.width - score.size.width), 0f))
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
+            Column {
+                Text(outOfTen(shown), Type.figure)
+                Text(which(song, headline), Type.small, colors.dim)
             }
-            val path = Path()
-            lined.map(::place).forEachIndexed { i, at -> if (i == 0) path.moveTo(at.x, at.y) else path.lineTo(at.x, at.y) }
-            drawPath(path, dim, style = Stroke(2.dp.toPx()))
-            for (take in rated) {
-                val at = place(take)
-                val thin = Stroke(2.dp.toPx())
-                if (take == lined.last()) drawCircle(hot, 6.dp.toPx(), at)
-                else if (take in lined) { if (rated.size <= 14) { drawCircle(bg, 4.dp.toPx(), at); drawCircle(dim, 4.dp.toPx(), at, style = thin) } }
-                else {
-                    val r = 6.dp.toPx()
-                    val diamond = Path().apply { moveTo(at.x, at.y - r); lineTo(at.x + r, at.y); lineTo(at.x, at.y + r); lineTo(at.x - r, at.y); close() }
-                    drawPath(diamond, bg)
-                    drawPath(diamond, dim, style = thin)
+            Canvas(Modifier.weight(1f).height(128.dp).semantics { contentDescription = "Ratings" }.pointerInput(rated) { detectTapGestures { at -> nearest(at.x).let { if (it == touched) onOpen(it) else touched = it } } }
+                .pointerInput(rated) { detectHorizontalDragGestures { event, _ -> event.consume(); touched = nearest(event.position.x) } }) {
+                val (least, most) = rated.minOf { it.rated.overall!! } to rated.maxOf { it.rated.overall!! }
+                val reach = maxOf(1.5, (most - least) / 2)
+                val edge = 8.dp.toPx()
+                val top = 24.dp.toPx()  // what's said of the one touched is over them
+                fun place(take: Filed) = Offset(if (rated.size == 1) size.width / 2 else edge + (size.width - 2 * edge) * rated.indexOf(take) / (rated.size - 1),
+                    ((size.height + top) / 2 - ((size.height - top) / 2 - edge) * (take.rated.overall!! - (least + most) / 2) / reach).toFloat())
+                touched?.let { take ->
+                    val (x, score) = place(take).x to written.measure(outOfTen(take.rated.overall!!), said)
+                    drawLine(rule, Offset(x, top), Offset(x, size.height), 2.dp.toPx())
+                    drawText(score, topLeft = Offset((x - score.size.width / 2).coerceIn(0f, size.width - score.size.width), 0f))
                 }
+                val path = Path()
+                lined.map(::place).forEachIndexed { i, at -> if (i == 0) path.moveTo(at.x, at.y) else path.lineTo(at.x, at.y) }
+                drawPath(path, dim, style = Stroke(2.dp.toPx()))
+                for (take in rated) {
+                    val at = place(take)
+                    val last = take == lined.last()
+                    if (mixed && take.sungAlong) {
+                        val r = 6.dp.toPx()
+                        val diamond = Path().apply { moveTo(at.x, at.y - r); lineTo(at.x + r, at.y); lineTo(at.x, at.y + r); lineTo(at.x - r, at.y); close() }
+                        drawPath(diamond, if (last) hot else bg)
+                        if (!last) drawPath(diamond, dim, style = Stroke(2.dp.toPx()))
+                    } else if (last) drawCircle(hot, 6.dp.toPx(), at)
+                    else if (rated.size <= 14) { drawCircle(bg, 4.dp.toPx(), at); drawCircle(dim, 4.dp.toPx(), at, style = Stroke(2.dp.toPx())) }
+                }
+                touched?.let { drawCircle(fg, 6.dp.toPx(), place(it)) }
             }
-            touched?.let { drawCircle(fg, 6.dp.toPx(), place(it)) }
+        }
+        if (mixed) Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.spacedBy(20.dp, Alignment.End)) {
+            for (one in Kind.entries) Box(Modifier.heightIn(min = 44.dp).tap { onKind(one) }.semantics { selected = one == kind }, Alignment.Center) {
+                Text(one.said, Type.small.copy(fontWeight = FontWeight(600)), if (one == kind) colors.fg else colors.dim)
+            }
         }
     }
 }

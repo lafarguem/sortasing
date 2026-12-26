@@ -33,6 +33,16 @@ class SongsTest {
         for (other in listOf("", "Demo", "2026-13-40 25:61", "2026-09-22")) assertNull(stamped(other))
     }
 
+    @Test fun `takes sung alone or along are picked apart only when there are both`() {
+        fun take(number: Int, along: Boolean) = Filed("$number", "Harbor Lights", number, "", along, Rated.from(JSONObject()))
+        val both = listOf(take(1, false), take(2, true), take(3, false))
+        assertEquals(listOf(1, 2, 3), Kind.All.of(both).map(Filed::number))
+        assertEquals(listOf(1, 3), Kind.Alone.of(both).map(Filed::number))
+        assertEquals(listOf(2), Kind.Along.of(both).map(Filed::number))
+        val alone = both.filterNot(Filed::sungAlong)
+        assertEquals(alone, Kind.Along.of(alone))
+    }
+
     @Test fun `a song that can't be read doesn't hide the others, and is got again`() {
         fromTheMac("Harbor Lights").resolve("takes.json").writeText("{\"takes\": []}")
         fromTheMac("Gravel Road").resolve("takes.json").writeText("{\"tak")
