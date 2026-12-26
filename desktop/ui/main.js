@@ -57,6 +57,42 @@ function button(text, pressed) {
   return made;
 }
 
+// What's picked among a few words is underlined. The line slides there from the one before, its echoes behind it, as the phone's
+// does over its icons. It's in the button itself, so it's under it wherever that goes.
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const SLIDE = "cubic-bezier(.3, .7, .2, 1)", BEHIND = [460, 340, 240];  // how long each takes, the red one last: it's in front
+
+/** Where the line of these words is, even on its way: for `underline`, once they've changed. */
+const underlined = (words) => [...words?.querySelectorAll(".under > i") || []].map((line) => line.getBoundingClientRect());
+
+/** Underlines the one that's picked, from where the line `was`. The words may be others than then, that say the same. */
+function underline(words, was = []) {
+  const on = words.querySelector("[aria-pressed=true], [aria-current]"), under = make("span", undefined, "under");
+  words.querySelector(".under")?.remove();
+  if (!on) return;
+  under.append(...BEHIND.map(() => make("i")));
+  on.append(under);
+  if (still.matches || !was.length || !was[0].width) return;
+  const { left, width } = under.getBoundingClientRect();
+  if (Math.abs(was[2].left - left) < 1 && Math.abs(was[2].width - width) < 1) return;
+  [...under.children].forEach((line, i) => line.animate(
+    [{ left: `${was[i].left - left}px`, width: `${was[i].width}px` }, { left: "0px", width: `${width}px` }], { duration: BEHIND[i], easing: SLIDE }));
+}
+
+/** Words to pick one from: what they're for, what each says, which is picked, and what picking one does. */
+function segments(label, options, now, pick, name = "segments") {
+  const row = make("div", undefined, name);
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", label);
+  for (const [key, text] of Object.entries(options)) {
+    const choice = button(text, () => pick(key));
+    choice.setAttribute("aria-pressed", key === now);
+    row.append(choice);
+  }
+  underline(row);
+  return row;
+}
+
 /** One that's pressed twice, for what can't be taken back at once: `sure` is what it says the second time. A double click is one
  * press, and it's as it was after a moment. */
 function twice(text, sure, act) {
@@ -603,10 +639,11 @@ function show(name, asked = {}) {
   sungTo = null;
   view = name;
   toast();
-  const under = name === "replay" || name === "sing" ? "library" : name;  // both are opened from a song
+  const tabs = $("tabs"), was = underlined(tabs), under = name === "replay" || name === "sing" ? "library" : name;  // both are opened from a song
   for (const tab of document.querySelectorAll("#tabs button")) {
     if (tab.dataset.tab === under) tab.setAttribute("aria-current", "page"); else tab.removeAttribute("aria-current");
   }
+  underline(tabs, was);
   for (const known of Object.keys(views)) $(`${known}-view`).hidden = known !== name;
   for (const playing of document.querySelectorAll("audio")) playing.pause();
   views[name].open(asked);
@@ -637,6 +674,7 @@ async function start() {
   try { await invoke("start"); } catch (e) { say(e); offer("Restart", start); }
 }
 
+underline($("tabs"));
 $("record").onclick = () => { hush(); send(recording ? "stop" : "record"); };
 $("strip-stop").onclick = stopTaking;
 $("strip-open").onclick = () => show(singingTake ? "sing" : "record");

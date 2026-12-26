@@ -197,15 +197,8 @@ function showSong() {
   const left = make("p", unrated ? `${count(unrated, "take")} ${unrated === 1 ? "isn't" : "aren't"} rated yet.` : "", "dim doing");
   const parts = [back, headed(title, latest?.[measure]), ...(latest ? [make("p", whichTake(takes, latest), "dim which")] : []), left];
   if (takes.length) {
-    const row = make("div", undefined, "row"), measures = make("div", undefined, "segments");
-    measures.setAttribute("role", "group");
-    measures.setAttribute("aria-label", "Show");
-    for (const [key, name] of Object.entries(MEASURES)) {
-      const choice = button(name, () => { measure = key; showSong(); });
-      choice.setAttribute("aria-pressed", key === measure);
-      measures.append(choice);
-    }
-    row.append(measures);
+    const row = make("div", undefined, "row");
+    row.append(segments("Show", MEASURES, measure, (key) => repicked(() => { measure = key; })));
     if (original?.contour) row.append(toSing(title));
     row.append(toOriginal(title, original));
     parts.push(...charted(takes), row, takesShown(takes), ...linesShown(sung));
@@ -214,6 +207,20 @@ function showSong() {
   }
   library.replaceChildren(...parts);
   showTake();
+}
+
+/** Shows the song again once something else is picked: what's under the words slides, the graph goes from one to the other, and
+ * the keyboard stays where it was. */
+function repicked(change) {
+  const groups = () => [...library.querySelectorAll(".segments, .kinds")];
+  const was = new Map(groups().map((group) => [group.className, underlined(group)]));
+  const on = document.activeElement?.closest(".segments, .kinds")?.className;
+  charting = graph;
+  change();
+  showSong();
+  charting = null;
+  for (const group of groups()) underline(group, was.get(group.className));
+  if (on) library.querySelector(`.${on} [aria-pressed=true]`)?.focus({ preventScroll: true });
 }
 
 /** The button to its original's page, which says what's going on there. */
@@ -240,33 +247,69 @@ const mixed = (takes) => new Set(takes.filter((take) => typeof take[measure] ===
 const ofKind = (takes) => takes.filter((take) => typeof take[measure] === "number" && (kind === "all" || !mixed(takes) || take.sung_along === (kind === "along")));
 
 /** Under the chart: which takes it shows. */
-function kindsShown() {
-  const row = make("div", undefined, "kinds");
-  row.setAttribute("role", "group");
-  row.setAttribute("aria-label", "Takes on the graph");
-  for (const [key, name] of Object.entries(KINDS)) {
-    const choice = button(name, () => { kind = key; showSong(); library.querySelector(".kinds [aria-pressed=true]")?.focus({ preventScroll: true }); });
-    choice.setAttribute("aria-pressed", key === kind);
-    row.append(choice);
-  }
-  return row;
+const kindsShown = () => segments("Takes on the graph", KINDS, kind, (key) => repicked(() => { kind = key; }), "kinds");
+
+let graph = null;  // where the graph has each take: a map from its file to [x, y]
+let charting = null;  // the same for the one it's to come from, as another is picked
+
+/** Where the graph `drawn` has a take, or would, on its line, had it shown it: between those before and after it that it has. */
+function placed(takes, drawn) {
+  const has = takes.map((take) => drawn.get(take.file));
+  return new Map(takes.map((take, i) => {
+    let before = i, after = i;
+    while (before >= 0 && !has[before]) before--;
+    while (after < takes.length && !has[after]) after++;
+    const a = has[before] || has[after], b = has[after] || a, share = after > before ? (i - before) / (after - before) : 0;
+    return [take.file, [a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share]];
+  }));
 }
 
 /** How the takes rated, first to latest: a line, with each take to point at, a diamond if it was sung along. The takes listed
  * below say the same. */
 function charted(takes) {
   const both = mixed(takes), points = ofKind(takes);
+  graph = null;
   if (points.length < 2 && !both) return [];
   const scores = points.map((take) => take[measure]), lowest = Math.min(...scores), highest = Math.max(...scores);
   const middle = (lowest + highest) / 2, reach = Math.max(1.5, (highest - lowest) / 2);  // what's between them fills it, but a small change stays small
-  const box = make("div", undefined, "charted");
-  new ResizeObserver(([{ contentRect }]) => { if (contentRect.width) draw(contentRect.width); }).observe(box);
+  const box = make("div", undefined, "charted"), from = charting;
+  let drawnAt = 0;
+  new ResizeObserver(([{ contentRect: { width } }]) => {
+    if (!width || width === drawnAt) return;
+    if (from?.size && !drawnAt && !still.matches) come(width); else draw(width);
+    drawnAt = width;
+  }).observe(box);
   return [box, ...(both ? [kindsShown()] : [])];
+
+  /** The graph there was becomes this one: a take on both goes from one place to the other, and one on either only leaves the line,
+   * or joins it. */
+  function come(W) {
+    draw(W);
+    const svg = box.querySelector("svg"), to = graph, all = takes.filter((take) => from.has(take.file) || to.has(take.file));
+    const [a, b] = [placed(all, from), placed(all, to)], line = svg.querySelector(".line"), whole = line.getAttribute("d"), began = performance.now();
+    const marks = [...svg.querySelectorAll("[data-file]")], words = [...svg.querySelectorAll("text")];
+    for (const word of words) word.animate([{ opacity: 0 }, { opacity: 0, offset: .5 }, { opacity: 1 }], CHANGE);
+    for (const mark of marks) if (!from.has(mark.dataset.file)) mark.animate([{ opacity: 0 }, { opacity: 1 }], CHANGE);
+    const step = (now) => {
+      if (!svg.isConnected) return;  // it's been drawn again
+      const share = Math.max(0, Math.min(1, (now - began) / CHANGE)), eased = 1 - (1 - share) ** 3;
+      const at = new Map(all.map(({ file }) => [file, a.get(file).map((value, i) => value + (b.get(file)[i] - value) * eased)]));
+      line.setAttribute("d", share < 1 ? all.map(({ file }, i) => `${i ? "L" : "M"}${at.get(file).join(" ")}`).join("") : whole);
+      for (const mark of marks) {
+        const [here, there] = [at.get(mark.dataset.file), to.get(mark.dataset.file)];
+        mark.setAttribute("transform", `translate(${here[0] - there[0]} ${here[1] - there[1]})`);
+      }
+      graph = share < 1 ? new Map([...at].filter(([file]) => to.has(file))) : to;  // it can be left on its way
+      if (share < 1) requestAnimationFrame(step);
+    };
+    step(began);
+  }
 
   function draw(W) {
     const H = 150, left = 8, right = 8, top = 26, bottom = 14;
     const x = (i) => (points.length > 1 ? left + (W - left - right) * i / (points.length - 1) : W / 2);
     const y = (score) => top + (H - top - bottom) * (0.5 - (score - middle) / (2 * reach));
+    graph = new Map(points.map((take, i) => [take.file, [x(i), y(take[measure])]]));
     const svg = drawn("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img", tabindex: 0,
       "aria-label": `${MEASURES[measure]} of ${count(points.length, "take")}, from ${points[0][measure].toFixed(1)} to `
         + `${points[points.length - 1][measure].toFixed(1)} out of 10` });
@@ -275,11 +318,14 @@ function charted(takes) {
     const last = points.length - 1, best = points.reduce((b, take, i) => (take[measure] >= points[b][measure] ? i : b), 0);
     const shape = (i, r) => (both && points[i].sung_along ? diamond : circle)(x(i), y(points[i][measure]), r);
     points.forEach((take, i) => {
-      if (i === last) svg.append(drawn("path", { d: shape(i, 6), class: "last" }));
-      else if (radius > .8 || (both && take.sung_along)) svg.append(drawn("path", { d: shape(i, Math.max(radius, 1)), class: "dot" }));
+      if (i === last) svg.append(drawn("path", { d: shape(i, 6), class: "last", "data-file": take.file }));
+      else if (radius > .8 || (both && take.sung_along)) svg.append(drawn("path", { d: shape(i, Math.max(radius, 1)), class: "dot", "data-file": take.file }));
     });
-    const named = (i, text, anchor) => svg.append(drawn("text", { x: anchor === "start" ? 2 : x(i), y: y(points[i][measure]) - 12, "text-anchor": anchor }, text));
-    if (best !== 0 && best / last > .15) named(0, points[0][measure].toFixed(1), "start");
+    const named = (i, text, anchor, off = -12) => svg.append(drawn("text", { x: anchor === "start" ? 2 : x(i), y: y(points[i][measure]) + off, "text-anchor": anchor }, text));
+    if (best !== 0 && best / last > .15) {
+      const climbs = (y(points[0][measure]) - y(points[1][measure])) / (x(1) - x(0)) > .45;  // the line would go through it
+      named(0, points[0][measure].toFixed(1), "start", climbs ? 20 : -12);
+    }
     if (best !== last) named(best, `best ${points[best][measure].toFixed(1)}`, best ? "middle" : "start");
     const cross = drawn("line", { y1: top, y2: H - bottom, class: "cross", visibility: "hidden" });
     const ring = drawn("path", { class: "dot", visibility: "hidden" });
@@ -317,6 +363,7 @@ function charted(takes) {
   }
 }
 
+const CHANGE = 340;  // how long the graph takes to become another, in ms
 const circle = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
 /** One that looks as large as a circle of that radius. */
 const diamond = (x, y, r) => { const R = r * 1.3; return `M${x} ${y - R}l${R} ${R}l${-R} ${R}l${-R} ${-R}z`; };
