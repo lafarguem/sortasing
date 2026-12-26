@@ -11,7 +11,7 @@ from zong.listener import Listener
 
 BEST_YET = "your best take yet!"
 UNRATED = "Not enough singing or strumming to rate this take."
-ON_THE_SCALE = "Too few lines of this take matched the reference, so its pitch is rated against the scale."
+ON_THE_SCALE = "Too few lines of this take matched the original, so its pitch is rated against the scale."
 ALL_CLOSE = f"No line strays {melody.FAR_CENTS}¢ or more from the melody."
 
 
@@ -79,7 +79,7 @@ def rate_all(songs: Library, song: str, listener: Listener,
 
     if reference is None:
         return takes, ratings(), None
-    with listener.step("Comparing your takes with the reference melody…"):
+    with listener.step("Comparing your takes with the original's melody…"):
         return takes, ratings(), reference
 
 

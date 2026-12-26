@@ -285,7 +285,7 @@ def replay_notes(shown: "replay.Replay") -> list[str]:
     notes = []
     away = lambda semitones: f"{melody._semitones(abs(semitones))} {'under' if semitones < 0 else 'over'}"  # noqa: E731
     if shown.key:
-        notes.append(f"Your instrument plays {away(shown.key)} the reference, so the melody was shifted to match.")
+        notes.append(f"Your instrument plays {away(shown.key)} the original, so the melody was shifted to match.")
     if shown.apart:
         notes.append(f"You sing the melody about {away(shown.apart)} where your instrument plays it, so it's "
                      "drawn where you sing it.")

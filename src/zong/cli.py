@@ -65,14 +65,14 @@ class Terminal(Listener):
                       + (f" (take {filed.number} of {filed.count})" if filed.number else ""))
         if filed.count == 1 and not filed.has_reference:
             how = "it can find the original on YouTube" if youtube.available() else "give it a recording of the original"
-            console.print(f"[dim]To rate your pitch against the original's melody: zong reference "
+            console.print(f"[dim]To rate your pitch against the original's melody: zong original "
                           f"{escape(shlex.quote(filed.song))} ({how}).[/dim]")
         if filed.rated:
             _take_report(filed.rated, filed.earlier, config.load().references(), filed.reference)
 
     def outdated_reference(self, song: str, reference: lib.Reference) -> None:
-        console.print(f"[yellow]The reference melody of “{escape(song)}” was analyzed by an older version of "
-                      f"Zong, so it's rated against its scale. Set it again: zong reference "
+        console.print(f"[yellow]The original of “{escape(song)}” was analyzed by an older version of "
+                      f"Zong, so it's rated against its scale. Set it again: zong original "
                       f"{escape(shlex.quote(song))} {escape(shlex.quote(reference.file))}[/yellow]")  # a file or a link
 
     def filing_sent(self, recorded: datetime) -> None:
@@ -160,7 +160,7 @@ def init():
     console.print("\n[bold]4. How should takes be rated?[/bold]")
     console.print(f"  Pitch:  10/10 at {settings.pitch_best_cents:g}¢ off or closer, 0/10 at {settings.pitch_worst_cents:g}¢ "
                   "(100¢ = a semitone; notes picked at random land around 38¢)")
-    console.print(f"          against a song's reference melody (zong reference): 10/10 at {settings.melody_best_cents:g}¢ "
+    console.print(f"          against its original (zong original): 10/10 at {settings.melody_best_cents:g}¢ "
                   f"off or closer, 0/10 at {settings.melody_worst_cents:g}¢")
     console.print(f"  Timing: 10/10 at ±{settings.timing_best_percent:g}% tempo wobble or steadier, "
                   f"0/10 at ±{settings.timing_worst_percent:g}%")
@@ -173,7 +173,7 @@ def init():
         settings.pitch_best_cents, settings.pitch_worst_cents = _ask_range(
             "Pitch, in cents off the true note", settings.pitch_best_cents, settings.pitch_worst_cents, limit=50)
         settings.melody_best_cents, settings.melody_worst_cents = _ask_range(
-            "Pitch against a reference melody, in cents off it", settings.melody_best_cents,
+            "Pitch against the original's melody, in cents off it", settings.melody_best_cents,
             settings.melody_worst_cents, limit=MELODY_LIMIT)
         settings.timing_best_percent, settings.timing_worst_percent = _ask_range(
             "Timing, in ± % tempo wobble", settings.timing_best_percent, settings.timing_worst_percent, limit=15)
@@ -360,7 +360,7 @@ def list_songs(
         return
 
     marked = {song for song in catalog if songs.has_reference(song)}
-    table = Table("Song", "Takes", "First", "Latest", *(["Reference"] if marked else []))
+    table = Table("Song", "Takes", "First", "Latest", *(["Original"] if marked else []))
     for song, takes in catalog.items():
         table.add_row(escape(song), str(len(takes)), *((_when(takes[0]), _when(takes[-1])) if takes else ("", "")),
                       *(["✓" if song in marked else ""] if marked else []))
@@ -435,7 +435,7 @@ def replay_take(
                                       show_default=False)] = 0,
     library: LibraryOpt = None,
 ):
-    """Replay a take over its song's melody: a page on this Mac plays the take, the melody of the song's reference
+    """Replay a take over its song's melody: a page on this Mac plays the take, the melody of the song's original
     scrolls by as you sang it, with its words, and what you sang is drawn over it, as when singing along."""
     import webbrowser
 
@@ -443,14 +443,14 @@ def replay_take(
 
     songs = _existing_library(library, config.load())
     song = _find_song(songs, " ".join(name))  # quoted or not
-    again = f"zong reference {shlex.quote(song)}"
+    again = f"zong original {shlex.quote(song)}"
     reference = feedback.reference_of(songs, song, terminal)
     if reference is None:
         if not songs.has_reference(song):
-            console.print(f"“{escape(song)}” has no reference melody to replay a take over. Set one: {escape(again)}")
+            console.print(f"“{escape(song)}” has no original to replay a take over. Set one: {escape(again)}")
         raise typer.Exit(1)
     if not reference.contour:
-        console.print(f"The reference of “{escape(song)}” was set before Zong kept its melody all through "
+        console.print(f"The original of “{escape(song)}” was set before Zong kept its melody all through "
                       f"(v0.9). Set it again: {escape(again)} --search, or with the recording.")
         raise typer.Exit(1)
     takes = songs.takes_of(song, melody=True)
@@ -524,7 +524,7 @@ def progress(
     name: Annotated[list[str], typer.Argument(help="The song; part of its name is enough.", show_default=False)],
     take: TakeOpt = None,
     lines: Annotated[bool, typer.Option("--lines", help="How each line of the song went in your latest takes, "
-                                                        "against its reference melody.")] = False,
+                                                        "against its original's melody.")] = False,
     library: LibraryOpt = None,
 ):
     """Rate every take of a song, from first to latest; or show one take, or each line, in detail."""
@@ -582,7 +582,7 @@ def progress(
             _lines_summary(song, [c for _, _, c in compared], reference)
         console.print()
     if reference:
-        console.print("[dim]Pitch: “off” is how far your lines typically are from the reference melody, either way "
+        console.print("[dim]Pitch: “off” is how far your lines typically are from the original's melody, either way "
                       "(that's what's rated), and “under” or “over” where they typically sit, in cents (100¢ = a "
                       "semitone). Timing: how steady your tempo is. Scores are out of 10.[/dim]")
     else:
@@ -600,7 +600,7 @@ def _check_take(song: str, number: int, count: int) -> None:
 
 
 def _show_take(songs: Library, song: str, number: int, references: zong_core.Marks) -> None:
-    """One take's rating, and what stands out against the song's reference melody if it has one."""
+    """One take's rating, and what stands out against the song's original if it has one."""
     reference = feedback.reference_of(songs, song, terminal)
     takes = songs.takes_of(song, melody=reference is not None)
     _check_take(song, number, len(takes))
@@ -665,25 +665,25 @@ def _melody_score(cents: float, references: zong_core.Marks) -> float:
 
 
 def _song_compared(songs: Library, song: str) -> tuple[list[tuple[int, Take, melody.Comparison]], lib.Reference]:
-    """The song's latest takes compared with its reference melody (see feedback.compared()), and the reference. Says why
+    """The song's latest takes compared with its original's melody (see feedback.compared()), and that original. Says why
     and stops when there are none."""
     if not songs.has_reference(song):
-        console.print(f"“{escape(song)}” has no reference recording, so there's no melody to follow its lines "
-                      f"against. Give it one: zong reference {escape(shlex.quote(song))}")
+        console.print(f"“{escape(song)}” has no original, so there's no melody to follow its lines "
+                      f"against. Give it one: zong original {escape(shlex.quote(song))}")
         raise typer.Exit(1)
     takes, ratings, reference = _rate_all(songs, song)
     if reference is None:  # analyzed by an older version: _reference() said to set it again
         raise typer.Exit(1)
     compared = feedback.compared(takes, ratings)
     if not compared:
-        console.print(f"None of the takes of “{escape(song)}” could be compared with its reference melody: too few "
+        console.print(f"None of the takes of “{escape(song)}” could be compared with its original's melody: too few "
                       "of their lines matched it.")
         raise typer.Exit(1)
     return compared, reference
 
 
 def _show_lines(songs: Library, song: str, references: zong_core.Marks) -> None:
-    """How each of the song's lines went in the latest takes compared with its reference melody."""
+    """How each of the song's lines went in the latest takes compared with its original's melody."""
     compared, reference = _song_compared(songs, song)
     histories = melody.history([c for _, _, c in compared], reference.melody)
     off = {id(h) for h in melody.often_off(histories, most=len(histories))}
@@ -707,15 +707,16 @@ def _show_lines(songs: Library, song: str, references: zong_core.Marks) -> None:
                   "is, oldest first (· where it wasn't sung, or not heard).[/dim]")
 
 
+@app.command("reference", hidden=True)  # what it was called until v0.17
 @app.command()
-def reference(
+def original(
     targets: Annotated[list[str] | None, typer.Argument(
         metavar="[RECORDING] [SONG]", show_default=False,
         help="A recording of one of your songs (e.g. the original), or a link to one (YouTube…), and the song (part "
              "of its name is enough). Give only the recording and the song is recognized; only the song, and it says "
              "what it's rated against (and offers to look for the original).")] = None,
-    search: Annotated[bool, typer.Option("--search", help="Look for the original on YouTube, even if the song has a "
-                                                          "reference already. Needs yt-dlp: brew install yt-dlp")] = False,
+    search: Annotated[bool, typer.Option("--search", help="Look for the original on YouTube, even if the song has "
+                                                          "one already. Needs yt-dlp: brew install yt-dlp")] = False,
     remove: Annotated[bool, typer.Option("--remove", help="Rate the song against its scale again.")] = False,
     tab: Annotated[Path | None, typer.Option(
         "--tab", metavar="FILE", show_default=False,
@@ -732,10 +733,10 @@ def reference(
                                                           "again.")] = False,
     new: Annotated[bool, typer.Option(
         "--new", help="Add the song named, to learn it before recording a take of it: a take is then recognized by its "
-                      "reference's lyrics.")] = False,
+                      "original's lyrics.")] = False,
     batch: Annotated[bool, typer.Option(
-        "--batch", help="Several songs in one go, each named on its own (quoted), or else all those without a "
-                        "reference: you pick each one's original on YouTube first, then each is downloaded and "
+        "--batch", help="Several songs in one go, each named on its own (quoted), or else all those without an "
+                        "original: you pick each one's on YouTube first, then each is downloaded and "
                         "followed, its lyrics got from Genius and its tab from Songsterr, without asking again.")] = False,
     library: LibraryOpt = None,
     language: LanguageOpt = None,
@@ -766,17 +767,17 @@ def reference(
     songs = Library(library or Path(settings.library)) if new else _existing_library(library, settings)
     if new:
         if remove or no_tab or not name:
-            console.print("--new adds a song: name it, e.g. zong reference --new 'Harbor Lights'")
+            console.print("--new adds a song: name it, e.g. zong original --new 'Harbor Lights'")
             raise typer.Exit(1)
         return _new_song(songs, name, recording, link, tab, songsterr, track, language, settings)
     song = _find_song(songs, name) if name else None
     if song is None and not (recording or link):
-        console.print("Name the song, e.g. zong reference harbor --remove")
+        console.print("Name the song, e.g. zong original harbor --remove")
         raise typer.Exit(1)
     if remove:
         had = songs.remove_reference(song)
         console.print(f"“{escape(song)}” is rated against its scale again." if had
-                      else f"“{escape(song)}” has no reference melody.")
+                      else f"“{escape(song)}” has no original.")
         return
     if sum(map(bool, (tab, songsterr, no_tab))) > 1:
         console.print("Give one of --tab, --songsterr and --no-tab.")
@@ -799,9 +800,9 @@ def reference(
                 console.print(f"[dim]Singing along shows its lyrics from {escape(current.lyrics['from'])}[/dim]",
                               soft_wrap=True)
             return
-        console.print(f"“{escape(song)}” has no reference recording, so it's rated against its scale.")
+        console.print(f"“{escape(song)}” has no original, so it's rated against its scale.")
         if not youtube.available():
-            console.print(f"To rate it against the melody of the original: zong reference {escape(shlex.quote(song))} "
+            console.print(f"To rate it against the original's melody: zong original {escape(shlex.quote(song))} "
                           "<recording>. Or install yt-dlp (brew install yt-dlp), to find the original on YouTube.")
             return
         if not Confirm.ask("Look for the original on YouTube?", default=True):
@@ -811,7 +812,7 @@ def reference(
         console.print("Getting a recording from YouTube needs yt-dlp: brew install yt-dlp")
         raise typer.Exit(1)
     if not songs.songs():
-        console.print("You have no songs yet. To add one before recording a take of it: zong reference --new <song>")
+        console.print("You have no songs yet. To add one before recording a take of it: zong original --new <song>")
         raise typer.Exit(1)
 
     song = _set_reference(songs, song, recording, link, search, language, settings)
@@ -821,7 +822,7 @@ def reference(
 
 def _set_reference(songs: Library, song: str | None, recording: Path | None, link: str | None, search: bool,
                    language: str | None, settings: config.Config) -> str | None:
-    """Follows the recording, or the link's, or the one you pick on YouTube, and keeps it as the song's reference (of the
+    """Follows the recording, or the link's, or the one you pick on YouTube, and keeps it as the song's original (of the
     one it's recognized as, if none is named). The song, or None if you changed your mind."""
     with tempfile.TemporaryDirectory(prefix="zong-") as scratch:  # a download is deleted once it's analyzed
         title = None
@@ -851,7 +852,7 @@ def _set_reference(songs: Library, song: str | None, recording: Path | None, lin
 
 def _new_song(songs: Library, name: str, recording: Path | None, link: str | None, tab: Path | None, songsterr: bool,
               track: str | None, language: str | None, settings: config.Config) -> None:
-    """`zong reference --new`: adds the song, unless its reference isn't set in the end."""
+    """`zong original --new`: adds the song, unless its original isn't set in the end."""
     if not recording and not youtube.available():
         console.print("Getting a recording from YouTube needs yt-dlp: brew install yt-dlp")
         raise typer.Exit(1)
@@ -859,7 +860,7 @@ def _new_song(songs: Library, name: str, recording: Path | None, link: str | Non
         console.print(f"There's no tab at {escape(str(tab))}.")
         raise typer.Exit(1)
     if there := songs.find_song(name):
-        console.print(f"You already have “{escape(there)}”. To set its reference: zong reference {escape(shlex.quote(there))} "
+        console.print(f"You already have “{escape(there)}”. To set its original: zong original {escape(shlex.quote(there))} "
                       "--search")
         raise typer.Exit(1)
     try:
@@ -877,7 +878,7 @@ def _new_song(songs: Library, name: str, recording: Path | None, link: str | Non
 
 
 def _batch_references(names: list[str], library: Path | None, language: str | None) -> None:
-    """`zong reference --batch`: the songs named (each one argument), or all without a reference. Every question is
+    """`zong original --batch`: the songs named (each one argument), or all without an original. Every question is
     asked first (which video is each one's original), then each is downloaded, followed and kept, with its lyrics
     from Genius and its tab from Songsterr, unattended. A song that fails is said so, and the others go on."""
     settings = _settings()
@@ -888,8 +889,8 @@ def _batch_references(names: list[str], library: Path | None, language: str | No
     wanted = list(dict.fromkeys(_find_song(songs, name) for name in names)) if names \
         else [song for song in songs.songs() if not songs.has_reference(song)]
     if not wanted:
-        console.print("All your songs have a reference. Name the ones to set again: "
-                      "zong reference --batch 'Song one' 'Song two'")
+        console.print("All your songs have an original. Name the ones to set again: "
+                      "zong original --batch 'Song one' 'Song two'")
         return
     console.print(f"Pick the original of each of {len(wanted)} song{'s' if len(wanted) > 1 else ''}; then they're "
                   "got and followed one after another, without asking again.")
@@ -922,7 +923,7 @@ def _batch_references(names: list[str], library: Path | None, language: str | No
                 continue
         if refs.sings_something_else(songs, song, sung)[0]:
             console.print(f"[yellow]Its lyrics hardly match your takes of “{escape(song)}”: it isn't kept.[/yellow] "
-                          f"To keep it anyway: zong reference {escape(shlex.quote(song))} {escape(link)}")
+                          f"To keep it anyway: zong original {escape(shlex.quote(song))} {escape(link)}")
             failed.append(song)
             continue
         refs.keep(songs, song, sung, contour, stems, link, title or link, title, settings.genius_token, terminal)
@@ -930,18 +931,18 @@ def _batch_references(names: list[str], library: Path | None, language: str | No
         if not _tab_from_songsterr(songs, song, songs.reference(song).contour, wait=False):
             untabbed.append(song)
     console.rule()
-    console.print(f"[green]✓[/green] {len(done)} of {len(wanted)} songs now have a reference."
-                  if done else "No reference was set.")
+    console.print(f"[green]✓[/green] {len(done)} of {len(wanted)} songs now have an original."
+                  if done else "No original was set.")
     if failed:
         console.print(f"[red]Not set:[/red] {escape(', '.join(failed))}")
     if untabbed:
         console.print("Songsterr had no tab that fits for "
                       + ", ".join(f"“{escape(song)}”" for song in untabbed)
-                      + ": pick one yourself with zong reference <song> --songsterr")
+                      + ": pick one yourself with zong original <song> --songsterr")
 
 
 def _set_tab(songs: Library, song: str, file: Path | Literal["songsterr"] | None, track: str | None = None) -> None:
-    """Lays a tab's melody over the song's reference recording, to sing along to its notes: a Guitar Pro file's, or
+    """Lays a tab's melody over the song's original, to sing along to its notes: a Guitar Pro file's, or
     one from Songsterr; None goes back to the melody heard in the recording. `track`: only its tracks with that in
     their name."""
     from zong import tab as tabs
@@ -956,8 +957,8 @@ def _set_tab(songs: Library, song: str, file: Path | Literal["songsterr"] | None
             console.print(f"“{escape(song)}” has no tab.")
         return
     if not (current and current.contour):
-        console.print(f"A tab is laid over the song's reference recording, and “{escape(song)}” has none kept: set it "
-                      f"first, with zong reference {escape(shlex.quote(song))} --search, or with the recording.")
+        console.print(f"A tab is laid over the song's original, and “{escape(song)}” has none kept: set it "
+                      f"first, with zong original {escape(shlex.quote(song))} --search, or with the recording.")
         raise typer.Exit(1)
     if file == "songsterr":
         _tab_from_songsterr(songs, song, current.contour, track)
@@ -1012,7 +1013,7 @@ def _tab_from_songsterr(songs: Library, song: str, contour: list, track: str | N
         server = songsterr.Waiting(songsterr.PORT, songsterr.page(song, query), received)
     except OSError as e:
         console.print(f"[red]Can't wait for a tab on port {songsterr.PORT}: {escape(e.strerror or str(e))}.[/red] "
-                      "Is another zong reference --songsterr waiting?")
+                      "Is another zong original --songsterr waiting?")
         raise typer.Exit(1)
     local = f"http://127.0.0.1:{songsterr.PORT}/"
     console.print(f"Open the tab of “{escape(song)}” on songsterr.com, and click the [bold]To Zong[/bold] bookmark "
@@ -1089,7 +1090,7 @@ def _follow_melody(recording: Path, name: str, language: str | None) -> tuple[me
 
 
 def _reference_for(lines: list[str], named: str | None, songs: Library) -> str | None:
-    """Which of your songs a reference recording is of, going by its lyrics: the one named, unless its lyrics
+    """Which of your songs a recording is the original of, going by its lyrics: the one named, unless its lyrics
     don't match your takes of it and you'd rather not; else the one they match, if you agree; else the one
     you say. None if you change your mind."""
     ranked = songs.match(lines)
@@ -1134,7 +1135,7 @@ def serve(
 ):
     """Record from your phone: open the page this puts up on your Wi-Fi. Each take you record there is sent here and
     filed, and the page shows how it rated (and asks which song it is, when that isn't clear). It can also play a
-    song's reference recording to sing along to, your pitch drawn over its melody, replay a take over that melody
+    song's original to sing along to, your pitch drawn over its melody, replay a take over that melody
     as `zong replay` does, and tune your guitar, as `zong tune` does."""
     settings = _settings()
     songs = Library(library or Path(settings.library), settings.take_format)
@@ -1191,13 +1192,13 @@ def serve(
     console.print("[dim]Tune, on the page, tunes your guitar, as zong tune does: in standard, drop D and other "
                   "tunings.[/dim]")
     if sing.titles:
-        console.print("[dim]Sing, on the page, plays a song's reference recording in your headphones, and draws your "
+        console.print("[dim]Sing, on the page, plays a song's original in your headphones, and draws your "
                       "pitch over its melody as you sing along.[/dim]")
         console.print("[dim]Replay, on the page, plays one of your takes of those songs, with what you sang drawn "
                       "over the melody.[/dim]")
     elif any(songs.has_reference(s) for s in songs.songs()):
-        console.print("[dim]To sing along to a song on the page, set its reference again (zong reference <song> "
-                      "--search, or with the recording): references set before v0.9 kept the melody's notes, not "
+        console.print("[dim]To sing along to a song on the page, set its original again (zong original <song> "
+                      "--search, or with the recording): originals set before v0.9 kept the melody's notes, not "
                       "the recording.[/dim]")
     try:
         server.serve_forever()
@@ -1279,7 +1280,7 @@ def _find_song(songs: Library, name: str) -> str:
 
 def _take_report(rated: Rated, earlier: list[Rated], references: zong_core.Marks,
                  reference: lib.Reference | None) -> None:
-    """A take's rating, then its pitch in detail and what stands out against the song's reference melody: what
+    """A take's rating, then its pitch in detail and what stands out against the song's original: what
     `zong rec` and `zong add` say once a take is filed, and what `zong progress --take` shows."""
     overall, details, compared = feedback.rating_parts(rated, earlier, references, pitch_figures=False)
     if overall is None:
@@ -1397,7 +1398,7 @@ def _pick_device(current: str | None) -> str | None:
 
 def _offer_move(old: Path, new: Path) -> None:
     """When the library changes folder, offer to move what's in the old one: left there, Zong no longer sees
-    it. Everything goes, hidden files too (each song's reference, takes waiting to be filed)."""
+    it. Everything goes, hidden files too (each song's original, takes waiting to be filed)."""
     if not old.is_dir() or old.resolve() == new.resolve():
         return
     if not lib.contents(old):
@@ -1492,10 +1493,10 @@ def _slide_references(settings: config.Config) -> None:
                                        s.pitch_worst_cents - 1, 1, cents, lambda v: pitch(v, s.pitch_worst_cents))
     s.pitch_worst_cents = widgets.slide(console, "  Pitch scores 0/10 from", s.pitch_worst_cents, s.pitch_best_cents + 1,
                                         50, 1, cents, lambda v: pitch(s.pitch_best_cents, v))
-    s.melody_best_cents = widgets.slide(console, "  Against a reference melody, pitch scores 10/10 within",
+    s.melody_best_cents = widgets.slide(console, "  Against the original's melody, pitch scores 10/10 within",
                                         s.melody_best_cents, 0, s.melody_worst_cents - 5, 1, cents,
                                         lambda v: on_melody(v, s.melody_worst_cents))
-    s.melody_worst_cents = widgets.slide(console, "  Against a reference melody, pitch scores 0/10 from",
+    s.melody_worst_cents = widgets.slide(console, "  Against the original's melody, pitch scores 0/10 from",
                                          s.melody_worst_cents, s.melody_best_cents + 5, MELODY_LIMIT, 5, cents,
                                          lambda v: on_melody(s.melody_best_cents, v))
     s.timing_best_percent = widgets.slide(console, "  Timing scores 10/10 within", s.timing_best_percent, 0,

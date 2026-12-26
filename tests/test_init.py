@@ -98,7 +98,7 @@ def test_the_melodys_reference_points_can_be_changed(setup, tmp_path):
     # Up to two semitones (200¢) for 0/10.
     result = setup(str(tmp_path), "", "", "y", "", "", "10", "300", "10", "60", "", "", "", tokens=[""])
     assert result.exit_code == 0, result.output
-    assert "Pitch against a reference melody" in text(result) and "at most 200" in text(result)
+    assert "Pitch against the original's melody" in text(result) and "at most 200" in text(result)
     references = config.load().references()
     assert (references.melody_best_cents, references.melody_worst_cents) == (10, 60)
     assert (references.pitch_best_cents, references.pitch_worst_cents) == (12, 38)

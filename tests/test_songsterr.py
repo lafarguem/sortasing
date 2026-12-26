@@ -246,7 +246,7 @@ def test_shed_reference_gets_a_tab_from_songsterr(harbor, monkeypatch):
     monkeypatch.setattr(songsterr, "download", lambda tab: next(sent))
     monkeypatch.setattr("webbrowser.open", lambda url: True)
 
-    result = harbor("reference", "harbor", "--songsterr")
+    result = harbor("original", "harbor", "--songsterr")
     assert result.exit_code == 0, result.output
     assert said[0][0] is False and "No track of Songsterr's tab of “Other”" in said[0][1]
     assert said[1][0] is True and said[1][1].startswith("✓ Singing along to “Harbor Lights”")
@@ -258,7 +258,7 @@ def test_shed_reference_gets_a_tab_from_songsterr(harbor, monkeypatch):
     reference = harbor.library.reference("Harbor Lights")
     assert reference.tab["file"] == SENT["url"] and reference.tab["notes"][0] == pytest.approx([2.0, 2.5, -12.0], abs=0.08)
 
-    assert harbor("reference", "harbor", "--songsterr", "--no-tab").exit_code == 1
+    assert harbor("original", "harbor", "--songsterr", "--no-tab").exit_code == 1
 
 
 LYRICS = [{"line": 1, "offset": 2, "text": "Har-bor lights are low+now\nand I'm go- ing home to-night ex-tra words"},
@@ -339,7 +339,7 @@ def test_shed_reference_asks_songsterr_before_the_bookmark_and_times_the_lyrics_
     monkeypatch.setattr(songsterr, "download", lambda tab: [(voice_track(0, "Singer"), singer)])
     monkeypatch.setattr(songsterr, "Waiting", None)  # the bookmark isn't waited for
 
-    result = harbor("reference", "harbor", "--songsterr")
+    result = harbor("original", "harbor", "--songsterr")
     assert result.exit_code == 0, result.output
     assert "Singing along to “Harbor Lights” now follows" in text(result) and "Pick the tab" not in text(result)
     reference = harbor.library.reference("Harbor Lights")
@@ -351,7 +351,7 @@ def test_shed_reference_asks_songsterr_before_the_bookmark_and_times_the_lyrics_
     long = next(w for w in timed if len(w[0]) > 3)  # written on two notes: lit up in two parts
     assert [letters for letters, _ in long[3]] == [2, len(long[0])] and long[3][0][1] == long[1] < long[3][1][1]
 
-    harbor("reference", "harbor", "--no-tab")  # without the tab, by the words heard again
+    harbor("original", "harbor", "--no-tab")  # without the tab, by the words heard again
     assert all(len(w) == 3 for line in references.to_sing_along(harbor.library, "Harbor Lights").lines for w in line["words"])
 
 

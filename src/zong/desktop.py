@@ -177,7 +177,7 @@ class Window(Listener):
         self._say("done", text="Take deleted.")
 
     def outdated_reference(self, song: str, reference: lib.Reference) -> None:
-        self._say("note", text=f"The reference of “{song}” is from an older version of Zong. Set it again to "
+        self._say("note", text=f"The original of “{song}” is from an older version of Zong. Set it again to "
                                "rate your takes against its melody.")
 
 
@@ -476,7 +476,7 @@ class App:
 
     def _remove_song(self, title: str) -> None:
         if title in self._referring:
-            return self.say("error", text="Its reference is still being set. Try again once that's done.")
+            return self.say("error", text="Its original is still being set. Try again once that's done.")
         if not self.songs.remove_song(title):
             self.say("error", text="Only songs with no takes can be removed here. Use Finder for the others.")
         self._songs()
@@ -656,7 +656,7 @@ class App:
         try:
             reference = self.songs.reference(title)
             if not (reference and reference.contour):
-                raise _Failed("Set the reference first, then add a tab.")
+                raise _Failed("Set the original first, then add a tab.")
             source = reference.tab["file"] if track and reference.tab else None
             if source and (tab_id := songsterr.song_id(source)):
                 with listener.step("Getting the tab from Songsterr…"):
@@ -686,7 +686,7 @@ class App:
             self._stop_waiting(self._waiting[0])
         listener, reference = Referring(self.say, title), self.songs.reference(title)
         if not (reference and reference.contour):
-            return self._unset(title, "Set the reference first, then add a tab.")
+            return self._unset(title, "Set the original first, then add a tab.")
 
         def received(sent) -> tuple[bool, str]:
             try:
@@ -729,7 +729,7 @@ class App:
 
     def _remove_reference(self, title: str) -> None:
         self.songs.remove_reference(title)
-        self._set(title, "Reference removed.")
+        self._set(title, "Original removed.")
 
     def _remove_tab(self, title: str) -> None:
         if (reference := self.songs.reference(title)) and reference.tab:
@@ -922,7 +922,7 @@ class App:
         if self._recording and self._recording.is_alive() or any(
                 take["status"] in ("short", "waiting", "filing", "question", "unsure") for take in self.session.takes()
                 ) or self._adding or self._referring or self._server and self._server.sing.recording:
-            return {"why": "Zong is still working on a take or a reference. Change the folder once it's done."}
+            return {"why": "Zong is still working on a take or an original. Change the folder once it's done."}
         if not lib.contents(old):
             return None
         if move is None:

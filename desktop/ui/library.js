@@ -69,7 +69,7 @@ function showSongs() {
     ["Song from YouTube", () => { adding.hidden = false; title.focus(); }],
     ["Recordings…", async () => add(await pick("Choose recordings", kinds, true))],
     ["Folder of recordings…", async () => add(await pick("Choose a folder of recordings"))],
-    ...(songs?.length ? [["References for several songs", startBatch]] : [])], { right: true }));
+    ...(songs?.length ? [["Originals for several songs", startBatch]] : [])], { right: true }));
   const adding = make("form", undefined, "adding");
   adding.hidden = true;
   const title = make("input"), artist = make("input");
@@ -127,7 +127,7 @@ function toLearn(title, reference) {
 function removing(title, reference) {
   const row = make("div", undefined, "row removing");
   const remove = () => { about.delete(title); looked.delete(title); wanted = opened = null; send("remove-song", { title }); };
-  row.append(reference ? twice("Remove song", "Remove the song and its reference?", remove) : button("Remove song", remove));
+  row.append(reference ? twice("Remove song", "Remove the song and its original?", remove) : button("Remove song", remove));
   return row;
 }
 
@@ -163,8 +163,8 @@ function showSong() {
 
 /** The button to its reference's page, which says what's going on there. */
 function toReference(title, reference) {
-  const said = about.get(title), going = said?.doing ? `Reference: ${said.doing}` : said?.unlike !== undefined || said?.waiting !== undefined
-    || said?.why || looked.has(title) ? "Check the reference" : reference ? "Reference" : "Add the reference";
+  const said = about.get(title), going = said?.doing ? `Original: ${said.doing}` : said?.unlike !== undefined || said?.waiting !== undefined
+    || said?.why || looked.has(title) ? "Check the original" : reference ? "Original" : "Add the original";
   const made = button(going, () => { onReference = true; showSong(); library.scrollTop = 0; });
   made.classList.add("to-reference");
   return made;
@@ -173,8 +173,8 @@ function toReference(title, reference) {
 function showReference() {
   const { title, reference } = opened, back = button(title, () => { onReference = false; showSong(); });
   back.classList.add("back");
-  library.replaceChildren(back, titled("Reference"),
-    ...(reference?.outdated ? [make("p", "This reference is from an older version of Zong. Set it again to use it.", "against")] : []), referring(title, reference));
+  library.replaceChildren(back, titled("Original"),
+    ...(reference?.outdated ? [make("p", "This original was set in an older version of Zong. Set it again to use it.", "against")] : []), referring(title, reference));
 }
 
 /** The takes sung alone: those sung along to the original aren't compared with them, unless there are only those. */
@@ -428,7 +428,7 @@ function referring(title, reference) {
       [name, () => ask("tab", { track: name }), name === reference.tab]), { right: true })] : [];
     box.append(option("Melody track", reference.tab, ...others));
   }
-  box.append(twice("Remove reference", "Really remove it?", () => send("remove-reference", { title })));  // it can take a minute to set again
+  box.append(twice("Remove original", "Really remove it?", () => send("remove-reference", { title })));  // it can take a minute to set again
   return box;
 }
 
@@ -503,7 +503,7 @@ function setPicked() {
 function showBatch() {
   const box = make("div", undefined, "batch referring"), back = button(batch.stage === "go" ? "All songs" : "Cancel", leaveBatch);
   back.classList.add("back");
-  box.append(back, titled("Set references"), ...{ choose: batchChoice, pick: batchPick, go: batchProgress }[batch.stage]());
+  box.append(back, titled("Add originals"), ...{ choose: batchChoice, pick: batchPick, go: batchProgress }[batch.stage]());
   library.replaceChildren(box);
 }
 
@@ -530,7 +530,7 @@ function batchChoice() {
       batch.titles = batch.titles.filter((title) => title !== song.title).concat(box.checked ? [song.title] : []);
       recount();
     };
-    label.append(box, ` ${song.title} `, make("span", song.reference ? "replaces its current reference" : "", "dim"));
+    label.append(box, ` ${song.title} `, make("span", song.reference ? "replaces its current original" : "", "dim"));
     rows.push([song.title, label]);
   }
   list.append(find, ...rows.map(([, row]) => row), none);
@@ -569,5 +569,5 @@ function batchProgress() {
     row.append(text);
     list.append(row);
   }
-  return [make("p", over.length < batch.titles.length ? `${over.length} of ${batch.titles.length} done. Keep Zong open.` : `${done.length} of ${batch.titles.length} references set.`, "dim"), list];
+  return [make("p", over.length < batch.titles.length ? `${over.length} of ${batch.titles.length} done. Keep Zong open.` : `${done.length} of ${batch.titles.length} originals set.`, "dim"), list];
 }

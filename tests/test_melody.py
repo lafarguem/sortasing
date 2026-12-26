@@ -108,7 +108,7 @@ def test_a_line_that_isnt_in_the_reference_isnt_compared():
 def test_the_melody_moves_with_your_instrument():
     capo = melody.compare(sing(shift=3), REFERENCE)
     assert (capo.shift, capo.typical) == (3, 0)
-    assert melody.transposed(capo) == ("Your instrument plays 3 semitones over the reference, so the melody was "
+    assert melody.transposed(capo) == ("Your instrument plays 3 semitones over the original, so the melody was "
                                        "shifted to match.")
     # The voice didn't follow the instrument: it's judged against it.
     same_voice = melody.compare(sing(shift=3, voice_shift=0), REFERENCE)

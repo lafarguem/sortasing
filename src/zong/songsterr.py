@@ -275,7 +275,7 @@ if (!send()) follow();
 
 
 def page(song_name: str, query: str, port: int = PORT, stop: str = "press Ctrl+C in the terminal",
-         again: str = "run zong reference <song> --songsterr again") -> str:
+         again: str = "run zong original <song> --songsterr again") -> str:
     """`stop` and `again`: what you do to have it stop waiting for a tab, and wait again."""
     return (_PAGE.replace("{stop}", stop).replace("{again}", again).replace("{song}", escape(song_name)).replace("{query}", escape(query))
             .replace("{search}", escape(search(query))).replace("{bookmarklet}", escape(bookmarklet(port)))

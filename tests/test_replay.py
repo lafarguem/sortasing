@@ -61,7 +61,7 @@ def test_shed_replay_lays_the_melody_along_the_latest_take_and_opens_its_page(zo
     output = " ".join(result.output.split())
     assert result.exit_code == 0, result.output
     assert "▶ Harbor Lights, take 1 of 1, recorded 2026-06-01 20:00, over its melody: http://127.0.0.1:4321/" in output
-    assert "Your instrument plays 2 semitones over the reference, so the melody was shifted to match." in output
+    assert "Your instrument plays 2 semitones over the original, so the melody was shifted to match." in output
     assert replayed.opened == ["http://127.0.0.1:4321/"] and replayed.closed
     shown = replayed.shown.shown()
     assert shown["title"] == "Harbor Lights" and shown["take"] == "take 1 of 1, recorded 2026-06-01 20:00"
@@ -84,7 +84,7 @@ def test_shed_replay_says_where_the_voice_sits_and_when_it_sings_in_another_key(
 
     sings(sing(shift=2, voice_shift=7))  # the chords say 2 semitones up, the voice sings 7 up
     output = " ".join(zong("replay", "harbor", "--take", "1", "--port", "9000").output.split())
-    assert "Your instrument plays 2 semitones over the reference, so the melody was shifted to match." in output
+    assert "Your instrument plays 2 semitones over the original, so the melody was shifted to match." in output
     assert ("You sing the melody about 5 semitones over where your instrument plays it, so it's drawn where "
             "you sing it.") in output
     assert replayed.port == 9000 and (replayed.shown.key, replayed.shown.apart) == (2, 5)
@@ -94,11 +94,11 @@ def test_shed_replay_needs_a_take_and_a_reference_that_keeps_the_melody_all_thro
     assert "“Harbor Lights” has 1 take: --take goes from 1 to 1." in zong("replay", "harbor", "-t", "3").output
     zong.library.set_reference("Harbor Lights", sing(), "original.mp3")  # as before v0.9
     result = zong("replay", "harbor")
-    assert result.exit_code == 1 and "Set it again: zong reference 'Harbor Lights' --search" in " ".join(
+    assert result.exit_code == 1 and "Set it again: zong original 'Harbor Lights' --search" in " ".join(
         result.output.split())
     add_take(zong.library, tone, "Winter Town", 2, 7, datetime(2026, 6, 1, 20, 0), LINES)
     result = zong("replay", "winter")
-    assert result.exit_code == 1 and "“Winter Town” has no reference melody to replay a take over." in result.output
+    assert result.exit_code == 1 and "“Winter Town” has no original to replay a take over." in result.output
     assert replayed.opened == []
 
 

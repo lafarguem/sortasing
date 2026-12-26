@@ -507,13 +507,13 @@ def test_shed_serve_offers_to_sing_along_to_the_songs_whose_recording_is_kept(zo
 
     result = zong("serve")
     assert served[0].titles == []
-    assert "To sing along to a song on the page, set its reference again" in " ".join(result.output.split())
+    assert "To sing along to a song on the page, set its original again" in " ".join(result.output.split())
 
     zong.melody = sing()
-    assert zong("reference", "harbor", str(recording(tmp_path, "original.mp3"))).exit_code == 0
+    assert zong("original", "harbor", str(recording(tmp_path, "original.mp3"))).exit_code == 0
     result = zong("serve")
     assert served[1].titles == ["Harbor Lights"]
-    assert "Sing, on the page, plays a song's reference recording in your headphones" in " ".join(result.output.split())
+    assert "Sing, on the page, plays a song's original in your headphones" in " ".join(result.output.split())
     song = served[1].song("Harbor Lights")
     assert song["octaves"] == 0 and song["contour"]["pitch"][0] == -12.0 and len(song["lines"]) == 6
 

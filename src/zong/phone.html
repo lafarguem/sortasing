@@ -332,8 +332,8 @@ const GONE = ONLY ? "Can't reach your Mac. Is zong replay still running?" : FROM
   : "Can't reach your Mac. Is zong serve still running?";
 const GONE_MEANWHILE = FROM_APP ? "Can't reach your Mac. Check that Zong is open and your phone is on the same Wi-Fi."
   : "Can't reach your Mac. Check that zong serve is running and your phone is on the same Wi-Fi.";
-const SET_REFERENCE = FROM_APP ? "In Zong on your Mac, open a song in the Library and set its reference."
-  : "Set a song's reference on your Mac with zong reference (again, if it was set before Zong 0.9).";
+const SET_REFERENCE = FROM_APP ? "In Zong on your Mac, open a song in the Library and add its original."
+  : "Set a song's original on your Mac with zong original (again, if it was set before Zong 0.9).";
 const mac = Mac({ at: () => ({ url: "", key }), gone: GONE, goneMeanwhile: GONE_MEANWHILE,
                   allow: "This page can't use the microphone. Allow it from the icon next to the address" });
 const STOPPED = FROM_APP ? "Zong was closed on your Mac, or its phone page was turned off." : "zong serve was stopped on your Mac.";
@@ -840,7 +840,7 @@ const songsToSing = Songs($("sing-songs"), "sing", {
 });
 
 const songsToReplay = Songs($("replay-songs"), "replay", {
-  none: "Nothing to replay yet: a song needs a take and a reference. " + SET_REFERENCE,
+  none: "Nothing to replay yet: a song needs a take and an original. " + SET_REFERENCE,
   row: (song) => {
     const row = make("button", song.title);
     row.addEventListener("click", () => { opened(() => turnTo("replay-songs")); takesToReplay(song); });

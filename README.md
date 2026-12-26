@@ -24,7 +24,7 @@ Pitch, against the song's scale:
    voice. It takes about 4 s per minute of recording on the GPU. Skip it with
    `--no-isolate`; the take is then rated later, when `progress` or `play --rating` needs it.
 2. **Whisper transcribes the lyrics** of the whole take, with when each word is sung (for rating
-   against a reference melody, below).
+   against the original's melody, below).
 3. **Your earlier takes:** if the lyrics clearly match a song you've already recorded,
    the take is filed there.
 4. **Genius:** for a song you haven't recorded before, a few lyric lines are searched on
@@ -59,8 +59,8 @@ drag Zong into Applications.
 - **Add… → Song from YouTube**, above your songs, is for one you haven't recorded yet: type its name, pick the original among the
   videos YouTube finds, and it's ready to sing along to. Your first take of it is then recognized by the original's
   lyrics.
-- **A song's reference** has a page of its own, opened from the song's: found on YouTube, or a recording of yours, with
-  a tab from Songsterr or a Guitar Pro file, and which of its tracks to sing along to. **Add… → References for several
+- **A song's original** has a page of its own, opened from the song's: found on YouTube, or a recording of yours, with
+  a tab from Songsterr or a Guitar Pro file, and which of its tracks to sing along to. **Add… → Originals for several
   songs** does them in one go. The first time, it installs yt-dlp for that (about 110 MB), which it then keeps
   up to date by itself.
 - **Find a song,** above every list of songs, narrows it as you type, whatever the case and accents.
@@ -97,7 +97,7 @@ arrow keys. Every question has a default, so pressing Enter all the way through 
    at https://genius.com/api-clients and click "Generate Access Token". The token is
    checked before it's saved.
 4. **How takes are rated** (optional): sliders for the reference points below (for pitch against the
-   song's scale, and against a reference melody; for timing), and for how much pitch and timing each count
+   song's scale, and against the original's melody; for timing), and for how much pitch and timing each count
    in the rating, with a live preview of what example takes would score.
    Changing them re-scores every take instantly.
 
@@ -125,13 +125,13 @@ zong play harbor --rating   # your worst take, then your best (or --pitch, --tim
 zong play harbor -t 3       # take 3 (--take 3)
 zong replay harbor          # your latest take over its song's melody, on a page: what you sang, as when singing along
 zong replay harbor -t 3     # …or take 3 (see Replaying a take)
-zong reference ~/Music/harbor-lights.mp3  # rate a song's pitch against the original's melody
-zong reference harbor       # …or find the original on YouTube (needs yt-dlp, see below)
-zong reference harbor --songsterr  # sing along to the notes of Songsterr's tab of it (see Singing along)
-zong reference harbor --tab ~/Downloads/harbor.gp  # …or of a Guitar Pro file
-zong reference --new 'Harbor Lights'  # add a song before recording it: pick its original on YouTube
-zong reference --batch       # every song with no reference: its original from YouTube, its tab from Songsterr
-zong reference --batch harbor 'night river'  # …or the songs named, one argument each
+zong original ~/Music/harbor-lights.mp3  # rate a song's pitch against the original's melody
+zong original harbor       # …or find the original on YouTube (needs yt-dlp, see below)
+zong original harbor --songsterr  # sing along to the notes of Songsterr's tab of it (see Singing along)
+zong original harbor --tab ~/Downloads/harbor.gp  # …or of a Guitar Pro file
+zong original --new 'Harbor Lights'  # add a song before recording it: pick its original on YouTube
+zong original --batch       # every song without an original: its recording from YouTube, its tab from Songsterr
+zong original --batch harbor 'night river'  # …or the songs named, one argument each
 zong serve                  # …and sing along to the original on the page's Sing tab, your pitch drawn over its melody
                             # …or replay any take on its Replay tab, as `zong replay` does
 zong tune                   # tune your guitar: pluck a string, see which way to turn it
@@ -163,13 +163,13 @@ still caught as soon as you stop, so a microphone that isn't allowed doesn't cos
 Run `zong serve` on the Mac, and open the page it shows on your phone, on the same Wi-Fi: scan its QR code,
 or type the link. Record there: each take is sent to the Mac as soon as you stop, and filed there. The page
 then shows how it went: the song, its rating, and the lines furthest from the melody and closest to it if the
-song has a reference. When the song isn't clear, the page asks you which it is. Takes are filed one at a time, in the
+song has an original. When the song isn't clear, the page asks you which it is. Takes are filed one at a time, in the
 order they arrive, so naming the first take of a new song lets the next ones be recognized.
 
 - `zong serve --later` only receives the takes: they wait to be filed by `zong add`, as `zong rec --later`
   takes do.
 - The page's Library tab shows your songs, how each one's takes rated, and plays them.
-- The page's Sing tab plays a song's reference recording in your headphones, and draws your pitch over its
+- The page's Sing tab plays a song's original in your headphones, and draws your pitch over its
   melody as you sing along (see Singing along).
 - The page's Replay tab plays one of your takes with what you sang drawn over its song's melody, as `zong replay`
   does (see Replaying a take).
@@ -249,14 +249,14 @@ its tuning and tempo.
 - timing when you sing a cappella (pitch then measures how consistent your notes are with
   each other)
 - whether you sang the right melody (a wrong note sung in tune counts as in tune), unless the song
-  has a reference recording (see below)
+  has an original (see below)
 - tone and expression
 
 `zong progress` shows two figures for pitch: how far off your notes typically are, either way, which is
 what's rated, and where they typically sit, under or over. `zong progress --take` spells both out for one
 take, and so do `zong rec` and `zong add` once a take is filed. A take whose notes stray both ways and one
 sung flat throughout can be just as far off, but only the second leans. Against the scale, takes rated
-before Zong measured the second only have the first; against a reference melody, both are always there.
+before Zong measured the second only have the first; against the original's melody, both are always there.
 
 The reference points are judgment calls, set so that professional recordings score about 9. Change
 them with `zong init` (or the `pitch_*`, `melody_*` and `timing_*` keys in `config.toml`), along with pitch's
@@ -266,11 +266,11 @@ measurements, so nothing gets re-analyzed.
 ### Rating against the original melody
 
 The scale can't tell a wrong note sung in tune from the right one, nor a take sung a semitone under
-your guitar from one in key. Give a song a reference recording, such as the original, and its pitch is
+your guitar from one in key. Give a song an original to follow, and its pitch is
 rated against that melody instead:
 
 ```
-$ zong reference ~/Music/harbor-lights.mp3
+$ zong original ~/Music/harbor-lights.mp3
 It sounds like “Harbor Lights”. Rate that song against it? [y/n] (y):
 ✓ “Harbor Lights” is now rated against the melody of harbor-lights.mp3 (38 lines heard).
 $ zong rec
@@ -288,15 +288,15 @@ Closest to the melody:
 ```
 
 **How it works:**
-1. The reference is analyzed like a take: its voice separated, its lyrics transcribed with when each word
+1. The original is analyzed like a take: its voice separated, its lyrics transcribed with when each word
    is sung, and the notes held on each word and the chords under it. That's kept in the song's folder
    (`.reference.json`); the recording itself isn't copied.
-2. Each line of your take is placed where it fits best among the reference's words, misheard, missing and
+2. Each line of your take is placed where it fits best among the original's words, misheard, missing and
    extra words allowed, so verses sung in another order, or left out, don't matter.
 3. Your instrument's key is read from its chords under the matched words, so a capo or a transposition is
    followed: the melody is moved to your key, and your voice is judged against your instrument. (Sung a
    cappella, the melody moves to the key you sing in.)
-4. Each note you hold on a matched word is compared with the note the reference sings on it, octaves
+4. Each note you hold on a matched word is compared with the note the original sings on it, octaves
    aside, and nothing is capped: a note a semitone off counts as a semitone off. A line's offset is the
    median of its notes', and the rating goes by how far your lines typically are from the melody: 10/10 at
    15¢, 0/10 at 100¢ (a semitone), unless you choose otherwise in `zong init`. Since a line's notes are
@@ -322,42 +322,42 @@ professional recordings.
 **Limits:**
 - Harmonies, ad-libs and melodies changed on purpose count as off.
 - Takes filed before Zong kept melodies (v0.4.0 and earlier) have to be analyzed again, voice
-  separated and lyrics transcribed: the first `progress` or `play --rating` after setting a reference
+  separated and lyrics transcribed: the first `progress` or `play --rating` after setting an original
   does it, once.
 
 The song is recognized from the recording's lyrics, and you're asked to confirm it. You can also name it
-(`zong reference harbor ~/Music/harbor-lights.mp3`): if the lyrics don't match your takes of it, you're
-told which song they sound like before anything is saved. `zong reference harbor` says what a song is rated
-against, and `zong reference harbor --remove` goes back to the scale.
+(`zong original harbor ~/Music/harbor-lights.mp3`): if the lyrics don't match your takes of it, you're
+told which song they sound like before anything is saved. `zong original harbor` says what a song is rated
+against, and `zong original harbor --remove` goes back to the scale.
 
 **Finding the original on YouTube.** If you've installed [yt-dlp](https://github.com/yt-dlp/yt-dlp)
-(`brew install yt-dlp`), `zong reference harbor` offers to look for the original when the song has none,
+(`brew install yt-dlp`), `zong original harbor` offers to look for the original when the song has none,
 and `--search` looks even when it has one. It searches for the artist (when Genius recognized the song)
 and the title, lists what it finds (each video's channel, length and the start of its description), and
 downloads only the one you pick with the arrow keys: pick the studio version, since a live or acoustic one
 has another melody. If the original isn't there, because the song has no artist or the wrong one, pick
 "Search again with another artist…" and say who sings the original: it's kept for the song once you pick
-one of the videos found. You can also give it a link (`zong reference harbor
+one of the videos found. You can also give it a link (`zong original harbor
 https://www.youtube.com/watch?v=…`). The download is deleted as soon as its melody has been followed. What's kept is the melody, and the
 recording as two mp3s in the song's folder, to sing along to (see Singing along).
 
-**A song you haven't recorded yet.** `zong reference --new 'Harbor Lights'` adds it: pick its original among the
+**A song you haven't recorded yet.** `zong original --new 'Harbor Lights'` adds it: pick its original among the
 videos found (or give a recording or a link), and it's ready to sing along to. Until the song has a take, what you
 record is recognized by the lyrics of its original. If you pick none, nothing is added.
 
-**Several songs at once.** `zong reference --batch` does this for every song that has no reference yet, or
-for the songs you name (`zong reference --batch harbor 'night river'`, one argument each). You pick each
+**Several songs at once.** `zong original --batch` does this for every song that has no original yet, or
+for the songs you name (`zong original --batch harbor 'night river'`, one argument each). You pick each
 song's original first, so the questions all come at the start. Then each one is downloaded and followed
 in turn, gets its lyrics from Genius and its tab from Songsterr, and nothing more is asked: you can leave it
 running. A recording whose lyrics don't match your takes of its song isn't kept. Any song Songsterr has no
-tab for is listed at the end, so you can pick one with the bookmark (`zong reference harbor --songsterr`).
+tab for is listed at the end, so you can pick one with the bookmark (`zong original harbor --songsterr`).
 yt-dlp isn't bundled with Zong because YouTube keeps changing, so it needs updating every few weeks
 (`brew upgrade yt-dlp`). Note that YouTube's terms don't allow downloading outside its own apps: whether to
 use this is up to you.
 
 ### Your lines, take after take
 
-With a reference, `zong progress` also follows each line of the song through your latest takes (the last 8
+With an original, `zong progress` also follows each line of the song through your latest takes (the last 8
 compared with the melody): the lines you're often off, and those you sing closest to it.
 
 ```
@@ -383,7 +383,7 @@ off here. On 16 takes of a song by an amateur, which sat anywhere from 274¢ und
 - Split into halves of 8 (odd and even takes, or the first and last 8), the 3 lines pointed out in each half all
   sat on the same side of the melody in the other half, and 8 of those 12 were pointed out there too.
 - A professional cover sang all its lines within 42¢ of the rest of it: none would be pointed out. It sang 3 of
-  the lines the amateur was often off, each within 17¢ of the rest: they were the amateur's, not the reference's.
+  the lines the amateur was often off, each within 17¢ of the rest: they were the amateur's, not the original's.
 - The closest lines are less sure: 6 of the 12 were among the other half's closest, and 1 was even often off
   there. That amateur sang 18% of their lines within 20¢ of where the rest of the take sat; the professional
   cover, 68%.
@@ -437,7 +437,7 @@ Tuner  Drop D
 
 ### Singing along
 
-The Sing tab of `zong serve`'s page plays a song's reference recording, and draws what you sing over its singer's
+The Sing tab of `zong serve`'s page plays a song's original, and draws what you sing over its singer's
 melody as it scrolls by, as karaoke games do. Put headphones on, so the microphone hears you and your instrument,
 not the recording. Nothing is recorded.
 
@@ -459,12 +459,12 @@ not the recording. Nothing is recorded.
 - The melody heard in a recording wanders: its singer slides into notes and bends them, and some are misheard.
   With a tab of the song that has its melody, the picture shows the notes the tab writes instead, as blocks (what
   the singer sings stays, as a thin faint line over them), and you're set against those:
-  `zong reference harbor --songsterr` looks the song up on Songsterr by its name and artist, and downloads its
+  `zong original harbor --songsterr` looks the song up on Songsterr by its name and artist, and downloads its
   tab's tracks from Songsterr's CDN. If Songsterr doesn't answer, has no tab under that name, or none with the
   melody, it opens a page on your Mac that waits for a tab you pick: open the song's
   tab on songsterr.com and click the **To Zong** bookmark (the first time, drag it to your bookmarks bar from
   that page), which reads where the tab is off Songsterr's own page. Or give a Guitar Pro
-  file: `zong reference harbor --tab ~/Downloads/harbor-lights.gp` (a
+  file: `zong original harbor --tab ~/Downloads/harbor-lights.gp` (a
   .gp, as Songsterr saves them; the older .gp5 and .gpx aren't read, nor is MIDI). Zong finds which of the tab's
   tracks is the voice, and where its notes fall in the recording, in which key and at what tempo, by laying each
   track over the melody it heard. On 4 songs, the voice's notes fell on the singer's 25 to 40% of the time, and
@@ -475,13 +475,13 @@ not the recording. Nothing is recorded.
   Fire, 31.4 s against 32.4 s): then the tracks' names say which leads ("Lead Vocals"), and Zong says which
   other track fit nearly as well. `--track backing` (part of a track's name) takes that one instead. On one of the
   songs, the singer's pitch through a written note was within half a semitone of it for 73% of the notes.
-  `--no-tab` goes back to the melody heard. The tab goes with the reference: set another recording,
+  `--no-tab` goes back to the melody heard. The tab goes with the original: set another recording,
   and give the tab again. Repeats and alternate endings are followed; a Guitar Pro file with alternate endings or
   jumps (D.S., coda) isn't read.
 - The words under the picture are the song's lyrics as Genius writes them, when Genius recognized one of your takes
   of it: each word shown when the same word was heard in the recording, so what Whisper misheard reads right. They're
-  fetched from the song's page on genius.com when you set the reference (and by `zong serve`, once, for references
-  set before); `zong reference harbor` says where they're from. A line misheard all through is shown when the words heard in its place were sung. On 9 songs, 274 of Genius's
+  fetched from the song's page on genius.com when you set the original (and by `zong serve`, once, for originals
+  set before); `zong original harbor` says where they're from. A line misheard all through is shown when the words heard in its place were sung. On 9 songs, 274 of Genius's
   289 lines were timed this way; a line nothing was heard of (a "woah", a backing voice) is left out. Without them (Genius
   out of reach, or its lyrics not those sung in the recording), the words heard in the recording are shown.
   A tab from Songsterr writes the words under the voice's notes (a Guitar Pro file doesn't): Genius's words are
@@ -509,15 +509,15 @@ not the recording. Nothing is recorded.
 - If your notes are drawn late or early against the melody (Bluetooth headphones are later than the browser
   knows, and turn the microphone to phone-call quality: wired ones are better), the arrows under the sliders move
   them, 20 ms at a time. The phone remembers it.
-- It needs the recording, which `zong reference` keeps since v0.9, as two mp3s in the song's folder (its singer,
-  and the rest: about 5 MB a song). Set the reference again for a song whose reference is older.
+- It needs the recording, which `zong original` keeps since v0.9, as two mp3s in the song's folder (its singer,
+  and the rest: about 5 MB a song). Set the original again if it was set before that.
 - The page works on the Mac too: open its link in a browser there.
 
 ### Replaying a take
 
 `zong replay harbor` opens a page on your Mac that plays your latest take of a song (`-t 3`: take 3), with the
-picture you sing along to: the melody of the song's reference scrolls by with its words, and what you sang is drawn
-over it, green on the melody's note, yellow a semitone off, red further. It needs a reference set since v0.9.
+picture you sing along to: the melody of the song's original scrolls by with its words, and what you sang is drawn
+over it, green on the melody's note, yellow a semitone off, red further. It needs an original set since v0.9.
 
 From your phone, the Replay tab of `zong serve`'s page does the same: pick a song, then one of its takes. It's the
 same page, with the same picture as the Sing tab. There, the melody is laid along the take when you pick it, which
@@ -527,17 +527,17 @@ ready. A take filed without its words (`--no-isolate`) is laid by its melody alo
 words first.
 
 A take has its own time: another tempo, an intro of its own, a solo left out, a chorus sung once more. So the melody
-is first laid along the take, each moment of the take given the moment of the reference it sings. As nothing is
+is first laid along the take, each moment of the take given the moment of the original it sings. As nothing is
 live, the whole take is there to go by:
 
 1. Its pitch is read with the whole take around each moment (about a second per minute of take), as when it's
    rated, not half a second at a time.
 2. The two melodies are laid along each other, 25 moments a second: the take may go up to twice as fast as the
-   reference, or half as fast.
+   original, or half as fast.
 3. A melody alone doesn't tell the first verse from the second. The words do: where three words in a row were heard
    in your take and are in the song's lines, the take is drawn there. A chorus goes to whichever of its times keeps
    the take going forward.
-4. The take may leave the reference and pick it up elsewhere (a solo left out, a verse sung again), and the reference
+4. The take may leave the original and pick it up elsewhere (a solo left out, a verse sung again), and the original
    may wait while the take goes on (a longer intro, a break): nothing of the melody is drawn meanwhile.
 5. Which of the 12 keys you sing the melody in is found first, by laying the take in each, more coarsely:
    a melody sung far from where it's looked for would be laid anywhere.
@@ -558,15 +558,15 @@ live, the whole take is there to go by:
   The thin line over the tab's notes is what the singer sings.
 
 **How accurate it is:** so far, it's been tried on 25 takes of 9 songs by one amateur, and looked at on three.
-- On a take of Space Song (four choruses sung where the reference sings two, then six for eight), each of the 20
+- On a take of Space Song (four choruses sung where the original sings two, then six for eight), each of the 20
   lines came up within a second of where the take's own words were heard.
 - 12 of the 25 takes were sung a semitone and a half or more from the melody as their instrument played it, all
   through, 8 of them a fourth or a fifth away. Laid where the voice sings, 38 to 64% of the moments sung in both
-  were within half a semitone of the reference singer's melody on 10 of them; laid in the instrument's key, 13 to
+  were within half a semitone of the original singer's melody on 10 of them; laid in the instrument's key, 13 to
   41%, with the words a second or two from their notes. So which of the 12 keys you sing in is found before
   anything else.
-- Over the 25, 54% of the moments sung in both the take and the reference were within half a semitone (19 to 79%).
-- A take was followed in 1 to 7 stretches (2.7 on average): each time it leaves the reference, or the reference
+- Over the 25, 54% of the moments sung in both the take and the original were within half a semitone (19 to 79%).
+- A take was followed in 1 to 7 stretches (2.7 on average): each time it leaves the original, or the original
   waits, a new one starts.
 
 **Limits:**
@@ -589,7 +589,7 @@ live, the whole take is there to go by:
 ```
 
 Each take carries its own transcript, rating and melody in its tags, so you can reorganize in Finder. Move
-a misfiled take into the right folder, or rename a folder to rename the song (its reference goes with
+a misfiled take into the right folder, or rename a folder to rename the song (its original goes with
 it), and Zong follows. Raw recordings wait in the hidden `.incoming/` folder until they're filed, so a
 crash never loses a take: `zong songs` tells you when some are waiting, and `zong add` files them
 (then removes the raw copies).

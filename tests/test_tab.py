@@ -198,32 +198,32 @@ def test_shed_reference_takes_a_tab_and_singing_along_goes_by_its_notes(harbor, 
     kept["contour"] = heard([(a + 2.0, b + 2.0, p - 69) for a, b, p in notes(tracks[1])], 28)
     (folder / ".reference.json").write_text(json.dumps(kept))
 
-    result = harbor("reference", "harbor", "--tab", str(file))
+    result = harbor("original", "harbor", "--tab", str(file))
     assert result.exit_code == 0, result.output
     assert "Singing along to “Harbor Lights” now follows “Singer” in harbor.gp." in text(result)
     reference = harbor.library.reference("Harbor Lights")
     assert reference.tab["track"] == "Singer" and reference.tab["notes"][0] == pytest.approx([2.0, 2.5, -12.0], abs=0.08)
     assert references.to_sing_along(harbor.library, "Harbor Lights").notes == reference.tab["notes"]
 
-    assert "follows the melody of its recording again" in text(harbor("reference", "harbor", "--no-tab"))
+    assert "follows the melody of its recording again" in text(harbor("original", "harbor", "--no-tab"))
     assert harbor.library.reference("Harbor Lights").tab is None
     assert references.to_sing_along(harbor.library, "Harbor Lights").notes is None
-    assert "has no tab" in text(harbor("reference", "harbor", "--no-tab"))
+    assert "has no tab" in text(harbor("original", "harbor", "--no-tab"))
 
 
 def test_a_tab_needs_a_reference_kept_and_a_file_that_fits(harbor, tmp_path):
     file = gp(tmp_path / "harbor.gp", song())
     harbor.library.set_reference("Harbor Lights", sing(), "original.mp3")  # as before recordings were kept
-    result = harbor("reference", "harbor", "--tab", str(file))
+    result = harbor("original", "harbor", "--tab", str(file))
     assert result.exit_code == 1 and "“Harbor Lights” has none kept" in text(result)
 
     set_reference(harbor)  # its singer holds one note: no track follows that
-    result = harbor("reference", "harbor", "--tab", str(file))
+    result = harbor("original", "harbor", "--tab", str(file))
     assert result.exit_code == 1 and "No track of harbor.gp matches the melody" in text(result)
-    result = harbor("reference", "harbor", "--tab", str(tmp_path / "missing.gp"))
+    result = harbor("original", "harbor", "--tab", str(tmp_path / "missing.gp"))
     assert result.exit_code == 1 and "There's no tab at" in text(result)
     (tmp_path / "notes.gp").write_text("not a tab")
-    result = harbor("reference", "harbor", "--tab", str(tmp_path / "notes.gp"))
+    result = harbor("original", "harbor", "--tab", str(tmp_path / "notes.gp"))
     assert result.exit_code == 1 and "Can't read notes.gp" in text(result)
 
 
@@ -240,14 +240,14 @@ def test_shed_reference_takes_the_track_you_name(harbor, tmp_path, rng):
     kept["contour"] = sung(notes(tab.tracks(file)[3]))
     (folder / ".reference.json").write_text(json.dumps(kept))
 
-    shown = text(harbor("reference", "harbor", "--tab", str(file)))
+    shown = text(harbor("original", "harbor", "--tab", str(file)))
     assert "now follows “Ann | Lead Vocals” in harbor.gp." in shown
     assert "“Bea | Backing Vocals” is nearly as close: --track picks a track by its name instead." in shown
-    shown = text(harbor("reference", "harbor", "--tab", str(file), "--track", "backing"))
+    shown = text(harbor("original", "harbor", "--tab", str(file), "--track", "backing"))
     assert "now follows “Bea | Backing Vocals” in harbor.gp." in shown and "nearly as close" not in shown
     assert harbor.library.reference("Harbor Lights").tab["track"] == "Bea | Backing Vocals"
 
-    result = harbor("reference", "harbor", "--tab", str(file), "--track", "piano")
+    result = harbor("original", "harbor", "--tab", str(file), "--track", "piano")
     assert result.exit_code == 1 and "none of its tracks is named “piano”" in text(result)
-    result = harbor("reference", "harbor", "--track", "lead")
+    result = harbor("original", "harbor", "--track", "lead")
     assert result.exit_code == 1 and "give it with --tab or --songsterr" in text(result)

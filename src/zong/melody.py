@@ -119,7 +119,7 @@ def transposed(comparison: Comparison) -> str | None:
     shift = (comparison.shift + 6) % 12 - 6
     if not comparison.by_instrument or shift == 0:
         return None
-    return (f"Your instrument plays {_semitones(abs(shift))} {'under' if shift < 0 else 'over'} the reference, "
+    return (f"Your instrument plays {_semitones(abs(shift))} {'under' if shift < 0 else 'over'} the original, "
             "so the melody was shifted to match.")
 
 

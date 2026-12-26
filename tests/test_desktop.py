@@ -501,7 +501,7 @@ def test_why_a_reference_isnt_set_is_said(harbor, zong, tmp_path, monkeypatch):
     assert "can't be used" in referring(harbor, do="reference", file=str(tmp_path / "notes.mp3"))["why"]
     zong.melody = sing(order=[0, 1])
     assert "Only 14 words" in referring(harbor, do="reference", file=str(harbor.mic))["why"]
-    assert "reference first" in referring(harbor, do="tab")["why"]
+    assert "original first" in referring(harbor, do="tab")["why"]
     zong.melody = sing()
     referring(harbor, do="reference", file=str(harbor.mic))
     assert "Songsterr couldn't be reached" in referring(harbor, do="tab")["why"]
