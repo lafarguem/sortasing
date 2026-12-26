@@ -70,12 +70,12 @@ import kotlin.math.roundToInt
             return@Column
         }
         if (session != null && roll != null) RollPicture(roll, session.trace, { now }, Modifier.weight(1f).fillMaxWidth()) else RollComing(Modifier.weight(1f).fillMaxWidth())
+        Box(Modifier.fillMaxWidth().height(122.dp).padding(horizontal = EDGE).padding(top = 12.dp)) {
+            if (session != null) Lyrics(session.score.lyrics, now, Modifier.fillMaxSize()) else Loading(Modifier.width(220.dp).height(24.dp))
+        }
         Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = EDGE), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Box { if (session != null) Voice(session, now) }
             SoundButton(places)
-        }
-        Box(Modifier.fillMaxWidth().height(110.dp).padding(horizontal = EDGE)) {
-            if (session != null) Lyrics(session.score.lyrics, now, Modifier.fillMaxSize()) else Loading(Modifier.width(220.dp).height(24.dp))
         }
         Controls(app, may, places, now, session != null)
     }
