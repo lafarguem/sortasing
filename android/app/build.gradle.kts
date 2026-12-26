@@ -53,6 +53,8 @@ abstract class Core : DefaultTask() {
             workingDir = folder
             environment("CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER", linker.get())
             environment("RUSTFLAGS", "")
+            if (built.get().endsWith(".so") && "--target" !in asked)  // on Linux, stripping it takes the names the bindings are read from
+                environment("CARGO_PROFILE_RELEASE_STRIP", "false")
             commandLine(cargo.get(), *asked)
         }
         cargo("build", "--release", "--lib", "--target", "aarch64-linux-android", "--quiet")
