@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,19 +53,16 @@ import kotlin.math.roundToInt
     var now by remember(session) { mutableDoubleStateOf(session?.player?.at() ?: 0.0) }
     BackHandler { places.singing = false }
     LaunchedEffect(Unit) { app.models.pitch.get() }
-    if (session != null) LaunchedEffect(session, singing.playing) {
+    val waiting = if (singing.playing) null else session?.player?.at()  // where
+    if (session != null) LaunchedEffect(session, waiting) {
         do { withFrameNanos { now = session.player.at() } } while (singing.playing)
         now = session.player.at()
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(62.dp).padding(horizontal = EDGE), Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f)) {
-                Text(singing.title.orEmpty(), Type.name, lines = 1)
-                Text(if (session == null) "0:00" else "${clock(now.toInt())} / ${clock(session.player.seconds.toInt())}", Type.small, colors.dim)
-            }
-            if (session != null) Voice(session, now)
-            SoundButton(places)
+        Column(Modifier.fillMaxWidth().height(62.dp).padding(horizontal = EDGE)) {
+            Text(singing.title.orEmpty(), Type.name, lines = 1)
+            Text(if (session == null) "0:00" else "${clock(now.toInt())} / ${clock(session.player.seconds.toInt())}", Type.small, colors.dim)
         }
         if (app.models.pitch.got < 1f) GettingTracker(app)
         if (singing.failed) {
@@ -72,13 +70,13 @@ import kotlin.math.roundToInt
             Slab("Try again", Modifier.fillMaxWidth().padding(horizontal = EDGE, vertical = 12.dp)) { singing.open(singing.title!!) }
             return@Column
         }
-        val words = Modifier.fillMaxWidth().height(116.dp).padding(horizontal = EDGE, vertical = 12.dp)
-        if (session != null && roll != null) {
-            RollPicture(roll, session.trace, { now }, Modifier.weight(1f).fillMaxWidth())
-            Lyrics(session.score.lyrics, now, words)
-        } else {
-            RollComing(Modifier.weight(1f).fillMaxWidth())
-            Box(words) { Loading(Modifier.width(220.dp).height(24.dp)) }
+        if (session != null && roll != null) RollPicture(roll, session.trace, { now }, Modifier.weight(1f).fillMaxWidth()) else RollComing(Modifier.weight(1f).fillMaxWidth())
+        Row(Modifier.fillMaxWidth().height(116.dp).padding(horizontal = EDGE).padding(top = 12.dp), Arrangement.spacedBy(16.dp)) {
+            if (session != null) Lyrics(session.score.lyrics, now, Modifier.weight(1f)) else Box(Modifier.weight(1f)) { Loading(Modifier.width(220.dp).height(24.dp)) }
+            Column(Modifier.fillMaxHeight(), Arrangement.SpaceBetween, Alignment.End) {
+                Box { if (session != null) Voice(session, now) }
+                SoundButton(places)
+            }
         }
         Controls(app, may, places, now, session != null)
     }
@@ -97,8 +95,9 @@ import kotlin.math.roundToInt
         }
         if (!started && take?.state == State.Filing) Progress(app.takes.progress(take) ?: 0f)
         if (started) Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Box(Modifier.offset(x = (-10).dp).size(44.dp, 60.dp).tap(onClick = singing::rewind).semantics { contentDescription = "Back to the start" }, Alignment.Center) { Icon(Icons.Start, colors.fg, 24.dp) }
             Box(Modifier.height(60.dp).tap { singing.skip(-10.0) }, Alignment.Center) { Text("−10 s", Type.strong) }
-            Slab(if (singing.playing) "Pause" else "Play", Modifier.width(170.dp), colors.hot) { if (singing.playing) singing.pause() else may.listening { singing.play() } }
+            Slab(if (singing.playing) "Pause" else "Play", Modifier.width(140.dp), colors.hot) { if (singing.playing) singing.pause() else may.listening { singing.play() } }
             Box(Modifier.height(60.dp).tap { singing.skip(10.0) }, Alignment.Center) { Text("+10 s", Type.strong) }
         } else Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(16.dp)) {
             Slab("Play", Modifier.width(92.dp), colors.soft, free) { may.listening { singing.play() } }
@@ -124,7 +123,7 @@ import kotlin.math.roundToInt
 
 /** Opens how it sounds. */
 @Composable private fun SoundButton(places: Places) =
-    Box(Modifier.offset(x = 10.dp, y = (-8).dp).size(44.dp).tap { places.sound = true }.semantics { contentDescription = "Sound" }, Alignment.Center) { Icon(Icons.Speaker, colors.fg, 24.dp) }
+    Box(Modifier.offset(x = 10.dp).size(44.dp).tap { places.sound = true }.semantics { contentDescription = "Sound" }, Alignment.Center) { Icon(Icons.Speaker, colors.fg, 24.dp) }
 
 /** How loud the band and the singer are, and what hears you, in a drawer. */
 @Composable fun SoundDrawer(app: Zong, places: Places, below: Dp) = Drawer(below, true, { places.sound = false }, {}) {

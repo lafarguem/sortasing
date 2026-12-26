@@ -46,10 +46,11 @@ button:disabled { opacity: .45; }
 .songs > button::after, .take::after { content: ""; position: absolute; z-index: -2; inset: 0 -14px; border-radius: 9px; background: var(--hot);
                                          box-shadow: -8px 0 var(--echo2), -16px 0 var(--echo3); translate: -8px; opacity: 0;
                                          transform: scaleX(.97); transform-origin: right; transition: opacity .32s ease-out, transform 0s .32s; }
-:is(.songs > button, .take:not(.open)):is(:hover, :focus-visible, :has(:focus-visible)) { color: var(--bg); outline: 0; }
-:is(.songs > button, .take:not(.open)):is(:hover, :focus-visible, :has(:focus-visible)) :is(.dim, .failed) { color: inherit; opacity: .72; }
-:is(.songs > button, .take:not(.open)):is(:hover, :focus-visible, :has(:focus-visible))::before { visibility: visible; }
-:is(.songs > button, .take:not(.open)):is(:hover, :focus-visible, :has(:focus-visible))::after { opacity: 1; transform: none; transition: transform .16s ease-out; }
+/* One line is lit at a time: the one pointed at, or else the take that's open. */
+:is(.songs > button:is(:hover, :focus-visible), .takes:not(.by-keys) > .take:hover, .takes:not(:hover) > .take:has(:focus-visible), .takes:is(.by-keys, :not(:hover, :has(:focus-visible))) > .take.open) { color: var(--bg); outline: 0; }
+:is(.songs > button:is(:hover, :focus-visible), .takes:not(.by-keys) > .take:hover, .takes:not(:hover) > .take:has(:focus-visible), .takes:is(.by-keys, :not(:hover, :has(:focus-visible))) > .take.open) :is(.dim, .failed) { color: inherit; opacity: .72; }
+:is(.songs > button:is(:hover, :focus-visible), .takes:not(.by-keys) > .take:hover, .takes:not(:hover) > .take:has(:focus-visible), .takes:is(.by-keys, :not(:hover, :has(:focus-visible))) > .take.open)::before { visibility: visible; }
+:is(.songs > button:is(:hover, :focus-visible), .takes:not(.by-keys) > .take:hover, .takes:not(:hover) > .take:has(:focus-visible), .takes:is(.by-keys, :not(:hover, :has(:focus-visible))) > .take.open)::after { opacity: 1; transform: none; transition: transform .16s ease-out; }
 .songs strong { flex: 1; min-width: 0; font-weight: 700; font-size: 34px; line-height: 1.15; letter-spacing: -.035em; overflow: hidden;
                 text-overflow: ellipsis; white-space: nowrap; }
 .songs .score { font: 700 34px/1.15 var(--heavy); letter-spacing: -.03em; min-width: 62px; text-align: right;
@@ -197,7 +198,6 @@ body:has(#strip:not([hidden])) #toast { bottom: 96px; }
 .tip { position: absolute; z-index: 2; top: 0; pointer-events: none; background: var(--soft); border-radius: 9px; padding: 8px 14px; font-size: 13px;
        white-space: nowrap; font-variant-numeric: tabular-nums; }
 .take { padding: 0; font-weight: 600; }
-.take.open::before { visibility: visible; background: var(--soft); }
 .take > button:last-child { display: flex; flex: 1; min-width: 0; gap: 16px; border: 0; padding: 9px 0; font-weight: 600; text-align: left; color: inherit; outline: 0; }
 .take .dim { flex: 1; min-width: 0; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .take .score { font-variant-numeric: tabular-nums; }
@@ -207,10 +207,10 @@ body:has(#strip:not([hidden])) #toast { bottom: 96px; }
 /* A take, beside its song */
 .beside { flex: 1; min-height: 0; display: flex; }
 .beside:has(> #library-view[hidden]) { display: none; }
-#take-panel { flex: none; width: 380px; overflow-y: auto; padding: 34px 28px 32px; background: var(--soft); animation: beside .18s ease-out; }
-#take-panel[hidden] { display: none; }
-@keyframes beside { from { transform: translateX(28px); opacity: 0; } }
-#take-panel > header { align-items: flex-start; }
+#take-panel { flex: none; width: 0; overflow: hidden; visibility: hidden; background: var(--soft); transition: width .24s ease, visibility 0s .24s; }
+.beside.open > #take-panel { width: 380px; visibility: visible; transition-delay: 0s; }
+#take-panel > div { width: 380px; height: 100%; overflow-y: auto; padding: 34px 28px 32px; }
+#take-panel header { align-items: flex-start; }
 #take-panel header h2 { margin: 0; font-weight: 800; font-size: 34px; line-height: 1; letter-spacing: -.035em; }
 #take-panel header p { margin: 8px 0 0; }
 .close-panel { flex: none; width: 32px; height: 32px; margin: 0 -8px 0 0; padding: 0; border: 0; color: var(--dim);
@@ -223,9 +223,12 @@ body:has(#strip:not([hidden])) #toast { bottom: 96px; }
 #take-panel .listen { gap: 16px; margin-top: 30px; }
 #take-panel .play { background: var(--hot); color: #1b0906; }
 #take-panel h2 { margin-top: 28px; }
-#take-panel > .row:last-child { margin-top: 32px; }
-.beside:has(> #take-panel:not([hidden])) > .view { padding-right: 32px; padding-left: max(48px, calc((100% - 1260px) / 2)); }
-@media (max-width: 1100px) { .beside:has(> #take-panel:not([hidden])) > .view { .titled { min-height: 90px; } h1 { font-size: 40px; } .figure { font-size: 64px; } } }
+#take-panel > div > .row:last-child { margin-top: 32px; }
+#library-view { transition: padding .24s ease; }
+#library-view .titled:has(.figure) { min-height: 90px; }
+#library-view :is(h1, .figure) { transition: font-size .24s ease; }
+.beside.open > .view { padding-right: 32px; padding-left: max(48px, calc((100% - 1260px) / 2)); }
+@media (max-width: 1100px) { .beside.open > .view { h1 { font-size: 40px; } .figure { font-size: 64px; } } }
 .bar { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; font-variant-numeric: tabular-nums; }
 .heard:hover { text-decoration: underline; text-decoration-color: var(--hot); text-underline-offset: 3px; }
 table { width: 100%; border-collapse: collapse; margin-top: 12px; }
@@ -288,10 +291,11 @@ tr.close .mark { color: var(--ok); }
   .opt > .dim:first-child { grid-column: 1 / -1; }
   .opt > .more { grid-column: 1 / -1; }
   .points { gap: 4px 12px; }
-  .beside:has(> #take-panel:not([hidden])) > .view { display: none; }
-  #take-panel { width: auto; flex: 1; padding-left: 38px; padding-right: 24px; }
+  .beside.open > .view { display: none; }
+  .beside.open > #take-panel { width: 100%; transition: none; }
+  #take-panel > div { width: 100%; padding-left: 38px; padding-right: 24px; }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } #strip, #take-panel { animation: none; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } #strip { animation: none; } }
 
 /* The opening (opening.js) */
 #opening { position: fixed; inset: 0; z-index: 10; width: 100vw; height: 100vh; background: var(--bg); }

@@ -45,6 +45,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -130,10 +134,19 @@ fun Modifier.echo(colors: Colors, step: Dp, radius: Dp) = drawBehind {
 }
 
 @Composable private fun Options(up: Boolean, atEnd: Boolean, onClose: () -> Unit, options: @Composable () -> Unit) =
-    Popup(if (up) (if (atEnd) Alignment.BottomEnd else Alignment.BottomStart) else (if (atEnd) Alignment.TopEnd else Alignment.TopStart),
-        IntOffset(0, 0), onClose, PopupProperties(focusable = true)) {
-        Column(Modifier.padding(vertical = 44.dp).shadow(16.dp, RoundedCornerShape(12.dp)).background(colors.front).padding(vertical = 8.dp).widthIn(min = 210.dp).width(IntrinsicSize.Max)) { options() }
+    Popup(remember(up, atEnd) { Beside(up, atEnd) }, onClose, PopupProperties(focusable = true)) {
+        Column(Modifier.shadow(16.dp, RoundedCornerShape(12.dp)).background(colors.front).padding(vertical = 8.dp).widthIn(min = 210.dp).width(IntrinsicSize.Max)) { options() }
     }
+
+/** Over what's tapped (`up`) or under it, whichever way there's room. It's no larger than it looks: a tap beside it closes it. */
+private class Beside(private val up: Boolean, private val atEnd: Boolean) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val (over, under) = anchorBounds.top - popupContentSize.height to anchorBounds.bottom
+        val y = if (up && over >= 0 || under + popupContentSize.height > windowSize.height) over else under
+        val x = if (atEnd) anchorBounds.right - popupContentSize.width else anchorBounds.left
+        return IntOffset(x.coerceIn(0, maxOf(0, windowSize.width - popupContentSize.width)), maxOf(0, y))
+    }
+}
 
 /** `picked`: whether it's the one that is, where one of them is. */
 @Composable private fun Option(name: String, picked: Boolean? = null, onClick: () -> Unit) =

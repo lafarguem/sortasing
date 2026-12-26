@@ -127,6 +127,13 @@ class Singing(private val app: Application, private val microphone: Microphone, 
         if (playing) play(to) else player.seek(to)
     }
 
+    /** Back to its start, as if it hadn't been played. */
+    fun rewind() {
+        pause()
+        session?.trace?.clear()
+        session?.player?.seek(0.0)
+    }
+
     /** Records you singing it, from the top. */
     fun record() {
         val session = session ?: return
@@ -166,7 +173,7 @@ class Singing(private val app: Application, private val microphone: Microphone, 
             launch {  // to its end
                 while (isActive) {
                     delay(100)
-                    if (session.player.at() >= session.player.seconds - 0.05) { if (recording) { delay(700); finish() } else pause(); return@launch }
+                    if (session.player.at() >= session.player.seconds - 0.05) { if (recording) { delay(700); finish() } else rewind(); return@launch }
                 }
             }
             while (isActive) {

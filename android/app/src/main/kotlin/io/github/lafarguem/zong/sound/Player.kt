@@ -1,5 +1,8 @@
 package io.github.lafarguem.zong.sound
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.setValue
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTimestamp
@@ -14,7 +17,7 @@ class Player(private val parts: List<Decoded>, volumes: List<Float>) {
     private val rate = parts[0].rate
     private val volumes = volumes.toFloatArray()
     private var playing: Playing? = null
-    private var from = 0.0  // where it is while it's paused
+    private var from by mutableDoubleStateOf(0.0)  // where it is while it's paused
     val isPlaying get() = playing != null
 
     fun volume(part: Int, value: Float) { volumes[part] = value }

@@ -256,6 +256,7 @@ function drawn(tag, attributes, text) {
 
 function takesShown(takes) {
   const list = make("div", undefined, "takes");
+  list.onpointermove = () => list.classList.remove("by-keys");
   for (const take of [...takes].reverse()) {
     const row = make("div", undefined, "take"), play = playButton(() => playTake(take.file)), open = button("", () => (held === take.file ? closeTake() : openTake(take.file)));
     row.dataset.file = take.file;

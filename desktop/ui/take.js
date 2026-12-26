@@ -1,7 +1,7 @@
 // A take of the song shown, in a panel beside it: how it rated, and what plays it.
 "use strict";
 
-const panel = $("take-panel");
+const panel = $("take-panel"), inside = panel.firstElementChild;
 let held = null;  // the file of the take in the panel: its number changes when one before it is deleted
 let drawnTake = "";  // what the panel shows, to leave it as it is, playing or not, while that's still so
 
@@ -22,10 +22,10 @@ function closeTake() {
 function showTake() {
   const take = opened && !onOriginal && opened.takes.find((one) => one.file === held);
   for (const row of library.querySelectorAll(".take")) row.classList.toggle("open", row.dataset.file === take?.file);
-  panel.hidden = !take;
-  if (!take) {
+  panel.parentElement.classList.toggle("open", Boolean(take));
+  panel.inert = !take;
+  if (!take) {  // it stays as it was while it closes
     player()?.pause();
-    panel.replaceChildren();
     drawnTake = "";
     return;
   }
@@ -33,8 +33,8 @@ function showTake() {
   if (all === drawnTake) return;
   player()?.pause();
   drawnTake = all;
-  panel.replaceChildren(...takeShown(opened.title, take, replayed));
-  panel.scrollTop = 0;
+  inside.replaceChildren(...takeShown(opened.title, take, replayed));
+  inside.scrollTop = 0;
 }
 
 function takeShown(title, take, replayed) {
@@ -96,9 +96,12 @@ function playTake(file) {
 }
 
 document.addEventListener("keydown", (event) => {
-  if (panel.hidden || view !== "library" || event.defaultPrevented || event.target.closest("input, .menu")) return;
+  if (panel.inert || view !== "library" || event.defaultPrevented || event.target.closest("input, .menu")) return;
   const step = { ArrowUp: 1, ArrowDown: -1 }[event.key], { takes } = opened;  // the latest is at the top
-  if (step) openTake((takes[takes.findIndex((take) => take.file === held) + step] || { file: held }).file);
-  else if (event.key === "Escape") closeTake(); else return;
+  if (step) {
+    openTake((takes[takes.findIndex((take) => take.file === held) + step] || { file: held }).file);
+    library.querySelector(".takes").classList.add("by-keys");  // the pointer, left on a take, doesn't say which
+    library.querySelector(".take.open > button:last-child").focus({ preventScroll: true });
+  } else if (event.key === "Escape") closeTake(); else return;
   event.preventDefault();
 });
