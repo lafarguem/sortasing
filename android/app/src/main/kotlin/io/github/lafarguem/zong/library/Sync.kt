@@ -27,6 +27,7 @@ class Sync(private val settings: SharedPreferences, private val takes: Takes, pr
     var there by mutableStateOf(false); private set  // whether the Mac answered, the last time
     var refused by mutableStateOf(false); private set  // whether it said it doesn't know this phone
     var getting by mutableStateOf<Pair<Int, Int>?>(null); private set  // how many of the songs that changed have come
+    var asked by mutableStateOf<Asked?>(null); private set  // how syncing goes, when you ask for it
     var synced by mutableLongStateOf(settings.getLong("synced", 0)); private set
     var mac: Mac? = link?.let(::Mac); private set
     private val unwanted = mutableSetOf<Pair<String, String>>()  // the originals the Mac couldn't use, and since when they're so
@@ -58,6 +59,24 @@ class Sync(private val settings: SharedPreferences, private val takes: Takes, pr
 
     fun soon() { soon.trySend(Unit) }
 
+    enum class Asked { Going, Done, Away }
+
+    /** You ask for it: how it went is said for a moment. */
+    fun now() {
+        asked = Asked.Going
+        unwanted.clear()
+        soon()
+    }
+
+    private fun answer() {
+        scope.launch {
+            delay(500)  // or it would only blink
+            asked = if (there) Asked.Done else Asked.Away
+            delay(3000)
+            if (asked != Asked.Going) asked = null
+        }
+    }
+
     /** From when the app is opened to when it's left. */
     fun start() {
         if (going == null) going = scope.launch {
@@ -74,6 +93,7 @@ class Sync(private val settings: SharedPreferences, private val takes: Takes, pr
 
     private suspend fun round() {
         val mac = mac ?: return sorter.soon()
+        val wanted = asked == Asked.Going
         try {
             withContext(Dispatchers.IO) { mac.find() }
             there = true
@@ -95,7 +115,10 @@ class Sync(private val settings: SharedPreferences, private val takes: Takes, pr
         } catch (_: IOException) {
             there = false
             sorter.soon()
-        } finally { getting = null }
+        } finally {
+            getting = null
+            if (wanted) answer()
+        }
     }
 
     /** Has the Mac do what was done here. */

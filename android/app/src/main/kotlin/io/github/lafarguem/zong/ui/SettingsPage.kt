@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.lafarguem.zong.Zong
+import io.github.lafarguem.zong.library.Sync
 import io.github.lafarguem.zong.library.works
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -57,10 +58,16 @@ private enum class Open { Ratings, Token }
     Setting("Your Mac", when {
         sync.link == null -> "Not paired"
         sync.refused -> "It doesn't know this phone anymore"
+        sync.asked == Sync.Asked.Going -> "Syncing…"
+        sync.asked == Sync.Asked.Done -> "Synced"
+        sync.asked == Sync.Asked.Away -> "Your Mac can't be reached"
         sync.there -> "Connected"
         sync.synced > 0 -> "Synced ${DateUtils.getRelativeTimeSpanString(sync.synced, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)}"
         else -> "Out of reach"
-    }, { if (sync.link == null || sync.refused) Link("Pair") { may.seeing { places.scanning = true } } else Link("Unpair", onClick = sync::unpair) })
+    }, { if (sync.link == null || sync.refused) Link("Pair") { may.seeing { places.scanning = true } } else Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Link("Sync", enabled = sync.asked != Sync.Asked.Going, onClick = sync::now)
+        Link("Unpair", onClick = sync::unpair)
+    } })
     val weight = app.shared.marks.pitchWeightPercent
     Setting("Ratings", "Pitch ${figure(weight)}%, timing ${figure(100 - weight)}%",
         { Link(if (open == Open.Ratings) "Done" else "Adjust") { toggle(Open.Ratings) } }) { if (open == Open.Ratings) Ratings(app) }
