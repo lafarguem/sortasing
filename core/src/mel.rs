@@ -57,9 +57,7 @@ fn mirrored(at: isize, length: usize) -> usize {
 fn bands() -> Vec<(usize, Vec<f32>)> {
     let mel = |hz: f64| 2595.0 * (1.0 + hz / 700.0).log10();
     let hz = |mel: f64| 700.0 * (10f64.powf(mel / 2595.0) - 1.0);
-    let edges: Vec<f64> = (0..BANDS + 2)
-        .map(|i| hz(mel(LOWEST) + (mel(HIGHEST) - mel(LOWEST)) * i as f64 / (BANDS + 1) as f64))
-        .collect();
+    let edges: Vec<f64> = (0..BANDS + 2).map(|i| hz(mel(LOWEST) + (mel(HIGHEST) - mel(LOWEST)) * i as f64 / (BANDS + 1) as f64)).collect();
     edges
         .windows(3)
         .map(|edge| {

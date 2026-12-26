@@ -68,10 +68,12 @@ pub fn tuner_limits() -> TunerLimits {
 
 #[uniffi::export]
 pub fn tunings() -> Vec<Tuning> {
-    TUNINGS.map(|(name, strings)| {
-        let strings: Vec<String> = strings.split(' ').map(Into::into).collect();
-        Tuning { name: name.into(), notes: strings.iter().map(|note| semitones(note)).collect(), strings }
-    }).into()
+    TUNINGS
+        .map(|(name, strings)| {
+            let strings: Vec<String> = strings.split(' ').map(Into::into).collect();
+            Tuning { name: name.into(), notes: strings.iter().map(|note| semitones(note)).collect(), strings }
+        })
+        .into()
 }
 
 /// The string ringing at the end of these samples (32-bit floats, as bytes): `only` that one, or the tuning's nearest. None if none is clear.
@@ -94,8 +96,22 @@ fn name(sounding: f64) -> String {
 /// A note written like "E2", "F♯3" or "B♭3", in semitones from A440.
 fn semitones(note: &str) -> i32 {
     let mut letters = note.chars();
-    let from_c = match letters.next() { Some('D') => 2, Some('E') => 4, Some('F') => 5, Some('G') => 7, Some('A') => 9, Some('B') => 11, _ => 0 };
-    let raised = if note.contains('♯') { 1 } else if note.contains('♭') { -1 } else { 0 };
+    let from_c = match letters.next() {
+        Some('D') => 2,
+        Some('E') => 4,
+        Some('F') => 5,
+        Some('G') => 7,
+        Some('A') => 9,
+        Some('B') => 11,
+        _ => 0,
+    };
+    let raised = if note.contains('♯') {
+        1
+    } else if note.contains('♭') {
+        -1
+    } else {
+        0
+    };
     let octave = note.chars().last().and_then(|c| c.to_digit(10)).unwrap_or(4) as i32;
     12 * (octave + 1) + from_c + raised - 69
 }
@@ -115,7 +131,11 @@ fn heard(samples: &[f32], rate: f64) -> Option<f64> {
 
 /// One misreading, as a string is plucked, doesn't make the needle jump.
 fn middle(read: &[f64]) -> Option<f64> {
-    match *read { [_, middle, _] => Some(middle), [one, other] => Some((one + other) / 2.0), _ => None }
+    match *read {
+        [_, middle, _] => Some(middle),
+        [one, other] => Some((one + other) / 2.0),
+        _ => None,
+    }
 }
 
 /// The pitch of a string ringing through these samples, in Hz.
@@ -213,8 +233,7 @@ fn settle(spectrum: &mut [Complex<f64>], count: usize) {
 /// How far from `lag` the bottom of the dip there is: that of the curve (a parabola) that fits what's around it best.
 fn bottom(even: &[f64], lag: usize, longest: usize) -> f64 {
     let reach = (lag / 16).max(1);
-    let around: Vec<(f64, f64)> = (lag.saturating_sub(reach).max(1)..=(lag + reach).min(longest))
-        .map(|i| (i as f64 - lag as f64, even[i])).collect();
+    let around: Vec<(f64, f64)> = (lag.saturating_sub(reach).max(1)..=(lag + reach).min(longest)).map(|i| (i as f64 - lag as f64, even[i])).collect();
     let power = |n: i32| around.iter().map(|(x, _)| x.powi(n)).sum::<f64>();
     let with = |n: i32| around.iter().map(|(x, y)| x.powi(n) * y).sum::<f64>();
     let (s0, s1, s2, s3, s4) = (power(0), power(1), power(2), power(3), power(4));

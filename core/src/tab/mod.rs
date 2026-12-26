@@ -52,7 +52,7 @@ struct Score {
 #[derive(Clone, Copy)]
 struct Tempo {
     bar: usize,
-    at: f64, // how far into it, from 0 to 1
+    at: f64,  // how far into it, from 0 to 1
     bpm: f64, // quarter notes a minute
 }
 
@@ -129,8 +129,11 @@ fn joined(said: &[(&str, usize)], notes: &[TabNote]) -> Vec<TabWord> {
         let text: String = parts.iter().map(|(part, _)| *part).collect();
         if !text.is_empty() {
             let several = parts.len() > 1;
-            let syllables = parts.iter().filter(|(part, _)| several && !part.is_empty())
-                .map(|&(part, note)| TabSyllable { text: part.into(), start: notes[note].start }).collect();
+            let syllables = parts
+                .iter()
+                .filter(|(part, _)| several && !part.is_empty())
+                .map(|&(part, note)| TabSyllable { text: part.into(), start: notes[note].start })
+                .collect();
             words.push(TabWord { text, start: notes[parts[0].1].start, end: notes[note].end, syllables });
         }
         parts.clear();
@@ -167,7 +170,8 @@ fn played(bars: &[Repeat]) -> Result<Vec<usize>, Unusable> {
             (time, bar) = (time + 1, start);
             continue;
         }
-        if *plays > 0 || !endings.is_empty() && bars.get(bar + 1).is_none_or(|next| next.endings.is_empty()) { // the section is over
+        if *plays > 0 || !endings.is_empty() && bars.get(bar + 1).is_none_or(|next| next.endings.is_empty()) {
+            // the section is over
             (start, time) = (bar + 1, 1);
         }
         bar += 1;

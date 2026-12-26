@@ -1,7 +1,10 @@
 //! Your pitch as you sing (along.py says how it was chosen): each hundredth of a second is read once, a little after it. The
 //! tracker itself is a neural network the app runs, between look() and read().
 
-use crate::{mel::{Mel, RATE}, sound::{Resampler, bytes, floats, level}};
+use crate::{
+    mel::{Mel, RATE},
+    sound::{Resampler, bytes, floats, level},
+};
 use std::{collections::VecDeque, sync::Mutex};
 
 const WINDOW_SECONDS: f64 = 0.5; // of the latest sound given to the tracker each time
@@ -40,8 +43,8 @@ pub struct Live {
 #[derive(Default)]
 struct Heard {
     latest: VecDeque<f32>,
-    count: usize, // samples so far
-    next: usize,  // the next hundredth of a second to read
+    count: usize,                   // samples so far
+    next: usize,                    // the next hundredth of a second to read
     looked: Option<(usize, usize)>, // what the tracker was given: from which hundredth, and the last to read
 }
 
@@ -94,11 +97,14 @@ impl Live {
         heard.next = last + 1;
         let salience = floats(salience);
         let moments = salience.chunks_exact(PITCHES).skip(from - first);
-        (from..=last).zip(moments).map(|(moment, likely)| {
-            let (cents, sure) = peak(likely);
-            let pitch = (sure >= FAINT).then(|| ((cents - 1200.0 * 44f64.log2()) / 100.0) as f32);
-            Reading { at: moment as f64 / 100.0, pitch, sure }
-        }).collect()
+        (from..=last)
+            .zip(moments)
+            .map(|(moment, likely)| {
+                let (cents, sure) = peak(likely);
+                let pitch = (sure >= FAINT).then(|| ((cents - 1200.0 * 44f64.log2()) / 100.0) as f32);
+                Reading { at: moment as f64 / 100.0, pitch, sure }
+            })
+            .collect()
     }
 }
 
@@ -135,4 +141,3 @@ pub fn peak(likely: &[f32]) -> (f64, f32) {
     }
     (sum / total.max(1e-9), sure)
 }
-

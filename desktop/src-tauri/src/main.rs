@@ -12,11 +12,11 @@ use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
 mod install;
@@ -75,10 +75,7 @@ fn start(app: AppHandle, engine: State<Engine>) -> Result<(), String> {
         }
     }
     let mut child = python
-        .env(
-            "ZONG_APP_VERSION",
-            app.package_info().version.to_string(),
-        )
+        .env("ZONG_APP_VERSION", app.package_info().version.to_string())
         .args(["-m", "zong.desktop"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

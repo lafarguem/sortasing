@@ -1,6 +1,10 @@
 //! The instrument's tuning and tempo, as on the Mac: on strums made here, and on the sounds ZONG_SOUNDS has (instrument.py).
 
-use zong_core::{HeardWord, chords::chords, instrument::{RATE, halved, tempo_spread, tuning}};
+use zong_core::{
+    HeardWord,
+    chords::chords,
+    instrument::{RATE, halved, tempo_spread, tuning},
+};
 
 /// Chords strummed `seconds` apart, wandering by `wander` over 20 s, `cents` over A440.
 fn strums(cents: f64, seconds: f64, wander: f64) -> Vec<f32> {
@@ -91,7 +95,10 @@ fn takes_are_read_as_on_the_mac() {
                 let (tuned, spread) = (tuning(&half), tempo_spread(&half));
                 let at = |i: usize| HeardWord { text: String::new(), start: 5.0 + 1.5 * i as f64, end: 5.4 + 1.5 * i as f64, line: 0 };
                 let chords = chords(&half, theirs["tuning"].as_f64().unwrap_or(0.0), &(0..60).map(at).collect::<Vec<_>>());
-                let alike = chords.iter().zip(theirs["chords"].as_array().unwrap()).map(|(ours, theirs)| ours.iter().zip(theirs.as_array().unwrap()).map(|(a, b)| f64::from(*a) * b.as_f64().unwrap()).sum::<f64>());
+                let alike = chords
+                    .iter()
+                    .zip(theirs["chords"].as_array().unwrap())
+                    .map(|(ours, theirs)| ours.iter().zip(theirs.as_array().unwrap()).map(|(a, b)| f64::from(*a) * b.as_f64().unwrap()).sum::<f64>());
                 let mut alike: Vec<f64> = alike.collect();
                 alike.sort_by(f64::total_cmp);
                 println!("{name}: chords alike, the 4 least {:.4?}, typically {:.5}", &alike[..4], alike[alike.len() / 2]);

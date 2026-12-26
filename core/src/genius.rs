@@ -57,7 +57,13 @@ pub fn searches(lines: Vec<String>) -> Vec<String> {
 /// The likeliest song, from what each search found.
 #[uniffi::export]
 pub fn guess(found: Vec<Vec<Hit>>) -> Option<Guess> {
-    struct Candidate { title: String, artist: String, id: i64, first: usize, points: usize }
+    struct Candidate {
+        title: String,
+        artist: String,
+        id: i64,
+        first: usize,
+        points: usize,
+    }
     let mut candidates: Vec<Candidate> = Vec::new();
     for hits in found {
         // It also has translations, by "Genius English Translations" and others, and playlists.
@@ -89,10 +95,14 @@ pub fn same_title(a: &str, b: &str) -> bool {
 #[uniffi::export]
 pub fn original(song: &str, title: &str) -> Option<Hit> {
     let song: Value = serde_json::from_str(song).ok()?;
-    song["song_relationships"].as_array()?.iter().filter(|link| link["relationship_type"] == "cover_of" || link["relationship_type"] == "live_version_of")
+    song["song_relationships"]
+        .as_array()?
+        .iter()
+        .filter(|link| link["relationship_type"] == "cover_of" || link["relationship_type"] == "live_version_of")
         .find_map(|link| {
             let [first] = link["songs"].as_array()?.as_slice() else { return None };
-            let hit = Hit { title: first["title"].as_str()?.into(), artist: first["primary_artist"]["name"].as_str()?.trim().into(), id: first["id"].as_i64()? };
+            let hit =
+                Hit { title: first["title"].as_str()?.into(), artist: first["primary_artist"]["name"].as_str()?.trim().into(), id: first["id"].as_i64()? };
             same_title(&hit.title, title).then_some(hit)
         })
 }
@@ -122,7 +132,11 @@ fn plain(title: &str) -> String {
 #[uniffi::export]
 pub fn lyrics_in(page: &str) -> Vec<String> {
     #[derive(PartialEq)]
-    enum In { Lyrics, LeftOut, Other }
+    enum In {
+        Lyrics,
+        LeftOut,
+        Other,
+    }
 
     let mut open = Vec::new(); // each element we're in
     let mut text = String::new();
@@ -159,7 +173,13 @@ pub fn lyrics_in(page: &str) -> Vec<String> {
             rest = after.find(&closing).map_or("", |at| after[at..].split_once('>').map_or("", |(_, after)| after));
         } else if !inside.starts_with(['!', '?']) && !inside.ends_with('/') && !VOID.contains(&name.as_str()) {
             let marked = |mark: &str| attributes(inside).split_whitespace().any(|name| name.split('=').next() == Some(mark));
-            open.push(if marked("data-exclude-from-selection") { In::LeftOut } else if marked("data-lyrics-container") { In::Lyrics } else { In::Other });
+            open.push(if marked("data-exclude-from-selection") {
+                In::LeftOut
+            } else if marked("data-lyrics-container") {
+                In::Lyrics
+            } else {
+                In::Other
+            });
         }
     }
     let lines = text.split('\n').map(|line| line.replace('\u{200b}', "").split_whitespace().collect::<Vec<_>>().join(" "));
@@ -187,11 +207,21 @@ fn tag_end(tag: &str) -> usize {
 /// A tag, without what's in quotes in it.
 fn attributes(tag: &str) -> String {
     let mut quote = None;
-    tag.chars().filter(|&c| match quote {
-        Some(open) => { if c == open { quote = None; } false }
-        None if matches!(c, '"' | '\'') => { quote = Some(c); false }
-        None => true,
-    }).collect()
+    tag.chars()
+        .filter(|&c| match quote {
+            Some(open) => {
+                if c == open {
+                    quote = None;
+                }
+                false
+            }
+            None if matches!(c, '"' | '\'') => {
+                quote = Some(c);
+                false
+            }
+            None => true,
+        })
+        .collect()
 }
 
 /// A page's text, its characters written out ("&amp;" is "&").
@@ -213,8 +243,19 @@ fn character(name: &str) -> Option<char> {
         return code.and_then(char::from_u32);
     }
     Some(match name {
-        "amp" => '&', "lt" => '<', "gt" => '>', "quot" => '"', "apos" => '\'', "nbsp" => '\u{a0}',
-        "lsquo" => '‘', "rsquo" => '’', "ldquo" => '“', "rdquo" => '”', "hellip" => '…', "ndash" => '–', "mdash" => '—',
+        "amp" => '&',
+        "lt" => '<',
+        "gt" => '>',
+        "quot" => '"',
+        "apos" => '\'',
+        "nbsp" => '\u{a0}',
+        "lsquo" => '‘',
+        "rsquo" => '’',
+        "ldquo" => '“',
+        "rdquo" => '”',
+        "hellip" => '…',
+        "ndash" => '–',
+        "mdash" => '—',
         _ => return None,
     })
 }

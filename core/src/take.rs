@@ -89,10 +89,12 @@ impl Listening {
     pub fn piece(&self, index: u32) -> Vec<u8> {
         let (from, _, before) = self.place(index);
         let side = |sound: &Vec<f32>| -> Vec<u8> {
-            (0..PIECE).flat_map(|i| {
-                let sample = (from + i).checked_sub(before).and_then(|at| sound.get(at));
-                sample.map_or(0.0, |x| (x - self.middle) / self.wide).to_le_bytes()
-            }).collect()
+            (0..PIECE)
+                .flat_map(|i| {
+                    let sample = (from + i).checked_sub(before).and_then(|at| sound.get(at));
+                    sample.map_or(0.0, |x| (x - self.middle) / self.wide).to_le_bytes()
+                })
+                .collect()
         };
         let mut both = side(&self.sides[0]);
         match self.sides.get(1) {
@@ -108,9 +110,7 @@ impl Listening {
         let (mut voice, mut instrument) = (self.voice.lock().unwrap(), self.instrument.lock().unwrap());
         let value = |i: usize| f32::from_le_bytes(std::array::from_fn(|k| parts[4 * i + k]));
         // Pieces overlap: each counts the most in its middle.
-        let weight = |index: usize, at: usize| {
-            at.checked_sub(index * STRIDE).filter(|i| *i < PIECE).map_or(0.0, |i| (i + 1).min(PIECE - i) as f32)
-        };
+        let weight = |index: usize, at: usize| at.checked_sub(index * STRIDE).filter(|i| *i < PIECE).map_or(0.0, |i| (i + 1).min(PIECE - i) as f32);
         for i in 0..long {
             let at = from + i;
             let all: f32 = (0..self.pieces() as usize).skip((index as usize).saturating_sub(1)).take(3).map(|piece| weight(piece, at)).sum();
@@ -192,13 +192,19 @@ pub fn heard(instrument: &Instrument, tuning: Option<f64>, cents: &[f64], voiced
     let held = stretches(cents, voiced, SUNG);
     let pitches: Vec<f64> = held.iter().map(|(from, to)| median(&cents[*from..*to])).collect();
     let from = tuning.unwrap_or_else(|| if pitches.is_empty() { 0.0 } else { own_tuning(&pitches) });
-    let notes = held.iter().zip(&pitches).map(|((start, end), pitch)| {
-        Note { start: *start as f64 * HOP, end: *end as f64 * HOP, pitch: ((pitch - from) / 100.0) as f32 }
+    let notes = held.iter().zip(&pitches).map(|((start, end), pitch)| Note {
+        start: *start as f64 * HOP,
+        end: *end as f64 * HOP,
+        pitch: ((pitch - from) / 100.0) as f32,
     });
     let at = |seconds: f64| (seconds * 100.0).round() / 100.0;
-    let words: Vec<HeardWord> = lines.iter().enumerate().flat_map(|(line, said)| {
-        said.words.iter().map(move |word| HeardWord { text: word.text.clone(), start: at(word.start), end: at(word.end), line: line as u32 })
-    }).collect();
+    let words: Vec<HeardWord> = lines
+        .iter()
+        .enumerate()
+        .flat_map(|(line, said)| {
+            said.words.iter().map(move |word| HeardWord { text: word.text.clone(), start: at(word.start), end: at(word.end), line: line as u32 })
+        })
+        .collect();
     Heard {
         notes: notes.collect(),
         chords: tuning.map(|tuning| bytes(&chords(&instrument.sound, tuning, &words).concat())),

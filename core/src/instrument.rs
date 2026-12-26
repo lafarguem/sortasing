@@ -1,6 +1,11 @@
 //! What the instrument tells: how it's tuned, and how steady it plays (zong's rating.py, with what librosa does for it).
 
-use crate::{chords::changes, rating::median, sound::{Resampler, floats, rms}, spectrum::{BINS, SIZE, Spectrum, mel_bands}};
+use crate::{
+    chords::changes,
+    rating::median,
+    sound::{Resampler, floats, rms},
+    spectrum::{BINS, SIZE, Spectrum, mel_bands},
+};
 use realfft::{RealFftPlanner, num_complex::Complex};
 use std::f64::consts::PI;
 
@@ -186,10 +191,15 @@ fn rises(sound: &[f32]) -> Vec<f32> {
     let mut loud: Vec<Vec<f32>> = Spectrum::of(sound, HOP)
         .loudness()
         .iter()
-        .map(|moment| bands.iter().map(|(first, weights)| {
-            let power: f32 = weights.iter().zip(&moment[*first..]).map(|(weight, loud)| weight * loud * loud).sum();
-            10.0 * power.max(1e-10).log10()
-        }).collect())
+        .map(|moment| {
+            bands
+                .iter()
+                .map(|(first, weights)| {
+                    let power: f32 = weights.iter().zip(&moment[*first..]).map(|(weight, loud)| weight * loud * loud).sum();
+                    10.0 * power.max(1e-10).log10()
+                })
+                .collect()
+        })
         .collect();
     let least = loud.iter().flatten().copied().fold(f32::NEG_INFINITY, f32::max) - 80.0;
     loud.iter_mut().flatten().for_each(|x| *x = x.max(least));

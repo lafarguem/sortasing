@@ -1,7 +1,11 @@
 //! The lines shown while a song plays, each word timed in its original: as heard in it, as a tab writes them under
 //! its notes, or as the lyrics are written (src/zong/along.py tells how they were tried).
 
-use crate::{compare::{Heard, likeness}, lyrics::words, rating::hundredths};
+use crate::{
+    compare::{Heard, likeness},
+    lyrics::words,
+    rating::hundredths,
+};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 const SAME_WORD: f64 = 0.7; // how alike a written word and a heard one must be to be the same word
@@ -88,8 +92,7 @@ pub fn tab_lines(sung: Vec<TabWord>) -> Vec<SungLine> {
         let Some(first) = spans.first() else { continue };
         let rest = ended.map_or(0.0, |end| word.start - end);
         let is_i = *first == "I" || first.starts_with("I'") || first.starts_with("I’");
-        let capital = first.starts_with(char::is_uppercase)
-            && (!is_i || rest >= I_REST && found.last().is_some_and(|line| line.words.len() >= 4)); // "I" is in lines, but starts some
+        let capital = first.starts_with(char::is_uppercase) && (!is_i || rest >= I_REST && found.last().is_some_and(|line| line.words.len() >= 4)); // "I" is in lines, but starts some
         if found.is_empty() || capital || rest >= LINE_REST {
             found.push(line("", word.start, word.end));
         }
@@ -150,10 +153,8 @@ struct Noted<'a> {
 /// too few of its heard words are in them, and of the tab's.
 #[uniffi::export]
 pub fn written_lines(text: Vec<String>, heard: &Heard, sung: Vec<TabWord>) -> Option<Vec<SungLine>> {
-    let theirs: Vec<Written> =
-        text.iter().enumerate().flat_map(|(line, text)| words(text).into_iter().map(move |word| Written { word, line })).collect();
-    let tab: Vec<Noted> =
-        sung.iter().map(|tab| Noted { word: words(&tab.text).concat(), tab }).filter(|noted| !noted.word.is_empty()).collect();
+    let theirs: Vec<Written> = text.iter().enumerate().flat_map(|(line, text)| words(text).into_iter().map(move |word| Written { word, line })).collect();
+    let tab: Vec<Noted> = sung.iter().map(|tab| Noted { word: words(&tab.text).concat(), tab }).filter(|noted| !noted.word.is_empty()).collect();
     let written: Vec<&str> = theirs.iter().map(|w| w.word.as_str()).collect();
     let was_heard = same_words(&written, &heard.words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>());
     let on_notes = same_words(&written, &tab.iter().map(|w| w.word.as_str()).collect::<Vec<_>>());
@@ -193,7 +194,8 @@ impl Timing<'_> {
         for (&i, &j) in &noted {
             let Noted { word, tab } = &self.tab[j];
             times[i] = Some((tab.start, tab.end));
-            if *word == self.theirs[i].word { // the very word, not one like it ("outta" for "out"): its syllables are its own
+            if *word == self.theirs[i].word {
+                // the very word, not one like it ("outta" for "out"): its syllables are its own
                 let parts: Vec<(usize, f64)> = tab.syllables.iter().map(|part| (words(&part.text).concat().chars().count(), part.start)).collect();
                 syllables.insert(i, lit(word.chars().count(), &parts));
             }
@@ -219,11 +221,15 @@ impl Timing<'_> {
         // (Not the one laid along the same written word: where a line is written more times than it's sung, the notes
         // and the words heard may be laid along different ones of them.)
         let heard = &self.heard.words;
-        let near: Vec<Option<f64>> = self.tab.iter().map(|Noted { word, tab }| {
-            let at = |time: f64| heard.partition_point(|w| w.start < time);
-            let around = heard.get(at(tab.start - AROUND)..at(tab.start + AROUND)).unwrap_or_default();
-            around.iter().filter(|w| w.text == *word).map(|w| tab.start - w.start).min_by(|a, b| a.abs().total_cmp(&b.abs()))
-        }).collect();
+        let near: Vec<Option<f64>> = self
+            .tab
+            .iter()
+            .map(|Noted { word, tab }| {
+                let at = |time: f64| heard.partition_point(|w| w.start < time);
+                let around = heard.get(at(tab.start - AROUND)..at(tab.start + AROUND)).unwrap_or_default();
+                around.iter().filter(|w| w.text == *word).map(|w| tab.start - w.start).min_by(|a, b| a.abs().total_cmp(&b.abs()))
+            })
+            .collect();
         let mut both: Vec<f64> = near.iter().flatten().copied().filter(|gap| gap.abs() < APART).collect();
         both.sort_by(f64::total_cmp);
         let apart = both.get(both.len() / 2).copied().unwrap_or(0.0);
@@ -233,10 +239,12 @@ impl Timing<'_> {
                 off.entry(self.theirs[i].line).or_default().push((near - apart).abs());
             }
         }
-        noted.retain(|&i, _| off.get_mut(&self.theirs[i].line).is_none_or(|off| {
-            off.sort_by(f64::total_cmp);
-            off[(off.len() - 1) / 2] <= APART // even on one word's say, if no other says otherwise
-        }));
+        noted.retain(|&i, _| {
+            off.get_mut(&self.theirs[i].line).is_none_or(|off| {
+                off.sort_by(f64::total_cmp);
+                off[(off.len() - 1) / 2] <= APART // even on one word's say, if no other says otherwise
+            })
+        });
         apart
     }
 
@@ -312,7 +320,8 @@ impl Timing<'_> {
                 // With a tab's words, a line that's neither on its notes nor heard isn't sung there: one written
                 // more times than its singer sings it (13 "Fall back into place" for 8), say.
                 let fits = if others.is_empty() { self.tab.is_empty() && to - from <= SLOWEST * many as f64 } else { many <= 2 * others.len() + 2 };
-                if fits && FASTEST * many as f64 <= to - from { // not 17 written "woah"s on the 2 heard
+                if fits && FASTEST * many as f64 <= to - from {
+                    // not 17 written "woah"s on the 2 heard
                     spread(&mut times[head..tail], from, to);
                 }
             }
@@ -329,12 +338,16 @@ fn lit(letters: usize, parts: &[(usize, f64)]) -> Vec<Syllable> {
     }
     let total = parts.iter().map(|(length, _)| length).sum::<usize>().max(1);
     let mut so_far = 0;
-    parts.iter().enumerate().map(|(k, &(length, since))| {
-        so_far += length;
-        let share = ((letters * so_far) as f64 / total as f64).round_ties_even() as usize;
-        let left = parts.len() - 1 - k;
-        Syllable { letters: if left == 0 { letters } else { share.min(letters - left).max(k + 1) } as u32, since }
-    }).collect()
+    parts
+        .iter()
+        .enumerate()
+        .map(|(k, &(length, since))| {
+            so_far += length;
+            let share = ((letters * so_far) as f64 / total as f64).round_ties_even() as usize;
+            let left = parts.len() - 1 - k;
+            Syllable { letters: if left == 0 { letters } else { share.min(letters - left).max(k + 1) } as u32, since }
+        })
+        .collect()
 }
 
 /// Gives these words equal shares of the time from `low` to `high`.
@@ -351,7 +364,11 @@ fn spread(times: &mut [Option<(f64, f64)>], low: f64, high: f64) {
 /// left out, it's a chance meeting of two "the"s.
 fn same_words(theirs: &[&str], heard: &[&str]) -> Vec<(usize, usize)> {
     #[derive(Clone, Copy, PartialEq)]
-    enum Move { Both, Written, Heard }
+    enum Move {
+        Both,
+        Written,
+        Heard,
+    }
 
     let vocabulary: BTreeSet<&str> = heard.iter().copied().collect();
     let mut alike: HashMap<&str, Vec<f64>> = HashMap::new();

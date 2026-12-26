@@ -109,8 +109,18 @@ pub struct SaidWord {
 
 /// Whisper learned from subtitled videos: over an instrument alone, it tends to hear these.
 const PHANTOMS: [&str; 12] = [
-    "you", "bye", "thank you", "thanks for watching", "thank you for watching", "thank you so much for watching", "please subscribe",
-    "music", "applause", "see you next time", "well see you next time", "thanks for listening",
+    "you",
+    "bye",
+    "thank you",
+    "thanks for watching",
+    "thank you for watching",
+    "thank you so much for watching",
+    "please subscribe",
+    "music",
+    "applause",
+    "see you next time",
+    "well see you next time",
+    "thanks for listening",
 ];
 
 /// The lines sung, of what Whisper said: without what it only imagines, nor asides, and with each word as words() writes it.
@@ -167,7 +177,9 @@ pub fn spoken(said: &[u8]) -> Vec<Said> {
             match words.last_mut() {
                 Some(word) if !piece.starts_with(b" ") || !sung => {
                     word.1 = text.len();
-                    if sung { word.3 = over }
+                    if sung {
+                        word.3 = over
+                    }
                 }
                 _ => words.push((from, text.len(), before, over)),
             }

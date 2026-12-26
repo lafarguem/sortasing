@@ -15,10 +15,10 @@ pub struct Course {
 }
 
 struct Now {
-    over: f64, // seconds expected of the steps over
-    part: f64, // how far the one going on is known to be, from 0 to 1…
+    over: f64,       // seconds expected of the steps over
+    part: f64,       // how far the one going on is known to be, from 0 to 1…
     since: Duration, // …and when it was
-    pace: f64, // how many real seconds one that was expected takes
+    pace: f64,       // how many real seconds one that was expected takes
     told: f64,
 }
 

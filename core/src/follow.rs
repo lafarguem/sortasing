@@ -1,7 +1,14 @@
 //! A take laid along its song's original, to draw the melody and its words as the take goes (src/zong/replay.py tells how it
 //! was tried): each moment of the take is given the moment of the original it sings.
 
-use crate::{compare::{Heard, key, likeness, pitch}, lines::{SungLine, SungWord, Syllable}, lyrics::words, melody::Note, rating::{HOP as READING, hundredths, median}, sound::{bytes, floats}};
+use crate::{
+    compare::{Heard, key, likeness, pitch},
+    lines::{SungLine, SungWord, Syllable},
+    lyrics::words,
+    melody::Note,
+    rating::{HOP as READING, hundredths, median},
+    sound::{bytes, floats},
+};
 use std::collections::HashMap;
 
 const RECENT: usize = 5; // takes your voice's octave is judged on
@@ -66,10 +73,14 @@ pub fn follow(sung: &[u8], take: Option<Heard>, melody: &[u8], original: &Heard,
 #[uniffi::export]
 pub fn contour(cents: &[f64], voiced: &[bool]) -> Vec<u8> {
     let each = (HOP / READING).round() as usize;
-    let moments: Vec<f32> = cents.chunks(each).zip(voiced.chunks(each)).map(|(cents, voiced)| {
-        let sung: Vec<f64> = cents.iter().zip(voiced).filter(|(_, voiced)| **voiced).map(|(cents, _)| cents / 100.0).collect();
-        if sung.is_empty() { f32::NAN } else { hundredths(median(&sung)) as f32 }
-    }).collect();
+    let moments: Vec<f32> = cents
+        .chunks(each)
+        .zip(voiced.chunks(each))
+        .map(|(cents, voiced)| {
+            let sung: Vec<f64> = cents.iter().zip(voiced).filter(|(_, voiced)| **voiced).map(|(cents, _)| cents / 100.0).collect();
+            if sung.is_empty() { f32::NAN } else { hundredths(median(&sung)) as f32 }
+        })
+        .collect();
     bytes(&moments)
 }
 
@@ -119,10 +130,13 @@ fn anchors(take: &[Timed], original: &[Timed]) -> Vec<Anchor> {
     for at in (0..n * m).rev().filter(|&at| same[at]) {
         after[at] = 1 + if at + m < n * m && at % m + 1 < m { after[at + m + 1] } else { 0 };
     }
-    (0..n * m).filter(|&at| same[at] && before[at] + after[at] > RUN).map(|at| {
-        let (mine, other) = (&take[at / m], &original[at % m]);
-        Anchor { take: (mine.start, mine.end), original: (other.start, other.end) }
-    }).collect()
+    (0..n * m)
+        .filter(|&at| same[at] && before[at] + after[at] > RUN)
+        .map(|at| {
+            let (mine, other) = (&take[at / m], &original[at % m]);
+            Anchor { take: (mine.start, mine.end), original: (other.start, other.end) }
+        })
+        .collect()
 }
 
 /// A take laid along its song's original.
@@ -142,17 +156,28 @@ fn lay(sung: &[f64], melody: &[f64], words: &[Anchor]) -> Laid {
     // Which of the 12 keys the take sings the melody in: the one it's laid along most cheaply, ROUGHLY.
     let rough = Laying::new(sung, melody, step * ROUGHLY, words);
     let costs: Vec<f32> = std::thread::scope(|scope| {
-        let keys: Vec<_> = (0..12).map(|key| { let rough = &rough; scope.spawn(move || rough.lay(f64::from(key)).cost) }).collect();
+        let keys: Vec<_> = (0..12)
+            .map(|key| {
+                let rough = &rough;
+                scope.spawn(move || rough.lay(f64::from(key)).cost)
+            })
+            .collect();
         keys.into_iter().map(|key| key.join().expect("it doesn't fail")).collect()
     });
     let mut moved = (0..12).min_by(|&a, &b| costs[a].total_cmp(&costs[b])).unwrap_or(0) as f64;
     let laying = Laying::new(sung, melody, step, words);
     let mut way = Way::default();
-    for _ in 0..3 { // …and where between two keys the voice sits: laid again with the melody moved there
+    for _ in 0..3 {
+        // …and where between two keys the voice sits: laid again with the melody moved there
         way = laying.lay(moved);
-        let off: Vec<f64> = way.position.iter().zip(&laying.mine)
+        let off: Vec<f64> = way
+            .position
+            .iter()
+            .zip(&laying.mine)
             .filter_map(|(position, mine)| Some(mine - laying.theirs[position.as_ref()?.round_ties_even() as usize] - moved))
-            .filter(|off| !off.is_nan()).map(|off| (off + 6.0).rem_euclid(12.0) - 6.0).collect();
+            .filter(|off| !off.is_nan())
+            .map(|off| (off + 6.0).rem_euclid(12.0) - 6.0)
+            .collect();
         if off.is_empty() {
             break;
         }
@@ -177,8 +202,8 @@ fn lay(sung: &[f64], melody: &[f64], words: &[Anchor]) -> Laid {
 struct Laying {
     mine: Vec<f64>,
     theirs: Vec<f64>,
-    seconds: f64, // between two moments
-    middle: f64,  // of a moment, from its start
+    seconds: f64,                     // between two moments
+    middle: f64,                      // of a moment, from its start
     worded: Vec<Vec<(usize, usize)>>, // for each moment of the take, the stretches of the original where a word sung then is sung
 }
 
@@ -249,8 +274,11 @@ impl Laying {
                 let elsewhere = best[came[i]] + jump;
                 for j in 0..m {
                     let mut come = (if j >= 1 { best[j - 1] } else { f32::INFINITY }, 0);
-                    let others = [(if j >= 2 { best[j - 2] + UNEVEN } else { f32::INFINITY }, ORIGINAL_TWO),
-                                  (if j >= 1 { earlier[j - 1] + cost_before[j] + UNEVEN } else { f32::INFINITY }, TAKE_TWO), (elsewhere, ELSEWHERE)];
+                    let others = [
+                        (if j >= 2 { best[j - 2] + UNEVEN } else { f32::INFINITY }, ORIGINAL_TWO),
+                        (if j >= 1 { earlier[j - 1] + cost_before[j] + UNEVEN } else { f32::INFINITY }, TAKE_TWO),
+                        (elsewhere, ELSEWHERE),
+                    ];
                     for other in others {
                         if other.0 < come.0 {
                             come = other;
@@ -337,12 +365,15 @@ fn coarser(pitch: &[f64], step: usize) -> Vec<f64> {
 /// How far from A440 an instrument is tuned, in semitones: a melody's notes are counted from its tuning, the pitch they were read
 /// from (`contour`) from A440.
 fn tuning(notes: &[Note], contour: &[f64]) -> f64 {
-    let apart: Vec<f64> = notes.iter().filter_map(|note| {
-        let start = (note.start / HOP).round_ties_even() as usize;
-        let end = ((note.end / HOP).round_ties_even() as usize).max(start + 1).min(contour.len());
-        let held: Vec<f64> = contour.get(start..end)?.iter().copied().filter(|p| !p.is_nan()).collect();
-        (!held.is_empty()).then(|| (median(&held) - pitch(note) + 0.5).rem_euclid(1.0) - 0.5)
-    }).collect();
+    let apart: Vec<f64> = notes
+        .iter()
+        .filter_map(|note| {
+            let start = (note.start / HOP).round_ties_even() as usize;
+            let end = ((note.end / HOP).round_ties_even() as usize).max(start + 1).min(contour.len());
+            let held: Vec<f64> = contour.get(start..end)?.iter().copied().filter(|p| !p.is_nan()).collect();
+            (!held.is_empty()).then(|| (median(&held) - pitch(note) + 0.5).rem_euclid(1.0) - 0.5)
+        })
+        .collect();
     if apart.is_empty() { 0.0 } else { median(&apart) }
 }
 
@@ -351,7 +382,8 @@ fn tuning(notes: &[Note], contour: &[f64]) -> f64 {
 /// how far from there the voice sits, and how many semitones that is above where the instrument plays the melody: 0 unless the
 /// voice is OTHER_KEY or more from it.
 fn drawn_in(moved: f64, key: Option<u32>, tuned: f64) -> (f64, f64, i32) {
-    let Some(key) = key.map(f64::from) else { // the key the voice sings in, as near as a semitone
+    let Some(key) = key.map(f64::from) else {
+        // the key the voice sings in, as near as a semitone
         let near = moved.round_ties_even();
         return (near.rem_euclid(12.0), moved - near, 0);
     };
@@ -385,14 +417,21 @@ fn along(laid: &Laid, sung: &[f64], melody: &[f64], notes: Option<&[Note]>, line
                 placed.push(Note { start, end, pitch: hundredths(pitch(note) + up) as f32 });
             }
         }
-        for line in lines { // a line the take leaves halfway goes where most of it is sung
+        for line in lines {
+            // a line the take leaves halfway goes where most of it is sung
             let inside = |word: &SungWord| (first.1..=last.1).contains(&word.start);
             let (count, many) = (line.words.iter().filter(|word| inside(word)).count(), line.words.len());
             if 2 * count > many || many > 0 && 2 * count == many && inside(&line.words[0]) {
-                let words: Vec<SungWord> = line.words.iter().map(|word| SungWord {
-                    text: word.text.clone(), start: sung_at(word.start), end: sung_at(word.end),
-                    syllables: word.syllables.iter().map(|part| Syllable { since: sung_at(part.since), ..*part }).collect(),
-                }).collect();
+                let words: Vec<SungWord> = line
+                    .words
+                    .iter()
+                    .map(|word| SungWord {
+                        text: word.text.clone(),
+                        start: sung_at(word.start),
+                        end: sung_at(word.end),
+                        syllables: word.syllables.iter().map(|part| Syllable { since: sung_at(part.since), ..*part }).collect(),
+                    })
+                    .collect();
                 let end = words.iter().map(|word| word.end).fold(f64::MIN, f64::max);
                 shown.push(SungLine { text: line.text.clone(), start: words[0].start, end, words });
             }
@@ -410,7 +449,10 @@ fn between(points: &[(f64, f64)], x: f64, by: impl Fn((f64, f64)) -> (f64, f64))
         return by(points[0]).1;
     }
     let (from, y) = by(points[next - 1]);
-    points.get(next).map_or(y, |&to| { let to = by(to); ((to.1 - y) / (to.0 - from)).mul_add(x - from, y) })
+    points.get(next).map_or(y, |&to| {
+        let to = by(to);
+        ((to.1 - y) / (to.0 - from)).mul_add(x - from, y)
+    })
 }
 
 #[cfg(test)]
@@ -437,9 +479,11 @@ mod tests {
         for part in parts {
             match part {
                 Rest(seconds) => pitch.extend(vec![f64::NAN; moments(*seconds)]),
-                Tune(notes) => for note in *notes {
-                    pitch.extend(vec![f64::from(*note) + up; moments(0.4)]);
-                    pitch.extend(vec![f64::NAN; moments(0.1)]);
+                Tune(notes) => {
+                    for note in *notes {
+                        pitch.extend(vec![f64::from(*note) + up; moments(0.4)]);
+                        pitch.extend(vec![f64::NAN; moments(0.1)]);
+                    }
                 }
             }
         }
@@ -462,11 +506,15 @@ mod tests {
         assert!(knots.iter().all(|(at, on)| (on - there(*at)).abs() < 0.15), "{knots:?}");
     }
 
-    fn words_from(text: &str, start: f64) -> Vec<Timed> { // one on each note of a tune
-        text.split(' ').enumerate().map(|(i, word)| {
-            let start = start + 0.5 * i as f64;
-            Timed { text: word.into(), start, end: start + 0.4 }
-        }).collect()
+    fn words_from(text: &str, start: f64) -> Vec<Timed> {
+        // one on each note of a tune
+        text.split(' ')
+            .enumerate()
+            .map(|(i, word)| {
+                let start = start + 0.5 * i as f64;
+                Timed { text: word.into(), start, end: start + 0.4 }
+            })
+            .collect()
     }
 
     #[test]
@@ -537,10 +585,20 @@ mod tests {
         let mine = held(&[(50, f64::NAN), (100, -3.0), (250, f64::NAN)]);
         let notes = [(9.0, 10.5, 7.0), (11.0, 13.0, 9.0), (20.0, 21.0, 4.0)].map(|(start, end, pitch)| Note { start, end, pitch });
         let word = |text: &str, start, end, syllables: &[(u32, f64)]| SungWord {
-            text: text.into(), start, end, syllables: syllables.iter().map(|&(letters, since)| Syllable { letters, since }).collect() };
+            text: text.into(),
+            start,
+            end,
+            syllables: syllables.iter().map(|&(letters, since)| Syllable { letters, since }).collect(),
+        };
         let lines = [
-            SungLine { text: "Fall back".into(), start: 10.2, end: 11.8, words: vec![word("fall", 10.2, 10.6, &[]), word("back", 11.0, 11.8, &[(2, 11.0), (4, 11.4)])] },
-            SungLine { text: "into place".into(), start: 13.0, end: 14.0, words: vec![word("into", 13.0, 13.4, &[]), word("place", 13.4, 14.0, &[])] }];
+            SungLine {
+                text: "Fall back".into(),
+                start: 10.2,
+                end: 11.8,
+                words: vec![word("fall", 10.2, 10.6, &[]), word("back", 11.0, 11.8, &[(2, 11.0), (4, 11.4)])],
+            },
+            SungLine { text: "into place".into(), start: 13.0, end: 14.0, words: vec![word("into", 13.0, 13.4, &[]), word("place", 13.4, 14.0, &[])] },
+        ];
 
         let (contour, placed, shown) = along(&laid, &mine, &melody, Some(&notes), &lines, 2.0);
 
@@ -564,7 +622,7 @@ mod tests {
             (10.9, Some(0), 0.0, 0.0, -1.1, 0), // a semitone under the guitar all through: still drawn where the guitar plays it
             (5.2, Some(0), 0.0, 5.0, 0.2, 5),   // a fourth over the melody as the guitar plays it: drawn where it's sung
             (7.1, Some(2), 0.0, 7.0, 0.1, 5),
-            (7.4, None, 0.0, 7.0, 0.4, 0),      // no chords to go by: the key the voice sings in
+            (7.4, None, 0.0, 7.0, 0.4, 0), // no chords to go by: the key the voice sings in
         ] {
             let found = drawn_in(moved, key, tuned);
             assert!((found.0 - drawn).abs() < 1e-9 && (found.1 - lean).abs() < 1e-9 && found.2 == apart, "{moved}: {found:?}");

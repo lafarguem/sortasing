@@ -2,7 +2,13 @@
 //! recording starts, nor always its key (a song played with a capo is often written as fingered, voice and all) or its exact tempo.
 
 use super::{TabNote, Track, Unusable, unusable};
-use crate::{follow::HOP, lines::{TabSyllable, TabWord}, melody::Note, rating::{hundredths, median}, sound::floats};
+use crate::{
+    follow::HOP,
+    lines::{TabSyllable, TabWord},
+    melody::Note,
+    rating::{hundredths, median},
+    sound::floats,
+};
 use realfft::{ComplexToReal, RealFftPlanner, RealToComplex, num_complex::Complex};
 use regex_lite::RegexBuilder;
 use std::{collections::HashSet, ops::Range, sync::Arc};
@@ -57,7 +63,13 @@ pub fn place(tracks: Vec<Track>, contour: &[u8], named: Option<String>) -> Resul
     let sung: Vec<f64> = floats(contour).into_iter().map(f64::from).collect();
     let Some(over) = Recording::new(&sung, &melodies) else { return Ok(None) };
     let mut fits: Vec<Fit> = std::thread::scope(|scope| {
-        let found: Vec<_> = melodies.iter().map(|&track| { let over = &over; scope.spawn(move || over.fit(track)) }).collect();
+        let found: Vec<_> = melodies
+            .iter()
+            .map(|&track| {
+                let over = &over;
+                scope.spawn(move || over.fit(track))
+            })
+            .collect();
         found.into_iter().filter_map(|fit| fit.join().expect("it doesn't fail")).collect()
     });
     fits.sort_by(|a, b| b.long.total_cmp(&a.long));
@@ -68,7 +80,9 @@ pub fn place(tracks: Vec<Track>, contour: &[u8], named: Option<String>) -> Resul
     let moved = best.key as i32 + OCTAVE as i32 * ((median(&voice) - median(&written)) / OCTAVE as f64).round_ties_even() as i32;
     let at = |seconds: f64| hundredths(seconds * best.stretch + best.shift);
     let word = |word: &TabWord| TabWord {
-        text: word.text.clone(), start: at(word.start), end: at(word.end),
+        text: word.text.clone(),
+        start: at(word.start),
+        end: at(word.end),
         syllables: word.syllables.iter().map(|part| TabSyllable { text: part.text.clone(), start: at(part.start) }).collect(),
     };
     Ok(Some(Placed {
@@ -100,7 +114,13 @@ fn asked(tracks: &[Track], named: Option<String>) -> Result<Vec<&Track>, Unusabl
 /// How likely a track's name says it's the voice: 0 a lead vocal, 1 nothing either way, 2 a backing vocal.
 fn role(name: &str) -> u8 {
     let says = |pattern: &str| RegexBuilder::new(pattern).case_insensitive(true).build().expect("it's written right").is_match(name);
-    if says(LEAD) { 0 } else if says(BACKING) { 2 } else { 1 }
+    if says(LEAD) {
+        0
+    } else if says(BACKING) {
+        2
+    } else {
+        1
+    }
 }
 
 /// Where a track falls best on what's sung.

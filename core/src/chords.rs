@@ -1,6 +1,10 @@
 //! The chords an instrument plays, as librosa's chroma_cqt() has them for zong's melody.py and rating.py.
 
-use crate::{compare::HeardWord, instrument::{RATE, halved}, rating::median};
+use crate::{
+    compare::HeardWord,
+    instrument::{RATE, halved},
+    rating::median,
+};
 use std::f64::consts::{PI, TAU};
 
 const HOP: usize = 2048; // a reading about every 0.1 s
@@ -109,7 +113,8 @@ fn waves(octave: usize, tuning: f64, rate: f64) -> Vec<Wave> {
             let half = (long / 2.0) as usize;
             let shape = |i: usize| 0.5 - 0.5 * (PI * i as f64 / half as f64).cos();
             let total: f64 = (0..2 * half).map(shape).sum();
-            let waves = (0..2 * half).map(|i| (shape(i) / total, TAU * hz / rate * i as f64)).map(|(x, turn)| ((x * turn.cos()) as f32, (x * turn.sin()) as f32));
+            let waves =
+                (0..2 * half).map(|i| (shape(i) / total, TAU * hz / rate * i as f64)).map(|(x, turn)| ((x * turn.cos()) as f32, (x * turn.sin()) as f32));
             Wave { note: (step + 1) / 3 % 12, scale: hz.powf(-0.5), waves: waves.collect() }
         })
         .collect()

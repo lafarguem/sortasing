@@ -53,13 +53,15 @@ impl Melody {
         if sung.len() < ENOUGH {
             return None;
         }
-        let shares: Vec<f64> = DELAYS.map(|delay| {
-            let on = sung.iter().filter(|moment| {
-                let moved = Sung { at: moment.at - f64::from(delay) / 100.0, ..**moment };
-                self.off(moved).is_some_and(|off| off.abs() < ON_NOTE)
-            });
-            on.count() as f64 / sung.len() as f64
-        }).collect();
+        let shares: Vec<f64> = DELAYS
+            .map(|delay| {
+                let on = sung.iter().filter(|moment| {
+                    let moved = Sung { at: moment.at - f64::from(delay) / 100.0, ..**moment };
+                    self.off(moved).is_some_and(|off| off.abs() < ON_NOTE)
+                });
+                on.count() as f64 / sung.len() as f64
+            })
+            .collect();
         // The top is flat, as notes last: the middle of it, not its first moment.
         let most = shares.iter().copied().fold(0.0, f64::max);
         let mut sorted = shares.clone();
@@ -80,7 +82,8 @@ impl Melody {
     fn near(&self, at: f64) -> Option<f32> {
         if !self.notes.is_empty() {
             let from = self.notes.partition_point(|note| note.end < at - NOTE_REACH);
-            return self.notes[from..].iter()
+            return self.notes[from..]
+                .iter()
                 .take_while(|note| note.start <= at + NOTE_REACH)
                 .map(|note| ((note.start - at).max(at - note.end).max(0.0), note.pitch))
                 .filter(|(away, _)| *away < NOTE_REACH)

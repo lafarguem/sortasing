@@ -2,7 +2,10 @@
 //! rating and the recognition (rated.json).
 
 use serde_json::Value;
-use zong_core::{Heard, HeardWord, Known, Listening, Live, Melody, Note, Playing, Sung, Wav, compare, head, held, matches, mend, outline, pitch, scores, sings_another, tuned, tunings, usual_marks};
+use zong_core::{
+    Heard, HeardWord, Known, Listening, Live, Melody, Note, Playing, Sung, Wav, compare, head, held, matches, mend, outline, pitch, scores, sings_another,
+    tuned, tunings, usual_marks,
+};
 
 fn expected() -> Value {
     serde_json::from_str(include_str!("expected.json")).unwrap()
@@ -72,11 +75,13 @@ fn a_note_is_set_against_the_melody_in_the_nearest_octave() {
 #[test]
 fn the_headphones_delay_is_told_from_the_singing() {
     let (notes, melody) = melody();
-    let sung: Vec<Sung> = (0..2000).filter_map(|i| {
-        let at = f64::from(i) / 100.0;
-        let note = notes.iter().find(|note| note.start <= at && at < note.end)?;
-        Some(Sung { at: at + 0.24, pitch: note.pitch + 0.2 * (f64::from(i) / 7.0).sin() as f32 })
-    }).collect();
+    let sung: Vec<Sung> = (0..2000)
+        .filter_map(|i| {
+            let at = f64::from(i) / 100.0;
+            let note = notes.iter().find(|note| note.start <= at && at < note.end)?;
+            Some(Sung { at: at + 0.24, pitch: note.pitch + 0.2 * (f64::from(i) / 7.0).sin() as f32 })
+        })
+        .collect();
     assert!((melody.delay(&sung).unwrap() - 0.24).abs() < 0.05);
     assert_eq!(melody.delay(&sung[..300]), None);
     let elsewhere: Vec<Sung> = sung.iter().enumerate().map(|(i, s)| Sung { pitch: (i / 37 % 11) as f32, ..*s }).collect();
@@ -122,7 +127,12 @@ fn list<T>(value: &Value, of: impl Fn(&Value) -> T) -> Vec<T> {
 fn heard(value: &Value) -> Heard {
     Heard {
         lines: list(&value["lines"], text),
-        words: list(&value["words"], |w| HeardWord { text: text(&w[0]), start: w[1].as_f64().unwrap(), end: w[2].as_f64().unwrap(), line: w[3].as_u64().unwrap() as u32 }),
+        words: list(&value["words"], |w| HeardWord {
+            text: text(&w[0]),
+            start: w[1].as_f64().unwrap(),
+            end: w[2].as_f64().unwrap(),
+            line: w[3].as_u64().unwrap() as u32,
+        }),
         notes: list(&value["notes"], |n| Note { start: n[0].as_f64().unwrap(), end: n[1].as_f64().unwrap(), pitch: n[2].as_f64().unwrap() as f32 }),
         chords: value["chords"].as_array().map(|chords| chords.iter().flat_map(floats).flat_map(f32::to_le_bytes).collect()),
     }
@@ -162,7 +172,10 @@ fn takes_compare_the_same_with_their_melody() {
                 close(line.cents, &other["cents"], 0.01);
             }
             for (passage, other) in ours.sung.iter().zip(theirs["sung"].as_array().unwrap()) {
-                assert_eq!((u64::from(passage.line), Some(passage.start), Some(passage.end)), (other["line"].as_u64().unwrap(), other["start"].as_f64(), other["end"].as_f64()));
+                assert_eq!(
+                    (u64::from(passage.line), Some(passage.start), Some(passage.end)),
+                    (other["line"].as_u64().unwrap(), other["start"].as_f64(), other["end"].as_f64())
+                );
                 close(passage.cents, &other["cents"], 0.01);
             }
             compared += 1;
@@ -235,8 +248,12 @@ fn a_stereo_recording_keeps_its_sides_and_gives_its_parts_back() {
 #[test]
 fn a_recording_of_another_song_is_told() {
     let song = |title: &str, words: &str| Known { title: title.into(), heard: vec![words.into()] };
-    let songs = || vec![song("Harbor", "lanterns swinging over harbor water while captains whistle old forgotten tunes"),
-                        song("Kitchen", "dancing barefoot across cold kitchen tiles until sunrise burns yellow curtains")];
+    let songs = || {
+        vec![
+            song("Harbor", "lanterns swinging over harbor water while captains whistle old forgotten tunes"),
+            song("Kitchen", "dancing barefoot across cold kitchen tiles until sunrise burns yellow curtains"),
+        ]
+    };
     let kitchen = || vec!["dancing barefoot across cold kitchen tiles until sunrise burns yellow curtains".to_owned()];
     assert_eq!(sings_another(kitchen(), "Harbor", true, songs()).unwrap().likeliest.as_deref(), Some("Kitchen"));
     assert!(sings_another(kitchen(), "Kitchen", true, songs()).is_none());

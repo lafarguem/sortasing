@@ -1,6 +1,11 @@
 //! A take against its song's melody (src/zong/melody.py tells why it's done this way).
 
-use crate::{lyrics::{FEWEST_WORDS, MATCH_SCORE, SUGGESTED, SUGGESTED_SCORE}, melody::Note, rating::median, sound::floats};
+use crate::{
+    lyrics::{FEWEST_WORDS, MATCH_SCORE, SUGGESTED, SUGGESTED_SCORE},
+    melody::Note,
+    rating::median,
+    sound::floats,
+};
 use std::collections::{BTreeSet, HashMap};
 
 const SAME_WORD: f64 = 0.7; // how alike two words are to be taken for the same one, misheard or not
@@ -115,7 +120,13 @@ fn standing_out(comparison: &Comparison, keep: impl Fn(f64) -> bool, order: impl
 pub fn remarks(comparison: &Comparison) -> Vec<Vec<Remark>> {
     let remark = |line: &Line| {
         let (seconds, cents) = (line.start as u32, line.cents.abs().round_ties_even());
-        let side = if cents == 0.0 { "" } else if line.cents < 0.0 { " under" } else { " over" };
+        let side = if cents == 0.0 {
+            ""
+        } else if line.cents < 0.0 {
+            " under"
+        } else {
+            " over"
+        };
         Remark { time: format!("{}:{:02}", seconds / 60, seconds % 60), text: line.text.clone(), off: format!("{cents}¢{side}") }
     };
     [furthest(comparison), closest(comparison)].iter().map(|lines| lines.iter().map(remark).collect()).collect()
@@ -150,9 +161,8 @@ pub fn compare(take: &Heard, original: &Heard) -> Option<Comparison> {
     }
     let off = |away: f64, shift: usize| 100.0 * ((away - shift as f64 + 6.0).rem_euclid(12.0) - 6.0);
     let by_chords = played(take, original, &pairs);
-    let shift = by_chords.unwrap_or_else(|| {
-        first_most((0..OCTAVE).map(|shift| compared.iter().filter(|(_, _, away)| off(*away, shift).abs() < 50.0).count() as f64))
-    });
+    let shift =
+        by_chords.unwrap_or_else(|| first_most((0..OCTAVE).map(|shift| compared.iter().filter(|(_, _, away)| off(*away, shift).abs() < 50.0).count() as f64)));
     let typical_of = |notes: &[&(usize, usize, f64)]| median(&notes.iter().map(|(_, _, away)| off(*away, shift)).collect::<Vec<_>>());
 
     let mut lines = Vec::new();

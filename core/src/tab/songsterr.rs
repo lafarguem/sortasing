@@ -47,15 +47,20 @@ pub fn songsterr_song(sent: &str, id: Option<i64>) -> Result<SongsterrSong, Unus
     // It goes into the addresses its tracks are downloaded from: no "/" nor "..".
     let image = sent["image"].as_str().filter(|image| image.len() <= 100 && matches(r"^[\w-]+(\.[\w-]+)*$", image)).ok_or_else(|| wrong(" (its image)"))?;
     let listed = sent["tracks"].as_array().filter(|tracks| (1..=MOST_TRACKS).contains(&tracks.len())).ok_or_else(|| wrong(" (its tracks)"))?;
-    let tracks = listed.iter().enumerate().map(|(place, track)| {
-        let part = if id.is_some() && track.get("partId").is_none() { Some(place as i64) } else { number(&track["partId"], 0, 1000) };
-        Some(SongsterrTrack {
-            part: part.filter(|_| track.is_object())?,
-            name: text(&track["name"]),
-            tuning: strings(&track["tuning"]),
-            drums: track["isDrums"] == true || track["instrumentId"] == DRUMS,
+    let tracks = listed
+        .iter()
+        .enumerate()
+        .map(|(place, track)| {
+            let part = if id.is_some() && track.get("partId").is_none() { Some(place as i64) } else { number(&track["partId"], 0, 1000) };
+            Some(SongsterrTrack {
+                part: part.filter(|_| track.is_object())?,
+                name: text(&track["name"]),
+                tuning: strings(&track["tuning"]),
+                drums: track["isDrums"] == true || track["instrumentId"] == DRUMS,
+            })
         })
-    }).collect::<Option<_>>().ok_or_else(|| wrong(" (its tracks)"))?;
+        .collect::<Option<_>>()
+        .ok_or_else(|| wrong(" (its tracks)"))?;
     let (title, artist) = (text(&sent["title"]), text(&sent["artist"]));
     let url = match id {
         Some(id) => {
@@ -93,8 +98,13 @@ pub fn songsterr_found(answer: &str, title: &str, artist: Option<String>) -> Vec
     let answer: Value = serde_json::from_str(answer).unwrap_or_default();
     let (title, artist) = (words(title), words(&artist.unwrap_or_default()));
     let said = |value: &Value| words(value.as_str().unwrap_or_default());
-    let mut same: Vec<(bool, i64)> = answer.as_array().into_iter().flatten().filter(|hit| said(&hit["title"]) == title)
-        .filter_map(|hit| Some((said(&hit["artist"]) != artist, hit["songId"].as_i64()?))).collect();
+    let mut same: Vec<(bool, i64)> = answer
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|hit| said(&hit["title"]) == title)
+        .filter_map(|hit| Some((said(&hit["artist"]) != artist, hit["songId"].as_i64()?)))
+        .collect();
     same.sort_by_key(|(another, _)| *another);
     same.into_iter().map(|(_, id)| id).collect()
 }

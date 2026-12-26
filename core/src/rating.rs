@@ -149,8 +149,10 @@ pub fn usual_marks() -> Marks {
 #[uniffi::export]
 pub fn make_sense(marks: &Marks) -> bool {
     let apart = |best: f64, worst: f64| 0.0 <= best && best < worst;
-    apart(marks.pitch_best_cents, marks.pitch_worst_cents) && apart(marks.timing_best_percent, marks.timing_worst_percent)
-        && apart(marks.melody_best_cents, marks.melody_worst_cents) && (0.0..=100.0).contains(&marks.pitch_weight_percent)
+    apart(marks.pitch_best_cents, marks.pitch_worst_cents)
+        && apart(marks.timing_best_percent, marks.timing_worst_percent)
+        && apart(marks.melody_best_cents, marks.melody_worst_cents)
+        && (0.0..=100.0).contains(&marks.pitch_weight_percent)
 }
 
 /// Out of 10.

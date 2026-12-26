@@ -1,6 +1,10 @@
 //! The files takes are recorded in: 16-bit mono WAV, whole at any moment, even if the phone dies. And those recordings are decoded to.
 
-use std::{fs::{File, OpenOptions}, io::{Read, Seek, SeekFrom, Write}, sync::Mutex};
+use std::{
+    fs::{File, OpenOptions},
+    io::{Read, Seek, SeekFrom, Write},
+    sync::Mutex,
+};
 
 const HEADER: u64 = 44;
 
@@ -56,7 +60,8 @@ pub fn sides(path: &str) -> Result<(Vec<Vec<f32>>, usize), Failed> {
     let bytes = std::fs::read(path)?;
     let (channels, rate) = bytes.get(22..28).map_or((1, 1), |b| (u16::from_le_bytes([b[0], b[1]]), u32::from_le_bytes([b[2], b[3], b[4], b[5]])));
     let (channels, samples) = (usize::from(channels.max(1)), bytes.get(HEADER as usize..).unwrap_or_default());
-    let side = |side: usize| samples.chunks_exact(2 * channels).map(|frame| f32::from(i16::from_le_bytes([frame[2 * side], frame[2 * side + 1]])) / 32768.0).collect();
+    let side =
+        |side: usize| samples.chunks_exact(2 * channels).map(|frame| f32::from(i16::from_le_bytes([frame[2 * side], frame[2 * side + 1]])) / 32768.0).collect();
     Ok(((0..channels.min(2)).map(side).collect(), rate.max(1) as usize))
 }
 
@@ -97,6 +102,19 @@ fn lengthen(file: &mut File) -> Result<f64, Failed> {
 
 fn header(rate: u32, channels: u16, bytes: u32) -> Vec<u8> {
     let frame = 2 * channels;
-    [b"RIFF".as_slice(), &(bytes + 36).to_le_bytes(), b"WAVEfmt ", &16u32.to_le_bytes(), &1u16.to_le_bytes(), &channels.to_le_bytes(),
-     &rate.to_le_bytes(), &(rate * u32::from(frame)).to_le_bytes(), &frame.to_le_bytes(), &16u16.to_le_bytes(), b"data", &bytes.to_le_bytes()].concat()
+    [
+        b"RIFF".as_slice(),
+        &(bytes + 36).to_le_bytes(),
+        b"WAVEfmt ",
+        &16u32.to_le_bytes(),
+        &1u16.to_le_bytes(),
+        &channels.to_le_bytes(),
+        &rate.to_le_bytes(),
+        &(rate * u32::from(frame)).to_le_bytes(),
+        &frame.to_le_bytes(),
+        &16u16.to_le_bytes(),
+        b"data",
+        &bytes.to_le_bytes(),
+    ]
+    .concat()
 }

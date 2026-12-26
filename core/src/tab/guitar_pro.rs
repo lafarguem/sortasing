@@ -2,7 +2,10 @@
 
 use super::{Beat, Part, Repeat, Score, Tempo, Track, Unusable, played, unusable};
 use roxmltree::{Document, Node};
-use std::{collections::HashMap, io::{Cursor, Read}};
+use std::{
+    collections::HashMap,
+    io::{Cursor, Read},
+};
 
 const SCORE: &str = "Content/score.gpif";
 const LARGEST: u64 = 256 << 20; // bytes, once out of the zip
@@ -98,18 +101,32 @@ fn read(score: Node, masters: &[Node], order: Vec<usize>) -> Option<Score> {
 /// In quarter notes a minute: it's written as beats a minute, and what a beat is.
 fn bpm(value: &str) -> Option<f64> {
     let (beats, unit) = value.split_once(' ').unwrap_or((value, "2"));
-    let unit = match unit.trim() { "1" => 0.5, "3" => 1.5, "4" => 2.0, "5" => 3.0, _ => 1.0 };
+    let unit = match unit.trim() {
+        "1" => 0.5,
+        "3" => 1.5,
+        "4" => 2.0,
+        "5" => 3.0,
+        _ => 1.0,
+    };
     beats.parse::<f64>().ok().filter(|beats| *beats > 0.0).map(|beats| beats * unit)
 }
 
 /// A rhythm's length, in quarter notes.
 fn length(rhythm: Node) -> Option<f64> {
     let plain = match text(rhythm, "NoteValue")? {
-        "Whole" => 4.0, "Half" => 2.0, "Quarter" => 1.0, "Eighth" => 0.5, "16th" => 0.25, "32nd" => 0.125, "64th" => 0.0625, "128th" => 0.03125,
+        "Whole" => 4.0,
+        "Half" => 2.0,
+        "Quarter" => 1.0,
+        "Eighth" => 0.5,
+        "16th" => 0.25,
+        "32nd" => 0.125,
+        "64th" => 0.0625,
+        "128th" => 0.03125,
         _ => return None,
     };
     let number = |node: Node, name: &str| node.attribute(name)?.parse::<i32>().ok();
     let dots = child(rhythm, "AugmentationDot").map_or(0, |dot| number(dot, "count").unwrap_or(1));
-    let tuplet = child(rhythm, "PrimaryTuplet").map_or(Some(1.0), |tuplet| Some(f64::from(number(tuplet, "den")?) / f64::from(number(tuplet, "num").filter(|num| *num > 0)?)))?;
+    let tuplet = child(rhythm, "PrimaryTuplet")
+        .map_or(Some(1.0), |tuplet| Some(f64::from(number(tuplet, "den")?) / f64::from(number(tuplet, "num").filter(|num| *num > 0)?)))?;
     Some(plain * (2.0 - 0.5f64.powi(dots)) * tuplet)
 }

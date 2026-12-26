@@ -69,11 +69,14 @@ impl Resampler {
         if self.up == 1 {
             let filter: Vec<f64> = self.filter.iter().rev().copied().collect();
             let last = samples.len() + self.half;
-            return (self.half..last).step_by(self.down).map(|middle| {
-                let skipped = (self.filter.len() - 1).saturating_sub(middle);
-                let first = (middle + 1).saturating_sub(self.filter.len());
-                dot(&filter[skipped..], &samples[first..]) as f32
-            }).collect();
+            return (self.half..last)
+                .step_by(self.down)
+                .map(|middle| {
+                    let skipped = (self.filter.len() - 1).saturating_sub(middle);
+                    let first = (middle + 1).saturating_sub(self.filter.len());
+                    dot(&filter[skipped..], &samples[first..]) as f32
+                })
+                .collect();
         }
         (0..(samples.len() * self.up).div_ceil(self.down))
             .map(|i| {
