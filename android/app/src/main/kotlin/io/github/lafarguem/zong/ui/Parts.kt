@@ -58,9 +58,33 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import io.github.lafarguem.zong.sound.Microphone
 import io.github.lafarguem.zong.sound.Use
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 
 val EDGE = 24.dp  // from the sides of the screen to what's on it
 val CLEAR = 64.dp  // the top of the screen, where a finger may not be felt: what's on a page starts under it
+
+/** Goes back, from the top left of a page that's within another. */
+@Composable fun Back(modifier: Modifier = Modifier, onClick: () -> Unit) =
+    Box(modifier.offset(x = (-14).dp).size(44.dp).tap(onClick = onClick).semantics { contentDescription = "Back" }, Alignment.Center) { Icon(Icons.Back, colors.fg, 22.dp) }
+
+/** Something to know, and what can be done about it, in a drawer. */
+@Composable fun Notice(title: String, text: String, below: Dp, action: String? = null, act: () -> Unit = {}, onClosed: () -> Unit) = Drawer(below, true, onClosed, {}) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = EDGE).padding(bottom = 28.dp), Arrangement.spacedBy(16.dp)) {
+        Text(title, Type.title)
+        Text(text, Type.body, colors.dim)
+        if (action != null) Slab(action, Modifier.fillMaxWidth()) { act(); onClosed() }
+    }
+}
+
+/** For who can't see it: how far along it is, and moves it. */
+fun Modifier.adjustable(name: String, at: Float, to: (Float) -> Unit) = semantics {
+    contentDescription = name
+    progressBarRangeInfo = ProgressBarRangeInfo(at.coerceIn(0f, 1f), 0f..1f)
+    setProgress { to(it.coerceIn(0f, 1f)); true }
+}
 
 /** Words to tap, underlined. */
 @Composable fun Link(text: String, modifier: Modifier = Modifier, color: Color = colors.fg, enabled: Boolean = true, onClick: () -> Unit) {
@@ -171,7 +195,7 @@ private val OPTION = 48.dp  // how tall each is: some more than six are shown at
 @Composable fun Slider(value: Float, name: String, modifier: Modifier = Modifier, onChange: (Float) -> Unit) {
     val (track, fill) = colors.line to colors.hot
     val change by rememberUpdatedState(onChange)
-    Canvas(modifier.height(44.dp).semantics { contentDescription = name }
+    Canvas(modifier.height(44.dp).adjustable(name, value, change)
         .pointerInput(Unit) { detectTapGestures { change((it.x / size.width).coerceIn(0f, 1f)) } }
         .pointerInput(Unit) { detectHorizontalDragGestures { event, _ -> event.consume(); change((event.position.x / size.width).coerceIn(0f, 1f)) } }) {
         val (thick, knob) = 4.dp.toPx() to 9.dp.toPx()

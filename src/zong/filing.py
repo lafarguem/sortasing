@@ -16,7 +16,7 @@ import numpy as np
 
 from zong import audio, config, feedback, genius, library as lib, melody, models, phone, rating, zong_core
 from zong.feedback import Rated
-from zong.library import Library
+from zong.library import Library, raw_time
 from zong.listener import Listener
 
 MIN_TAKE_SECONDS = 20
@@ -79,14 +79,6 @@ def recordings(paths: list[Path], songs: Library) -> list[tuple[Path, datetime, 
 def waiting(songs: Library) -> list[tuple[Path, datetime, str]]:
     """The takes recorded but not filed yet, oldest first, as recordings() gives them."""
     return sorted(((path.resolve(), raw_time(path), "waiting") for path in songs.waiting()), key=lambda r: r[1])
-
-
-def raw_time(path: Path) -> datetime:
-    """When a raw recording waiting to be filed was made: its name says (see Library.raw_path)."""
-    try:
-        return datetime.strptime(path.name[:19], lib.RAW_STAMP)  # before any _2, or .m4a
-    except ValueError:
-        return audio.recorded_at(path)
 
 
 def format_chosen(raw: Path) -> str | None:

@@ -11,6 +11,10 @@ import uniffi.zong_core.Listened
 import uniffi.zong_core.mend
 import java.io.File
 import java.util.UUID
+import android.util.Log
+import io.github.lafarguem.zong.sound.RATE
+import uniffi.zong_core.Failed
+import java.io.IOException
 
 /** One of a take's recordings: what a microphone heard of it. A take has one; two microphones at once would make two. */
 data class Track(val file: String, val microphone: String)
@@ -38,11 +42,13 @@ data class Take(
     val options: List<String> = emptyList(),  // which song it could be, when that's asked
     val macId: String? = null,  // what the Mac calls it, once it has it
     val guess: Guess? = null,  // the first of `options`, when it's from Genius
-    val rated: Rated? = null) {  // once it's filed
+    val rated: Rated? = null,  // once it's filed
+    val why: String? = null) {  // it couldn't be
     /** Whether it isn't in the library yet. */
     val pending get() = state != State.Recording && (state != State.Filed || song == null)
 }
 
+private const val HEADER = 44  // bytes, before a recording's samples
 private const val SHORTEST = 1.5  // seconds: less is a slip of the finger
 
 /** The takes this phone holds, the latest first, each in a folder of its own. Used from the main thread. */
@@ -74,9 +80,15 @@ class Takes(private val folder: File) {
         return take
     }
 
-    /** Its recording is over. Null if it's too short to be one. */
+    /** Its recording is over. Null if it's too short to be one: one that only can't be mended is kept. */
     fun end(take: Take): Take? {
-        val seconds = runCatching { take.tracks.indices.maxOf { mend(file(take, it).path) } }.getOrDefault(0.0)
+        val seconds = take.tracks.indices.maxOf { i ->
+            val file = file(take, i)
+            try { mend(file.path) } catch (error: Failed) {
+                Log.w("zong", "a recording can't be mended", error)
+                (file.length() - HEADER).coerceAtLeast(0) / (2.0 * RATE)
+            }
+        }
         if (seconds < SHORTEST) { delete(take.id); return null }
         return take.copy(seconds = seconds, state = State.Kept).also(::put)
     }
@@ -94,7 +106,7 @@ class Takes(private val folder: File) {
 
     fun put(take: Take) {
         if (all.none { it.id == take.id } || get(take.id) == take) return  // deleted meanwhile, or the same
-        write(take)
+        try { write(take) } catch (error: IOException) { Log.w("zong", "a take can't be written down", error) }  // the storage is full: it's as it was the next time
         if (take.state != State.Filing) shares.remove(take.id)
         all = all.map { if (it.id == take.id) take else it }
     }
@@ -108,12 +120,12 @@ class Takes(private val folder: File) {
     private fun write(take: Take) = folder.resolve(take.id).resolve("take.json").replace(JSONObject()
         .put("started", take.started).put("seconds", take.seconds).put("song", take.song).put("sungAlong", take.sungAlong).put("state", take.state.name)
         .put("tracks", JSONArray(take.tracks.map { JSONObject().put("file", it.file).put("microphone", it.microphone) }))
-        .put("options", JSONArray(take.options)).put("macId", take.macId).put("guess", take.guess?.json()).put("rated", take.rated?.json()).toString())
+        .put("options", JSONArray(take.options)).put("macId", take.macId).put("guess", take.guess?.json()).put("rated", take.rated?.json()).put("why", take.why).toString())
 
     private fun read(folder: File): Take? = runCatching {
         val json = JSONObject(folder.resolve("take.json").readText())
         Take(folder.name, json.getLong("started"), json.getDouble("seconds"), json.text("song"), json.optBoolean("sungAlong"),
             json.getJSONArray("tracks").objects().map { Track(it.getString("file"), it.getString("microphone")) }, State.valueOf(json.getString("state")),
-            json.getJSONArray("options").strings(), json.text("macId"), json.optJSONObject("guess")?.let(::guess), json.optJSONObject("rated")?.let(Rated::from))
-    }.getOrNull()
+            json.getJSONArray("options").strings(), json.text("macId"), json.optJSONObject("guess")?.let(::guess), json.optJSONObject("rated")?.let(Rated::from), json.text("why"))
+    }.onFailure { Log.w("zong", "a take can't be read", it) }.getOrNull()
 }

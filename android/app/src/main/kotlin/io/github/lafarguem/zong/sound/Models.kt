@@ -19,19 +19,29 @@ import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
+import android.util.Log
 
 /** A neural network, downloaded the first time it's needed. What's come of it is kept if that's cut short. */
 class Model(val file: File, private val link: String, val bytes: Long, private val digest: String, private val scope: CoroutineScope) {
     /** How much of it is there, from 0 to 1. */
     var got by mutableStateOf(if (file.exists()) 1f else 0f); private set
     var failed by mutableStateOf(false); private set
+    var going by mutableStateOf(false); private set  // whether it's being downloaded
     private var getting: Job? = null
 
     fun get(): Job {
         getting?.let { if (it.isActive) return it }
         failed = false
         return scope.launch {
-            if (got < 1f) try { withContext(Dispatchers.IO) { download() }; got = 1f } catch (_: IOException) { failed = true }
+            if (got == 1f) return@launch
+            going = true
+            try {
+                withContext(Dispatchers.IO) { download() }
+                got = 1f
+            } catch (error: IOException) {
+                Log.w("zong", "a model couldn't be downloaded", error)
+                failed = true
+            } finally { going = false }
         }.also { getting = it }
     }
 
@@ -63,7 +73,14 @@ class Model(val file: File, private val link: String, val bytes: Long, private v
             if (part.length() < bytes) throw IOException("cut short")
         }
         val sum = MessageDigest.getInstance("SHA-256")
-        part.inputStream().use { from -> val chunk = ByteArray(1 shl 20); while (true) { val n = from.read(chunk); if (n < 0) break; sum.update(chunk, 0, n) } }
+        part.inputStream().use { from ->
+            val chunk = ByteArray(1 shl 20)
+            while (true) {
+                val count = from.read(chunk)
+                if (count < 0) break
+                sum.update(chunk, 0, count)
+            }
+        }
         if (sum.digest().joinToString("") { "%02x".format(it) } != digest) { part.delete(); throw IOException("it isn't the file expected") }
         part.renameTo(file)
     }

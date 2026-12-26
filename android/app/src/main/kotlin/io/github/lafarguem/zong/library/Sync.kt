@@ -19,6 +19,9 @@ import org.json.JSONObject
 import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
 
+private const val UNSORTED = "Unsorted"  // the song of those that have none, for the Mac
+const val NOTHING_HEARD = "No singing is heard in it"
+
 /** Keeps this phone and the Mac the same, while the app is open and the Mac's there: takes and what was done here go to the Mac,
  * songs, ratings and recordings come back. Nothing here waits for it. */
 class Sync(private val settings: SharedPreferences, private val takes: Takes, private val songs: Songs, private val originals: Originals, private val later: Later, private val sorter: Sorter,
@@ -55,6 +58,10 @@ class Sync(private val settings: SharedPreferences, private val takes: Takes, pr
         later.clear()
         shared.part()
         songs.clear()
+        // The Mac doesn't say any more what becomes of those sent: they're this phone's to sort.
+        for (take in takes.all) if (take.macId != null)
+            takes.put(if (take.state == State.Filed) take.copy(macId = null) else take.copy(state = State.Kept, macId = null, options = emptyList(), why = null))
+        if (going != null) { stop(); start() }  // it may be in the middle of a round
     }
 
     fun soon() { soon.trySend(Unit) }
@@ -103,8 +110,9 @@ class Sync(private val settings: SharedPreferences, private val takes: Takes, pr
             for (take in takes.all.filter { it.state == State.Kept || it.state == State.Filed && it.macId == null }.reversed()) if (takes[take.id] != null) send(mac, take)
             for (title in originals.kept.keys) if (!originals.sent(title) && title to originals.stamp(title) !in unwanted) give(mac, title)
             follow(mac)
-            withContext(Dispatchers.IO) { songs.refresh(mac, { done, of -> scope.launch { getting = done to of } }) { scope.launch { if (mac === this@Sync.mac) it() } } }
-            for (take in takes.all) if (take.state == State.Filed && take.macId != null && take.song != null && songs[take.song]!!.takes.none { it.here?.id == take.id }) takes.delete(take.id)  // the library has it
+            val renewed = withContext(Dispatchers.IO) { songs.refresh(mac, { done, of -> scope.launch { getting = done to of } }) { scope.launch { if (mac === this@Sync.mac) it() } } }
+            if (renewed || wanted) for (take in takes.all) if (take.state == State.Filed && take.macId != null && take.song == null) learn(take, sent(mac, take))  // it may have a song there by now
+            for (take in takes.all) if (take.state == State.Filed && take.macId != null && take.song != null && songs[take.song]?.takes?.none { it.here?.id == take.id } == true) takes.delete(take.id)  // the library has it
             for (title in originals.kept.keys) if (originals.sent(title) && songs.hasOriginal(title)) originals.forget(title)  // it's come back
             sorter.soon()  // for the originals
             changed.trySend(Unit)
@@ -129,7 +137,7 @@ class Sync(private val settings: SharedPreferences, private val takes: Takes, pr
             if (error.status == 403) throw error
             val sent = change.what["as"] as String?
             // It's filing that take at the moment: it's asked again.
-            if (sent != null && error.status == 404 && withContext(Dispatchers.IO) { mac.json("/takes/sent", "as" to sent) }.optJSONObject("take") != null) return
+            if (sent != null && error.status == 404 && change.path == Change.DELETE && withContext(Dispatchers.IO) { mac.json("/takes/sent", "as" to sent) }.optJSONObject("take") != null) return
             if (error.status != 404) (change.what["title"] as String?)?.let(songs::renew)
         }
         later.done(change)
@@ -152,7 +160,7 @@ class Sync(private val settings: SharedPreferences, private val takes: Takes, pr
             }
             takes[take.id]?.let { takes.put(it.now(became)) }
         } catch (error: Refused) {
-            if (error.status == 422) takes[take.id]?.let { takes.put(it.copy(state = State.Failed)) } else throw error  // nothing is heard in it
+            if (error.status == 422) takes[take.id]?.let { takes.put(it.copy(state = State.Failed, why = NOTHING_HEARD)) } else throw error  // nothing is heard in it
         }
     }
 
@@ -166,21 +174,31 @@ class Sync(private val settings: SharedPreferences, private val takes: Takes, pr
     }
 
     private suspend fun follow(mac: Mac) {
-        val sent = takes.all.filter { it.state in setOf(State.Waiting, State.Filing, State.Question) && it.macId != null }
+        val sent = takes.all.filter { it.state in setOf(State.Waiting, State.Filing, State.Question, State.Failed) && it.macId != null }
         if (sent.isEmpty()) return
         val shown = withContext(Dispatchers.IO) { mac.json("/takes") }.getJSONArray("takes").objects().associateBy { it.optString("sent_as") }
         for (take in sent) {
-            val became = shown[take.id] ?: withContext(Dispatchers.IO) { mac.json("/takes/sent", "as" to take.id) }.optJSONObject("take")
-            // Gone from the Mac without being filed: it was deleted there.
-            if (became == null) takes.delete(take.id) else takes[take.id]?.let { if (!later.answers(it.macId)) { takes.put(it.now(became)); takes.progress(it.id, became.number("progress")?.toFloat()) } }
+            learn(take, shown[take.id] ?: sent(mac, take))
         }
+    }
+
+    private suspend fun sent(mac: Mac, take: Take) = withContext(Dispatchers.IO) { mac.json("/takes/sent", "as" to take.id) }.optJSONObject("take")
+
+    /** What `became` of a take on the Mac. Gone from there without being filed, it was deleted there. */
+    private fun learn(take: Take, became: JSONObject?) {
+        if (became == null) return takes.delete(take.id)
+        val now = takes[take.id] ?: return
+        if (later.answers(now.macId) || later.retries(now)) return  // it doesn't know that yet
+        takes.put(now.now(became))
+        takes.progress(now.id, became.number("progress")?.toFloat())
     }
 
     private fun Take.now(became: JSONObject): Take {
         val result = became.optJSONObject("result")
         return copy(macId = became.text("id") ?: macId ?: "", options = became.optJSONArray("options")?.strings().orEmpty(),
-            song = result?.text("song") ?: song,
-            rated = result?.let { Rated(it.number("overall"), null, null, emptyList(), emptyList()) } ?: rated,
+            song = if (result == null) song else result.text("song").takeIf { it != UNSORTED },
+            why = became.text("error"),
+            rated = result?.takeIf { it.has("overall") }?.let { Rated(it.number("overall"), null, null, emptyList(), emptyList()) } ?: rated,
             state = when (became.getString("status")) {
                 "filing" -> State.Filing; "question" -> State.Question; "filed" -> State.Filed; "failed" -> State.Failed; else -> State.Waiting })
     }
@@ -197,6 +215,13 @@ class Sync(private val settings: SharedPreferences, private val takes: Takes, pr
         sorter.forget(take)
         takes.delete(take.id)
         soon()
+    }
+
+    /** Has one that couldn't be sorted sorted once more, by whoever tried. */
+    fun again(take: Take) {
+        if (take.macId != null) later.add(Change.again(take))
+        takes.put(take.copy(state = if (take.macId != null) State.Waiting else State.Kept, why = null))
+        if (there) soon() else sorter.soon()
     }
 
     /** Says which song a take is: `option` of those it could be, a name, or none (unsorted). */

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.lafarguem.zong.Zong
 import kotlinx.coroutines.launch
+import android.Manifest
 
 enum class Tab(val icon: Drawing) { Record(Icons.Record), Library(Icons.Library), Tune(Icons.Tune), Settings(Icons.Settings) }
 
@@ -135,6 +136,11 @@ fun <T> quick() = spring<T>(Spring.DampingRatioNoBouncy, 700f)
         if (places.sound) SoundDrawer(app, places, below)
         places.adjusting?.let { AdjustingDrawer(app, places, it, below) }
         places.take?.let { TakeDrawer(app, places, it, below) }
+        app.recorder.failed?.let { Notice("The take couldn't be recorded", it, below) { app.recorder.failed = null } }
+        may.refused?.let {
+            val (title, why) = if (it == Manifest.permission.CAMERA) "Zong can't use the camera" to "It needs it to scan the code on your Mac." else "Zong can't hear you" to "It needs the microphone to record you, to tune and to follow you as you sing."
+            Notice(title, "$why You can allow it in Android's settings.", below, "Open settings", may::settings) { may.refused = null }
+        }
         if (recording != null) Red(recording, open, full, under + ICONS, app.microphone, onOpen = ::showRecording, onShrink = ::shrink, onShrinking = { if (places.tab == Tab.Record) places.tab = Tab.Library }, onStop = app.singing::finish)
         Row(Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, ((under + ICONS).toPx() * (open.value * 5).coerceAtMost(1f)).toInt()) }
             .fillMaxWidth().height(under + ICONS).shadeAbove(colors.shade).background(colors.front).mark(places.tab, recording != null).padding(bottom = under), Arrangement.SpaceEvenly) {

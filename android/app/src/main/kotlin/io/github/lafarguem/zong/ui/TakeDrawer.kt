@@ -69,7 +69,7 @@ import java.io.IOException
                 if (one != null) app.songs.audio(one, app.sync.mac) else app.takes.file(other!!)
             }
         }
-    }) { if (one != null) FiledTake(app, one) else if (other != null) HereTake(app, places, other) }
+    }) { if (one != null) FiledTake(app, one) else if (other != null) HereTake(app, other) }
 }
 
 /** Deletes a take or an original, if it's tapped again within a moment. */
@@ -127,13 +127,13 @@ import java.io.IOException
 }
 
 /** A take that's still here: waiting to be sorted, being sorted, or asking which song it is. */
-@Composable private fun HereTake(app: Zong, places: Places, take: Take) {
+@Composable private fun HereTake(app: Zong, take: Take) {
     var name by remember { mutableStateOf("") }
     Column(Modifier.padding(horizontal = EDGE).padding(bottom = 16.dp), Arrangement.spacedBy(16.dp)) {
         Heading(when (take.state) {
             State.Question -> "Which song is this?"
             State.Filed -> take.song ?: "Unsorted"
-            State.Failed -> "Couldn't be sorted"
+            State.Failed -> couldnt(take)
             State.Filing -> if (take.song == null) "Sorting…" else "Rating…"
             else -> take.song ?: "Waiting"
         }, "${time(take.started)}${if (take.sungAlong) " · sung along" else ""}") {
@@ -142,6 +142,10 @@ import java.io.IOException
         take.rated?.let { Scores(it) }
         if (take.macId == null && take.state in setOf(State.Kept, State.Filing) && !app.models.ready) Models(app)
         else if (take.state == State.Filing) Progress(app.takes.progress(take) ?: 0f)
+        if (take.state == State.Failed) {
+            take.why?.let { Text(it, Type.body, colors.dim) }
+            Slab("Try again", Modifier.fillMaxWidth()) { app.sync.again(take) }
+        }
         if (take.state == State.Question) {
             for ((i, option) in take.options.withIndex()) Box(Modifier.fillMaxWidth().tap { app.sync.answer(take, option = i) }.padding(vertical = 6.dp)) { Text(option, Type.name) }
             Field(name, "Another song", { if (name.isNotBlank()) app.sync.answer(take, name = name.trim()) }) { name = it }
@@ -175,7 +179,8 @@ import java.io.IOException
     LaunchedEffect(busy) { if (busy) listening.pause() }
     LaunchedEffect(listening.wanted) {
         if (!listening.wanted) return@LaunchedEffect
-        try { listening.play(withContext(Dispatchers.IO) { file() }) } catch (_: IOException) { listening.fail("Not on this phone yet") }
+        val here = try { withContext(Dispatchers.IO) { file() } } catch (_: IOException) { return@LaunchedEffect listening.fail("Not on this phone yet") }
+        try { listening.play(here) } catch (_: IOException) { listening.fail("It can't be played") }
         while (listening.wanted) { listening.look(); delay(50) }
     }
     val (dim, hot, line) = Triple(colors.dim, colors.hot, colors.line)
@@ -184,7 +189,7 @@ import java.io.IOException
             .semantics { contentDescription = if (listening.wanted) "Pause" else "Play" }, Alignment.Center) {
             Icon(if (listening.wanted) Icons.Pause else Icons.Play, if (busy) colors.dim else colors.ink, 22.dp)
         }
-        Canvas(Modifier.weight(1f).height(56.dp).semantics { contentDescription = "Where it is" }
+        Canvas(Modifier.weight(1f).height(56.dp).adjustable("Where it is", listening.at, listening::seek)
             .pointerInput(listening) { detectTapGestures { listening.seek(it.x / size.width) } }
             .pointerInput(listening) { detectHorizontalDragGestures { event, _ -> event.consume(); listening.seek(event.position.x / size.width) } }.padding(vertical = 8.dp)) {
             val loud = shape
@@ -210,19 +215,30 @@ import java.io.IOException
     private var player: MediaPlayer? = null
     private var moving = false  // to `at`: it isn't there yet
 
-    fun play(from: File) {
+    suspend fun play(from: File) {
         if (!wanted) return
         file = from
-        val player = player ?: MediaPlayer().also { player = it }.apply {
-            setOnCompletionListener { wanted = false; at = 0f; seekTo(0) }
-            setOnSeekCompleteListener { moving = false }
-            setOnErrorListener { _, _, _ -> fail("It can't be played"); true }
-            try { setDataSource(from.path); prepare() } catch (_: IOException) { return fail("It can't be played") }
-            if (at > 0) move(this)
+        val player = player ?: opened(from).also {
+            player = it
+            if (at > 0) move(it)
         }
         seconds = player.duration / 1000f
         failed = null
         player.start()
+    }
+
+    private suspend fun opened(from: File): MediaPlayer {
+        val new = MediaPlayer()
+        try {
+            withContext(Dispatchers.IO) { new.setDataSource(from.path); new.prepare() }
+        } catch (error: Exception) {  // or it's paused meanwhile
+            new.release()
+            throw error
+        }
+        new.setOnCompletionListener { wanted = false; at = 0f; new.seekTo(0) }
+        new.setOnSeekCompleteListener { moving = false }
+        new.setOnErrorListener { _, _, _ -> fail("It can't be played"); true }
+        return new
     }
 
     /** `to`: from 0 to 1. It's played from there once it plays, if it doesn't. */

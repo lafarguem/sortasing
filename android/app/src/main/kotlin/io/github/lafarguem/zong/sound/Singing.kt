@@ -140,6 +140,7 @@ class Singing(private val app: Application, private val microphone: Microphone, 
         if (recorder.now != null) return
         recording = true
         recorder.start(session.score.title)
+        if (recorder.now == null) { recording = false; return }  // it couldn't
         play(0.0)
     }
 
@@ -170,6 +171,7 @@ class Singing(private val app: Application, private val microphone: Microphone, 
             latest.set(count to at + size * 1_000_000_000L / RATE)
         }
         reading = scope.launch {
+            launch { while (!withContext(Dispatchers.IO) { tracker.load() }) delay(1000) }  // it may still be coming, or its memory was given back
             launch {  // to its end
                 while (isActive) {
                     delay(100)

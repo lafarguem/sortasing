@@ -33,6 +33,8 @@ import java.util.Locale
 /** What the app may do: each asks first if it has to, and goes on if you agree. */
 interface May {
     fun can(permission: String): Boolean
+    var refused: String?  // the permission you just didn't give, until that's been explained
+    fun settings()  // opens Android's, for the app
     fun listening(then: () -> Unit)
     fun recording(then: () -> Unit)
     fun seeing(then: () -> Unit)
@@ -60,9 +62,12 @@ interface May {
     State.Recording, State.Kept, State.Waiting -> take.song ?: "Waiting"
     State.Filing -> if (take.song == null) "Sorting…" else "Rating…"
     State.Question -> "Which song is this?"
-    State.Failed -> "Couldn't be sorted"
+    State.Failed -> couldnt(take)
     State.Filed -> take.song ?: "Unsorted"
-}, "${time(take.started)} · ${clock(take.seconds.toInt())}", take.rated?.overall, urgent = take.state == State.Question, progress = if (take.state == State.Filing) app.takes.progress(take) ?: 0f else null, onClick = onClick)
+}, "${time(take.started)} · ${clock(take.seconds.toInt())}", take.rated?.overall, urgent = take.state == State.Question || take.state == State.Failed, progress = if (take.state == State.Filing) app.takes.progress(take) ?: 0f else null, onClick = onClick)
+
+/** Its song may be known: then it's only that it can't be rated. */
+fun couldnt(take: Take) = if (take.song == null) "Couldn't be sorted" else "Couldn't be rated"
 
 /** A take or a song, in a list. `progress`: how much of sorting it is done, meanwhile. */
 @Composable fun Row(name: String, under: String, rating: Double?, urgent: Boolean = false, progress: Float? = null, onClick: () -> Unit) = Box {
@@ -85,7 +90,7 @@ interface May {
 private fun date(at: Long): String {
     val that = Calendar.getInstance().apply { timeInMillis = at }
     val thisYear = that.get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR)
-    return SimpleDateFormat(if (thisYear) "d MMM" else "d MMM yyyy", Locale.getDefault()).format(Date(at))
+    return SimpleDateFormat(DateFormat.getBestDateTimePattern(Locale.getDefault(), if (thisYear) "d MMM" else "d MMM yyyy"), Locale.getDefault()).format(Date(at))
 }
 
 /** When a take in the library was recorded. */

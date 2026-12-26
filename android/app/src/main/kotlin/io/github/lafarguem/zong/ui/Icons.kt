@@ -28,6 +28,7 @@ object Icons {
     val Start = Drawing("M5.5 5.5v13M18.5 5.5l-9 6.5l9 6.5z")
     val Plus = Drawing("M12 4.5v15M4.5 12h15")
     val Next = Drawing("M9 5l7 7l-7 7")
+    val Back = Drawing("M15 5l-7 7l7 7")
     val Chevron = Drawing("M4 8l8 8l8 -8")
     val Play = Drawing("M7 4.5l12 7.5l-12 7.5z")
     val Bin = Drawing("M4 6.5h16M9 6.5v-3h6v3M6 6.5l1 14h10l1 -14M10 10.5v6M14 10.5v6", 2f)

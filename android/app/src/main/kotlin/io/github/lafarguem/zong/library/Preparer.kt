@@ -39,7 +39,7 @@ private class Unfit(why: String) : IOException(why)
  * takes do. */
 class Preparer(private val app: Application, private val originals: Originals, private val songs: Songs, private val youtube: YouTube, private val listener: Listener,
                private val shared: Shared, private val scope: CoroutineScope) {
-    lateinit var changed: () -> Unit  // a song's original isn't the same any more
+    var changed: () -> Unit = {}  // a song's original isn't the same any more
     /** What's being done to a song's tab, or why it couldn't be. */
     val said = mutableStateMapOf<String, Said>()
     data class Said(val what: String, val busy: Boolean)
@@ -152,7 +152,8 @@ class Preparer(private val app: Application, private val originals: Originals, p
 
     fun readTab(title: String, file: Uri) = tab(title, "Reading the tab…", "No track of that tab follows its melody") { original ->
         val name = name(file)
-        val bytes = app.contentResolver.openInputStream(file)?.use { it.readBytes() } ?: throw IOException("it can't be read")
+        val bytes = try { app.contentResolver.openInputStream(file)?.use { it.readBytes() } } catch (_: IOException) { null } catch (_: SecurityException) { null }
+        if (bytes == null) throw Unfit("That file can't be read")
         originals.place(title).resolve("tab.gp").writeBytes(bytes)  // to pick another of its tracks
         place(guitarPro(bytes), original.contour, null)?.let { Laid(name, name, it) }
     }
@@ -160,7 +161,10 @@ class Preparer(private val app: Application, private val originals: Originals, p
     fun pickTrack(title: String, tab: Tab, track: String) = tab(title, "Changing track…", "That track doesn't follow its melody") { original ->
         val id = tabId(tab.source)
         if (id != null) layTab(id, original.contour, track)
-        else place(guitarPro(originals.place(title).resolve("tab.gp").readBytes()), original.contour, track)?.let { Laid(tab.source, tab.name, it) }
+        else {
+            val file = originals.place(title).resolve("tab.gp").takeIf(File::exists) ?: throw Unfit("Its file isn't on this phone: add it again to change its track")
+            place(guitarPro(file.readBytes()), original.contour, track)?.let { Laid(tab.source, tab.name, it) }
+        }
     }
 
     fun removeTab(title: String) = change(title) { it.follow(null) }
@@ -182,7 +186,10 @@ class Preparer(private val app: Application, private val originals: Originals, p
                     null
                 } catch (error: Unfit) { error.message } catch (_: IOException) { "Songsterr can't be reached" } catch (_: JSONException) { "That tab can't be read" } catch (_: Unusable) { "That tab can't be read" }
             }
-            if (why == null) { said.remove(title); changed() } else said[title] = Said(why, false)
+            if (why == null) { said.remove(title); changed() } else {
+                if (title !in originals.kept) originals.forget(title)  // the Mac's stays as it is
+                said[title] = Said(why, false)
+            }
         }
     }
 }

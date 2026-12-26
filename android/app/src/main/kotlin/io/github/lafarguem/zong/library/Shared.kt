@@ -33,6 +33,7 @@ class Shared(private val settings: SharedPreferences) {
     /** What finds the songs you haven't recorded yet, on Genius. */
     val token get() = all.text(TOKEN)
     val marks get() = marks(all)
+    var refused by mutableStateOf(false); private set  // whether the Mac couldn't use what was changed here, and kept its own
 
     private fun read(name: String) = settings.getString(name, null)?.let(::JSONObject)
     private fun keep(changed: JSONObject) { all = changed; settings.edit { putString("shared", changed.toString()) } }
@@ -54,7 +55,10 @@ class Shared(private val settings: SharedPreferences) {
             val here = if (before != null) !same(mine, before, name) else same(theirs, usual, name)
             if (here && !same(mine, theirs, name)) changed.put(name, mine.get(name))
         }
-        if (changed.length() > 0) withContext(Dispatchers.IO) { mac.change(changed) }
+        if (changed.length() > 0) {
+            refused = try { withContext(Dispatchers.IO) { mac.change(changed) }; false } catch (error: Refused) { if (error.status == 400) true else throw error }
+            if (refused) for (name in changed.keys().asSequence().toList()) changed.remove(name)
+        }
         val both = JSONObject()
         for (name in mine.keys()) both.put(name, (if (changed.has(name)) mine else theirs).get(name))
         val came = both.keys().asSequence().any { !same(both, mine, it) }

@@ -24,6 +24,10 @@ import uniffi.zong_core.Tuned
 import uniffi.zong_core.tunerLimits
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 
 private val limits = tunerLimits()
 
@@ -39,15 +43,22 @@ private fun advice(cents: Double): String {
 
 @Composable fun TunePage(app: Zong, may: May) {
     val tuner = app.tuner
+    var hears by remember { mutableStateOf(may.can(Manifest.permission.RECORD_AUDIO)) }
+    var asked by remember { mutableStateOf(false) }  // once: it's refused every time after that
+    fun start() { hears = true; tuner.start() }
     LifecycleStartEffect(Unit) {
-        if (may.can(Manifest.permission.RECORD_AUDIO)) tuner.start() else may.listening(tuner::start)
+        hears = may.can(Manifest.permission.RECORD_AUDIO)
+        if (hears) tuner.start() else if (!asked) { asked = true; may.listening(::start) }
         onStopOrDispose { tuner.stop() }
     }
     val reading = tuner.reading
     val strings = tuner.tuning.strings
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = EDGE), Arrangement.Center) {
-            if (reading == null) Text("Pluck a string…", Type.title, colors.dim)
+            if (!hears) {
+                Text("Zong can't hear you", Type.title, colors.dim)
+                Link("Allow the microphone", Modifier.padding(top = 8.dp)) { may.listening(::start) }
+            } else if (reading == null) Text("Pluck a string…", Type.title, colors.dim)
             else {
                 Text(strings[reading.string.toInt()], Type.huge, reading.color(), lines = 1)
                 Text(advice(reading.cents), Type.title, reading.color())

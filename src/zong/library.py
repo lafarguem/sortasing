@@ -239,6 +239,14 @@ def is_confident(lines: list[str], ranked: list[tuple[str, float]]) -> bool:
     return zong_core.sure(lines, [score for _, score in ranked])
 
 
+def raw_time(path: Path) -> datetime:
+    """When a raw recording waiting to be filed was made: its name says (see Library.raw_path)."""
+    try:
+        return datetime.strptime(path.name[:19], RAW_STAMP)  # before any _2, or .m4a
+    except ValueError:
+        return audio.recorded_at(path)
+
+
 class Library:
     def __init__(self, root: Path, take_format: str = "mp3"):
         self.root = root.expanduser()  # created by the first take filed there, not by reading it

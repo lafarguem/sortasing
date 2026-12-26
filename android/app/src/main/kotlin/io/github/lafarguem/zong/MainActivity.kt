@@ -13,13 +13,23 @@ import androidx.compose.runtime.LaunchedEffect
 import io.github.lafarguem.zong.ui.May
 import io.github.lafarguem.zong.ui.Shell
 import io.github.lafarguem.zong.ui.Theme
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 
 class MainActivity : ComponentActivity(), May {
     private val app get() = application as Zong
-    private var then: (() -> Unit)? = null
-    private val asking = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { given ->
-        val go = then.also { then = null }
-        if (given.filterKeys { it != Manifest.permission.POST_NOTIFICATIONS }.values.all { it }) go?.invoke()
+    private var pending: Pair<List<String>, () -> Unit>? = null  // what's asked for, and what it's for
+    override var refused by mutableStateOf<String?>(null)
+    private val asking = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        val (permissions, then) = pending ?: return@registerForActivityResult
+        pending = null
+        // What it says was given isn't enough: it's empty if you were interrupted.
+        refused = permissions.find { it != Manifest.permission.POST_NOTIFICATIONS && !can(it) }
+        if (refused == null) then()
     }
 
     override fun onCreate(state: Bundle?) {
@@ -52,6 +62,8 @@ class MainActivity : ComponentActivity(), May {
 
     override fun can(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
+    override fun settings() = startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+
     override fun listening(then: () -> Unit) = having(listOf(Manifest.permission.RECORD_AUDIO), then)
     override fun recording(then: () -> Unit) = having(listOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS), then)
     override fun seeing(then: () -> Unit) = having(listOf(Manifest.permission.CAMERA), then)
@@ -60,7 +72,8 @@ class MainActivity : ComponentActivity(), May {
         val missing = permissions.filterNot(::can)
         // Without the notifications, a take is recorded all the same: they're only asked for along with the microphone.
         if (missing.isEmpty() || missing == listOf(Manifest.permission.POST_NOTIFICATIONS)) return then()
-        this.then = then
+        if (pending != null) return  // it's being asked
+        pending = permissions to then
         asking.launch(missing.toTypedArray())
     }
 }

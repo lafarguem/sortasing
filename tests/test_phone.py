@@ -761,3 +761,26 @@ def test_the_app_and_the_mac_share_settings(server, tmp_path, monkeypatch):
     for wrong in (b'{"library": "/"}', b'{"pitch_weight_percent": 170}', b'{"pitch_best_cents": "x"}', b"[]", b'{"pitch_best_cents": null}'):
         assert request(server, "POST", "/settings", wrong, key)[0] == 400
     assert config.load().library == str(tmp_path / "lib") and config.load().pitch_weight_percent == 70
+
+
+def test_the_app_has_a_take_that_couldnt_be_filed_filed_again(server, tone, monkeypatch):
+    key = {"X-Zong-Key": server.secret}
+    raw = server.songs.raw_path(datetime(2026, 1, 1, 12, 0))
+    shutil.copy(tone, raw)
+    server.songs.note(raw, Note(sent_as="abc"))
+    again = lambda sent_as: request(server, "POST", "/takes/again", json.dumps({"as": sent_as}).encode(), key)[0]
+    received = []
+    monkeypatch.setattr(server.running, "filing", True)
+    monkeypatch.setattr(server.running, "received", lambda *what: received.append(what[0]))
+    assert again("other") == 404 and not received
+    server.session.add(raw, datetime(2026, 1, 1, 12, 0), 9, "failed")
+    server.session.update(raw.name, error="no")
+    assert again("abc") == 200 and received == [raw]
+    take, = server.session.takes()
+    assert take["status"] == "waiting" and take["sent_as"] == "abc" and "error" not in take
+    assert again("abc") == 200 and received == [raw]  # it's to be already
+
+
+@pytest.mark.parametrize("path", ["/takes", "/takes/sent?as=a", "/sing/songs", "/replay", "/settings", "/library", "/open", "/tune", "/other"])
+def test_nothing_is_answered_without_the_key(server, path):
+    assert request(server, "GET", path)[0] == 403 and request(server, "GET", f"{path}?key={server.secret}")[0] == 403

@@ -51,7 +51,7 @@ import numpy as np
 
 from zong import audio, config, files, tuner, zong_core
 from zong.config import Config
-from zong.library import UNSORTED, Library, Note
+from zong.library import UNSORTED, Library, Note, raw_time
 from zong.page import page
 
 if TYPE_CHECKING:
@@ -389,6 +389,20 @@ class Server(ThreadingHTTPServer):
                 return True
         return False
 
+    def again(self, sent_as: str) -> bool:
+        """Has a take the app sent, which couldn't be filed, filed once more. Whether it's here, waiting."""
+        for raw in self.songs.waiting():
+            if (note := self.songs.noted(raw)).sent_as == sent_as:
+                break
+        else:
+            return False
+        if self.session.status(raw.name) in ("failed", "kept", None):
+            started, seconds = raw_time(raw), audio.seconds(raw)
+            take = self.session.add(raw, started, seconds, "waiting" if self.filing else "kept", note.song)
+            self.session.update(take, sent_as=sent_as)
+            self.received(raw, seconds, len(self.songs.waiting()))
+        return True
+
     def receive(self, body, length: int, suffix: str, started: datetime, note: Note = Note()) -> tuple[str, float, int]:
         """Keep an upload among the takes waiting to be filed, as a wav: its id in the session, its length (s), and
         how many are waiting. Raises Rejected if it isn't worth keeping."""
@@ -484,46 +498,36 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         url = urlsplit(self.path)
+        if url.path == "/icon.png":  # for the home screen, which asks for it without the key
+            return self._reply(200, "image/png", resources.files("zong").joinpath("phone.png").read_bytes())
+        if url.path == "/":
+            return self._page(parse_qs(url.query).get("key", [None])[0])
+        if not self._allowed(self.headers.get(_KEY_HEADER)):  # whatever it's for, from here on
+            return self._json(403, error="this isn't the link `zong serve` shows")
         if url.path == "/takes":
-            if not self._allowed(self.headers.get(_KEY_HEADER)):
-                return self._json(403, error="this isn't the link `zong serve` shows")
             return self._json(200, takes=[_shared(take) for take in self.server.session.takes()], filing=self.server.filing)
         if url.path == "/takes/sent":
-            if not self._allowed(self.headers.get(_KEY_HEADER)):
-                return self._json(403, error="this isn't the link `zong serve` shows")
             return self._json(200, take=self.server.became(parse_qs(url.query).get("as", [""])[0]))
         if url.path.startswith("/sing"):
-            if not self._allowed(self.headers.get(_KEY_HEADER)):
-                return self._json(403, error="this isn't the link `zong serve` shows")
             return self._sing_get(url.path, parse_qs(url.query))
         if url.path.startswith("/replay"):
-            if not self._allowed(self.headers.get(_KEY_HEADER)):
-                return self._json(403, error="this isn't the link `zong serve` shows")
             return self._replay(url.path, parse_qs(url.query))
         if url.path == "/settings":
-            if not self._allowed(self.headers.get(_KEY_HEADER)):
-                return self._json(403, error="this isn't the link `zong serve` shows")
             if self.server.settings is None:
                 return self._json(404, error="not found")
             return self._json(200, **{name: getattr(self.server.settings, name) for name in config.SHARED})
         if url.path.startswith("/library"):
-            if not self._allowed(self.headers.get(_KEY_HEADER)):
-                return self._json(403, error="this isn't the link `zong serve` shows")
             return self._library(url.path, parse_qs(url.query))
-        if url.path == "/icon.png":  # for the home screen, which asks for it without the key
-            return self._reply(200, "image/png", resources.files("zong").joinpath("phone.png").read_bytes())
         if url.path == "/open":
-            if not self._allowed(self.headers.get(_KEY_HEADER)):
-                return self._json(403, error="this isn't the link `zong serve` shows")
             return self._json(200, closed=self.server.closed())
         if url.path == "/tune":
-            if not self._allowed(self.headers.get(_KEY_HEADER)):
-                return self._json(403, error="this isn't the link `zong serve` shows")
             return self._json(200, tunings=[{"name": t.name, "strings": t.strings} for t in tuner.TUNINGS],
                               seconds=tuner.LISTEN_SECONDS, inTune=tuner.IN_TUNE_CENTS, near=tuner.NEAR_CENTS)
-        if url.path != "/":
-            return self._reply(404, "text/plain", b"Not found")
-        if not self._allowed(parse_qs(url.query).get("key", [None])[0]):
+        self._json(404, error="not found")
+
+    def _page(self, key: str | None) -> None:
+        """The page itself: its key is in the link."""
+        if not self._allowed(key):
             return self._reply(403, "text/plain; charset=utf-8",
                                "Open the link `zong serve` shows (or scan its QR code).".encode())
         self._reply(200, "text/html; charset=utf-8", page('data-from="app"' if self.server.from_app else ""))
@@ -543,8 +547,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._sing(path)
         if path == "/tune/audio":
             return self._tune(parse_qs(url.query))
-        if path in ("/takes/delete", "/library/delete"):
-            return self._delete(path)
+        if path in ("/takes/delete", "/takes/again", "/library/delete"):
+            return self._do_to_take(path)
         if path == "/library/original":
             return self._original()
         if path == "/library/original/delete":
@@ -630,18 +634,20 @@ class _Handler(BaseHTTPRequestHandler):
         self.server.changed()
         self._json(200, ok=True)
 
-    def _delete(self, path: str) -> None:
-        """Puts a take in the Trash: one the app sent ("as"), or the `file` of the song `title` in the library."""
+    def _do_to_take(self, path: str) -> None:
+        """Puts a take in the Trash: one the app sent ("as"), or the `file` of the song `title` in the library. Or has one
+        it sent filed again."""
         asked = self._sent_json()
-        names = ("as",) if path == "/takes/delete" else ("title", "file")
+        names = ("title", "file") if path == "/library/delete" else ("as",)
         given = [asked.get(name) for name in names] if isinstance(asked, dict) else [None]
         if not all(isinstance(name, str) and name for name in given):
             return self._json(400, error="which take wasn't said")
         try:
-            deleted = (self.server.delete_sent if path == "/takes/delete" else self.server.delete)(*given)
+            done = {"/takes/delete": self.server.delete_sent, "/takes/again": self.server.again,
+                    "/library/delete": self.server.delete}[path](*given)
         except OSError as error:  # the Trash wouldn't have it
             return self._json(500, error=str(error))
-        if not deleted:
+        if not done:
             return self._json(404, error="that take isn't there")
         self._json(200, ok=True)
 

@@ -12,7 +12,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
@@ -68,10 +67,10 @@ object Type {
     BasicText(text, modifier, style.copy(color = color), maxLines = lines, overflow = TextOverflow.Ellipsis)
 
 /** To be tapped: it fades a little under the finger. */
-fun Modifier.tap(enabled: Boolean = true, onClick: () -> Unit) = composed {
+@Composable fun Modifier.tap(enabled: Boolean = true, onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    graphicsLayer { alpha = if (pressed) 0.6f else 1f }.clickable(source, null, enabled, role = Role.Button, onClick = onClick)
+    return graphicsLayer { alpha = if (pressed) 0.6f else 1f }.clickable(source, null, enabled, role = Role.Button, onClick = onClick)
 }
 
 fun clock(seconds: Int) = "${seconds / 60}:${"%02d".format(seconds % 60)}"

@@ -25,6 +25,8 @@ import uniffi.zong_core.matches
 import uniffi.zong_core.remarks
 import uniffi.zong_core.sameTitle
 import uniffi.zong_core.scores
+import android.util.Log
+import java.io.IOException
 
 /** Sorts takes on this phone, one at a time, and sets songs' originals in between: each is listened to, its song is recognized, and it's rated. When the Mac's there it's
  * left to do it, being ten times as fast (Sync). A SortingService keeps the app going meanwhile. */
@@ -37,13 +39,16 @@ class Sorter(private val app: Application, private val takes: Takes, private val
     private var going: Job? = null
     private var now: Pair<String, Job>? = null  // the take being listened to, or the song whose original is
 
+    /** Whether what's downloaded is paid for, or counted: mobile data. */
+    val metered get() = app.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+
     val busy get() = going?.isActive == true
 
     private fun next() = takes.all.lastOrNull { it.state == State.Kept }.takeIf { alone() }
 
     fun soon() {
         if (busy || next() == null && preparer.next() == null) return
-        asks = !models.ready && !agreed && app.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+        asks = !models.ready && !agreed && metered
         if (asks) return
         val service = Intent(app, SortingService::class.java)
         try { app.startForegroundService(service) } catch (_: ForegroundServiceStartNotAllowedException) { return }  // once the app's opened again
@@ -79,15 +84,18 @@ class Sorter(private val app: Application, private val takes: Takes, private val
         val listening = scope.async { listener.listen(takes.file(take)) { share -> scope.launch { takes.progress(take.id, share) } } }
         now = take.id to listening
         try {
-            val listened = listening.await() ?: return fail(take)
+            val listened = listening.await() ?: return fail(take, NOTHING_HEARD)
             withContext(Dispatchers.IO) { takes.keep(take, listened) }
             if (take.song != null) file(take, listened, take.song) else recognize(take, listened)
         } catch (stopped: CancellationException) {
             if (!busy) { listening.cancel(); takes.put(take); throw stopped }
-        } catch (_: Exception) { fail(take) } finally { now = null }
+        } catch (error: Exception) {
+            Log.w("zong", "a take couldn't be sorted", error)
+            fail(take, "It couldn't be listened to")
+        } finally { now = null }
     }
 
-    private fun fail(take: Take) = takes.put(take.copy(state = State.Failed))
+    private fun fail(take: Take, why: String) = takes.put(take.copy(state = State.Failed, why = why))
 
     /** Files it under its song, if the words are clearly those of one of yours, or of one Genius knows. If not, it's asked. */
     private suspend fun recognize(take: Take, listened: Listened) {
@@ -104,8 +112,10 @@ class Sorter(private val app: Application, private val takes: Takes, private val
     fun answer(take: Take, option: Int?, name: String?) {
         scope.launch {
             val listened = withContext(Dispatchers.IO) { takes.listened(take) } ?: return@launch takes.put(take.copy(state = State.Kept, options = emptyList(), guess = null))
-            if (option == 0 && take.guess != null) file(take, listened, take.guess)
-            else file(take, listened, (option?.let(take.options::get) ?: name)?.let { songs.named(it) })
+            try {
+                if (option == 0 && take.guess != null) file(take, listened, take.guess)
+                else file(take, listened, (option?.let(take.options::get) ?: name)?.let { songs.named(it) })
+            } catch (error: IOException) { Log.w("zong", "a take couldn't be filed", error) }  // the storage is full: it's still asked
         }
     }
 

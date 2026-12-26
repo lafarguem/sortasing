@@ -34,11 +34,14 @@ import kotlin.math.roundToInt
 
 /** The pitch tracker is on its way: you can sing meanwhile, but not see how. */
 @Composable private fun GettingTracker(app: Zong) = Column(Modifier.padding(horizontal = EDGE, vertical = 12.dp)) {
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text(if (app.models.pitch.failed) "Pitch tracking couldn't be downloaded" else "Downloading pitch tracking", Type.small, colors.dim)
-        if (app.models.pitch.failed) Link("Try again") { app.models.pitch.get() } else Text("${(app.models.pitch.got * 345).roundToInt()} of 345 MB", Type.small, colors.dim)
+    val model = app.models.pitch
+    val all = (model.bytes / 1_000_000).toInt()
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        Text(if (model.failed) "Pitch tracking couldn't be downloaded" else if (model.going) "Downloading pitch tracking" else "To see your voice, pitch tracking has to be downloaded: $all MB",
+            Type.small, colors.dim, Modifier.weight(1f))
+        if (model.going) Text("${(model.got * all).roundToInt()} of $all MB", Type.small, colors.dim) else Link(if (model.failed) "Try again" else "Download") { model.get() }
     }
-    if (!app.models.pitch.failed) Progress(app.models.pitch.got, Modifier.padding(top = 8.dp))
+    if (model.going) Progress(model.got, Modifier.padding(top = 8.dp))
 }
 
 /** Singing along to a song: its melody scrolls by, with what you sing. */
@@ -48,7 +51,7 @@ import kotlin.math.roundToInt
     val roll = remember(session) { session?.let { Roll(it.score) } }
     var now by remember(session) { mutableDoubleStateOf(session?.player?.at() ?: 0.0) }
     BackHandler { places.singing = false }
-    LaunchedEffect(Unit) { app.models.pitch.get() }
+    LaunchedEffect(Unit) { if (!app.sorter.metered) app.models.pitch.get() }  // else it's asked
     val waiting = if (singing.playing) null else session?.player?.at()  // where
     if (session != null) LaunchedEffect(session, waiting) {
         do { withFrameNanos { now = session.player.at() } } while (singing.playing)
@@ -56,9 +59,12 @@ import kotlin.math.roundToInt
     }
 
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxWidth().height(62.dp).padding(horizontal = EDGE)) {
-            Text(singing.title.orEmpty(), Type.name, lines = 1)
-            Text(if (session == null) "0:00" else "${clock(now.toInt())} / ${clock(session.player.seconds.toInt())}", Type.small, colors.dim)
+        Row(Modifier.fillMaxWidth().padding(horizontal = EDGE).padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Back { places.singing = false }
+            Column {
+                Text(singing.title.orEmpty(), Type.name, lines = 1)
+                Text(if (session == null) "0:00" else "${clock(now.toInt())} / ${clock(session.player.seconds.toInt())}", Type.small, colors.dim)
+            }
         }
         if (app.models.pitch.got < 1f) GettingTracker(app)
         if (singing.failed) {

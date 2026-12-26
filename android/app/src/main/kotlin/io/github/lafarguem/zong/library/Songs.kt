@@ -12,15 +12,23 @@ import uniffi.zong_core.sameTitle
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.util.Locale
+import android.util.Log
 
+private const val RENEW = "renew"  // on a song as the Mac listed it: it's to be got again
 private val NOTHING = Rated(null, null, null, emptyList(), emptyList())
-private val STAMP = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)  // as the Mac writes when a take was recorded
+private val STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.US)  // as the Mac writes when a take was recorded
 
-fun stamp(at: Long): String = STAMP.format(Date(at))
-fun stamped(recorded: String): Long? = STAMP.parse(recorded)?.time
+fun stamp(at: Long): String = STAMP.format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()))
+
+/** Null if it isn't written so: a file named otherwise on the Mac. */
+fun stamped(recorded: String): Long? =
+    try { LocalDateTime.parse(recorded, STAMP).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() } catch (_: DateTimeParseException) { null }
 
 /** A take in the library: `file` is its name in the Mac's (an older Zong doesn't say it), or its id if it's only on this phone, as `here`. */
 data class Filed(
@@ -68,6 +76,9 @@ class Songs(private val folder: File, private val heard: File, private val later
             val title = entry.getString("title")
             val takes = JSONObject(place(title).resolve("takes.json").readText()).getJSONArray("takes").objects().map { take(title, it) }
             Song(title, takes, About.of(place(title)))
+        }.onFailure {
+            Log.w("zong", "a song can't be read", it)
+            entry.put(RENEW, true)
         }.getOrNull()
     }
 
@@ -109,7 +120,9 @@ class Songs(private val folder: File, private val heard: File, private val later
         if (title !in originals.kept) {
             mine.deleteRecursively()
             mine.mkdirs()
-            for (file in listOf("original.json", "about.json").map(place(title)::resolve) + listOf("band", "voice").mapNotNull { Original.part(place(title), it) }) if (file.exists()) file.copyTo(mine.resolve(file.name))
+            // Without its about.json, which is written once it's changed: until then it isn't one of this phone's own.
+            val parts = listOf(place(title).resolve("original.json")) + listOf("band", "voice").mapNotNull { Original.part(place(title), it) }
+            for (file in parts) if (file.exists()) file.copyTo(mine.resolve(file.name))
         }
         return Original.of(title, mine)
     }
@@ -134,13 +147,13 @@ class Songs(private val folder: File, private val heard: File, private val later
 
     private fun clearOriginal(place: File) { for (file in listOf("original.json", "about.json", "band.mp3", "voice.mp3")) place.resolve(file).delete() }
 
-    /** Brings what's changed on the Mac here, song by song: `going` is told how many are done, of how many. Waits. */
-    fun refresh(mac: Mac, going: (Int, Int) -> Unit, main: (() -> Unit) -> Unit) {
+    /** Brings what's changed on the Mac here, song by song: `going` is told how many are done, of how many. Whether something had. Waits. */
+    fun refresh(mac: Mac, going: (Int, Int) -> Unit, main: (() -> Unit) -> Unit): Boolean {
         val listed = mac.json("/library").getJSONArray("songs").objects()
         val before = known.objects().associateBy { it.getString("title") }
         fun as_of(entry: JSONObject?, name: String) = entry?.opt(name)?.toString()
         val changed = listed.filter { !place(it.getString("title")).run { resolve("known.json").exists() && resolve("about.json").exists() == it.getBoolean("original") } || before[it.getString("title")]?.toString() != it.toString() }
-        if (changed.isEmpty() && before.size == listed.size) return
+        if (changed.isEmpty() && before.size == listed.size) return false
         val now = before.toMutableMap()
         fun keep() {
             val entries = JSONArray(listed.mapNotNull { now[it.getString("title")] })
@@ -170,6 +183,7 @@ class Songs(private val folder: File, private val heard: File, private val later
         val titles = listed.map { hashed(it.getString("title")) }.toSet()
         folder.listFiles().orEmpty().filter { it.isDirectory && it.name !in titles }.forEach(File::deleteRecursively)
         keep()
+        return true
     }
 
     /** Deletes a take here, and on the Mac when it's there. */
@@ -186,7 +200,7 @@ class Songs(private val folder: File, private val heard: File, private val later
     private fun JSONObject.but(gone: (String) -> Boolean) = put("takes", JSONArray(getJSONArray("takes").objects().filter { !gone(fileOf(it)) }))
 
     /** The song's takes are to be got again: the Mac couldn't do what was asked. */
-    fun renew(title: String) { known.objects().find { it.getString("title") == title }?.put("renew", true) }
+    fun renew(title: String) { known.objects().find { it.getString("title") == title }?.put(RENEW, true) }
 
     private fun recording(take: Filed) = heard.resolve("${hashed("${take.song}/${take.file}")}.sound")
 

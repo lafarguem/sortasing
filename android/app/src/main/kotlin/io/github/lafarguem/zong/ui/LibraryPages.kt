@@ -128,7 +128,8 @@ import kotlinx.coroutines.launch
     val line = colors.line
     Column(Modifier.fillMaxSize()) { LazyColumn(Modifier.weight(1f)) {
         item {
-            Column(Modifier.padding(horizontal = EDGE).padding(top = 8.dp)) {
+            Column(Modifier.padding(horizontal = EDGE)) {
+                Back { places.song = null }
                 Text(song.title, Type.page)
                 Text(takes(song), Type.body, colors.dim, Modifier.padding(top = 6.dp))
                 Ratings(song, Modifier.padding(top = 28.dp)) { places.take = Shown.Filed(song.title, it.file) }
@@ -156,12 +157,20 @@ import kotlinx.coroutines.launch
 
 private fun takes(song: Song) = when (song.takes.size) { 0 -> "No takes yet"; 1 -> "1 take"; else -> "${song.takes.size} takes" }
 
+/** Which take the rating of a song is: those sung along to it aren't counted, when there are others. */
+private fun which(song: Song, headline: Filed) = when {
+    headline == song.takes.last() -> "Latest"
+    song.takes.takeLastWhile { it != headline }.all(Filed::sungAlong) -> "Latest on your own"
+    else -> "Take ${headline.number}"
+}
+
 /** How it rates, beside how its takes did: a line, and those sung along apart from it. Touched, it says how the take nearest rated:
  * tapping that again opens it. */
 @Composable private fun Ratings(song: Song, modifier: Modifier, onOpen: (Filed) -> Unit) {
     val rated = remember(song.takes) { song.takes.filter { it.rated.overall != null } }
     var touched by remember(rated) { mutableStateOf<Filed?>(null) }
-    val shown = song.rating ?: rated.lastOrNull()?.rated?.overall ?: return
+    val headline = song.takes.lastOrNull { !it.sungAlong }?.takeIf { it in rated } ?: rated.lastOrNull() ?: return
+    val shown = headline.rated.overall!!
     if (rated.size < 2) return Text(outOfTen(shown), Type.figure, modifier = modifier)
     val lined = rated.filterNot(Filed::sungAlong).ifEmpty { rated }
     val (dim, hot, bg) = Triple(colors.dim, colors.hot, colors.bg)
@@ -174,7 +183,8 @@ private fun takes(song: Song) = when (song.takes.size) { 0 -> "No takes yet"; 1 
     Row(modifier.fillMaxWidth(), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
         Column {
             Text(outOfTen(shown), Type.figure)
-            Text("Latest", Type.small, colors.dim)
+            Text(which(song, headline), Type.small, colors.dim)
+            if (lined.size < rated.size) Text("◇ Sung along", Type.small, colors.dim)
         }
         Canvas(Modifier.weight(1f).height(128.dp).semantics { contentDescription = "Ratings" }.pointerInput(rated) { detectTapGestures { at -> nearest(at.x).let { if (it == touched) onOpen(it) else touched = it } } }
             .pointerInput(rated) { detectHorizontalDragGestures { event, _ -> event.consume(); touched = nearest(event.position.x) } }) {

@@ -46,13 +46,16 @@ import uniffi.zong_core.makeSense
 import uniffi.zong_core.usualMarks
 import java.io.IOException
 import kotlin.math.roundToInt
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
+import kotlinx.coroutines.delay
 
 @Composable fun SettingsPages(app: Zong, may: May, places: Places) {
     BackHandler(places.within != null) { places.within = null }
     when (places.within) {
         null -> SettingsPage(app, may, places)
         Within.Code -> ScanPage(app) { places.within = null }
-        Within.Licenses -> LicensesPage()
+        Within.Licenses -> LicensesPage { places.within = null }
     }
 }
 
@@ -60,8 +63,11 @@ enum class Adjusting(val title: String) { Ratings("Ratings"), Token("Genius toke
 
 @Composable private fun SettingsPage(app: Zong, may: May, places: Places) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = EDGE)) {
     val sync = app.sync
+    var leaving by remember { mutableStateOf(false) }  // the Mac: it's asked again
+    LaunchedEffect(leaving) { if (leaving) { delay(6000); leaving = false } }
     Text("Settings", Type.page, modifier = Modifier.padding(bottom = 16.dp))
     Setting("Your Mac", when {
+        leaving -> "Its songs and recordings go from this phone. Takes it hasn't sorted yet stay."
         sync.link == null -> "Not paired"
         sync.refused -> "It doesn't know this phone anymore"
         sync.asked == Sync.Asked.Going -> "Syncing…"
@@ -71,11 +77,11 @@ enum class Adjusting(val title: String) { Ratings("Ratings"), Token("Genius toke
         sync.synced > 0 -> "Synced ${DateUtils.getRelativeTimeSpanString(sync.synced, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)}"
         else -> "Out of reach"
     }, { if (sync.link == null || sync.refused) Link("Pair") { may.seeing { places.within = Within.Code } } else Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        Link("Sync", enabled = sync.asked != Sync.Asked.Going, onClick = sync::now)
-        Link("Unpair", onClick = sync::unpair)
+        if (!leaving) Link("Sync", enabled = sync.asked != Sync.Asked.Going, onClick = sync::now)
+        Link(if (leaving) "Unpair?" else "Unpair", color = if (leaving) colors.far else colors.fg) { if (leaving) sync.unpair(); leaving = !leaving }
     } })
     val weight = app.shared.marks.pitchWeightPercent
-    Setting("Ratings", "Pitch ${figure(weight)}%, timing ${figure(100 - weight)}%", { Link("Adjust") { places.adjusting = Adjusting.Ratings } })
+    Setting("Ratings", if (app.shared.refused) "Your Mac couldn't use what you changed, and kept its own" else "Pitch ${figure(weight)}%, timing ${figure(100 - weight)}%", { Link("Adjust") { places.adjusting = Adjusting.Ratings } })
     Setting("Genius token", if (app.shared.token == null) "Not set" else "Saved", {
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             if (app.shared.token != null) Link("Remove") { app.shared.change(null as String?); sync.soon() }
@@ -88,10 +94,11 @@ enum class Adjusting(val title: String) { Ratings("Ratings"), Token("Genius toke
 }
 
 /** The licenses of what the app includes (packaging/licenses.py). */
-@Composable private fun LicensesPage() {
+@Composable private fun LicensesPage(onBack: () -> Unit) {
     val assets = LocalContext.current.assets
     val parts by produceState(emptyList<String>()) { value = withContext(Dispatchers.IO) { assets.open("licenses.txt").reader().readText().split(Regex("\\n\\s*\\n")) } }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = EDGE)) {
+        item { Back(onClick = onBack) }
         item { Text("Licenses", Type.page, modifier = Modifier.padding(bottom = 16.dp)) }
         items(parts) { part ->
             val name = part.trim().removePrefix("== ")
@@ -123,36 +130,51 @@ enum class Adjusting(val title: String) { Ratings("Ratings"), Token("Genius toke
     }
 }
 
-/** What scores 10, what scores 0, and how much each part counts. */
+/** What scores 10, what scores 0, and how much each part counts. They're saved as they're typed, once they make sense together. */
 @Composable private fun Ratings(app: Zong) {
-    var again by remember { mutableStateOf(0) }  // the defaults were restored: the fields are written again
-    fun change(marks: Marks) { if (makeSense(marks)) { app.shared.change(marks); app.sorter.rate(); app.sync.soon() } }
-    val marks = app.shared.marks
+    val typed = remember { mutableStateListOf(*written(app.shared.marks)) }
+    val marks = marks(typed)
+    LaunchedEffect(marks) {
+        if (marks == null || marks == app.shared.marks) return@LaunchedEffect
+        app.shared.change(marks)
+        app.sorter.rate()
+        app.sync.soon()
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
             Text("", modifier = Modifier.weight(1f))
             for (head in listOf("10/10 at", "0/10 at")) Text(head, Type.small.copy(textAlign = TextAlign.End), colors.dim, Modifier.width(76.dp))
         }
-        androidx.compose.runtime.key(again) {
-            Line("Pitch, on the scale", "cents off", marks.pitchBestCents to { change(app.shared.marks.copy(pitchBestCents = it)) }, marks.pitchWorstCents to { change(app.shared.marks.copy(pitchWorstCents = it)) })
-            Line("Pitch, on the melody", "cents off", marks.melodyBestCents to { change(app.shared.marks.copy(melodyBestCents = it)) }, marks.melodyWorstCents to { change(app.shared.marks.copy(melodyWorstCents = it)) })
-            Line("Timing", "% tempo drift", marks.timingBestPercent to { change(app.shared.marks.copy(timingBestPercent = it)) }, marks.timingWorstPercent to { change(app.shared.marks.copy(timingWorstPercent = it)) })
-            Line("Weight of pitch", "%, the rest is timing", marks.pitchWeightPercent to { change(app.shared.marks.copy(pitchWeightPercent = it)) })
-        }
-        Link("Restore defaults") { change(usualMarks()); again++ }
+        Line("Pitch, on the scale", "cents off", typed, 0..1)
+        Line("Pitch, on the melody", "cents off", typed, 2..3)
+        Line("Timing", "% tempo drift", typed, 4..5)
+        Line("Weight of pitch", "%, the rest is timing", typed, 6..6)
+        if (marks == null) Text("Not saved: what scores 10 has to be less than what scores 0, and the weight from 0 to 100.", Type.small, colors.far, Modifier.padding(top = 8.dp))
+        Link("Restore defaults") { written(usualMarks()).forEachIndexed(typed::set) }
     }
 }
 
-@Composable private fun Line(name: String, unit: String, vararg values: Pair<Double, (Double) -> Unit>) =
+/** In the order they're shown. */
+private fun written(marks: Marks) = marks.run {
+    listOf(pitchBestCents, pitchWorstCents, melodyBestCents, melodyWorstCents, timingBestPercent, timingWorstPercent, pitchWeightPercent).map(::figure).toTypedArray()
+}
+
+/** What's `typed`, or null if it isn't all numbers, or they make no sense together. */
+private fun marks(typed: List<String>): Marks? {
+    val numbers = typed.map { it.replace(',', '.').toDoubleOrNull() ?: return null }
+    return Marks(pitchBestCents = numbers[0], pitchWorstCents = numbers[1], melodyBestCents = numbers[2], melodyWorstCents = numbers[3],
+        timingBestPercent = numbers[4], timingWorstPercent = numbers[5], pitchWeightPercent = numbers[6]).takeIf(::makeSense)
+}
+
+@Composable private fun Line(name: String, unit: String, typed: MutableList<String>, which: IntRange) =
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(name); Text(unit, Type.small, colors.dim) }
-        for ((value, change) in values) Number(value, name, change)
+        for (i in which) Number(typed[i], if (which.count() == 1) name else "$name, ${if (i == which.first) "10" else "0"}/10 at") { typed[i] = it }
     }
 
-@Composable private fun Number(value: Double, name: String, change: (Double) -> Unit) {
-    var text by remember { mutableStateOf(figure(value)) }
+@Composable private fun Number(text: String, name: String, change: (String) -> Unit) {
     val line = colors.line
-    BasicTextField(text, { typed -> text = typed; typed.replace(',', '.').toDoubleOrNull()?.let(change) },
+    BasicTextField(text, change,
         Modifier.width(76.dp).drawBehind { drawRect(line, Offset(0f, size.height - 1.5.dp.toPx()), Size(size.width, 1.5.dp.toPx())) }.padding(vertical = 14.dp)
             .semantics { contentDescription = name },
         textStyle = Type.strong.copy(color = colors.fg, textAlign = TextAlign.End), singleLine = true, cursorBrush = SolidColor(colors.hot),

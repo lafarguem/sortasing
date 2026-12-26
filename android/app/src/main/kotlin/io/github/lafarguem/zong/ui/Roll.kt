@@ -102,7 +102,10 @@ private fun DrawScope.nowLine(color: Color) = drawRect(color, Offset(NOW_AT * si
         sung(trace, colors, at, step, ::x, ::y, path)
         for (note in floor(low).toInt()..ceil(low + roll.span).toInt()) {
             val name = names.getOrPut(note) { writing.measure(noteName(note), Type.small.copy(color = colors.dim, fontSize = Type.small.fontSize * 0.8f)) }
-            if (step > name.size.height || NOTES[note.mod(12)].length == 1) drawText(name, topLeft = Offset(EDGE.toPx(), y(note.toFloat()) - name.size.height / 2))
+            if (step <= name.size.height && NOTES[note.mod(12)].length > 1) continue
+            val (at, pad) = Offset(EDGE.toPx(), y(note.toFloat()) - name.size.height / 2) to 4.dp.toPx()
+            drawRoundRect(colors.bg.copy(alpha = 0.8f), at - Offset(pad, 0f), Size(name.size.width + 2 * pad, name.size.height.toFloat()), CornerRadius(pad))  // the notes go under it
+            drawText(name, topLeft = at)
         }
         nowLine(colors.hot)
     }
@@ -198,7 +201,7 @@ private fun DrawScope.sung(trace: List<Moment>, colors: Colors, at: Double, step
             withStyle(SpanStyle(colors.dim)) { append(line.text.drop(cut)) }
         }, Type.lyrics, lines = 3)
     } else coming.firstOrNull()?.let { Text(it.text, Type.lyrics, colors.dim, lines = 3) }
-    coming.getOrNull(if (line == null) 1 else 0)?.let { Text(it.text, Type.lyrics, colors.dim.copy(alpha = 0.55f), lines = 2) }
+    coming.getOrNull(if (line == null) 1 else 0)?.let { Text(it.text, Type.strong, colors.dim, lines = 2) }
 }
 
 private val WORD = Regex("[\\p{L}\\p{N}]+(?:['’][\\p{L}\\p{N}]+)*")

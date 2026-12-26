@@ -63,6 +63,7 @@ class Zong : Application() {
         sync = Sync(settings, takes, songs, originals, later, sorter, shared, scope)
         sorter.alone = { !sync.there }
         preparer.changed = { sorter.rate(); sync.soon() }
+        recorder.end = singing::finish
         recorder.kept = { if (sync.there) sync.soon() else sorter.soon() }
     }
 }

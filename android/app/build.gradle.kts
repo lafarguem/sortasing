@@ -24,6 +24,10 @@ android {
         useLegacyPackaging = true
         keepDebugSymbols += "**/libpython.zip.so"  // it isn't a library
     } }
+    testOptions { unitTests {
+        isReturnDefaultValues = true  // Android's log says nothing
+        all { it.systemProperty("jna.library.path", rootProject.file("../core/target/release").path) }  // the core, built for this Mac
+    } }
     buildTypes {
         release { signingConfig = signingConfigs.getByName("debug") }  // it's only ever installed from this Mac
         debug { applicationIdSuffix = ".test" }  // beside the real one, with a library of its own
@@ -84,4 +88,7 @@ dependencies {
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")  // runs the neural networks
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")  // yt-dlp, which gets originals from YouTube
     implementation("net.java.dev.jna:jna:5.19.1@aar")  // what the Rust core is called through
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")  // Android's is only there on a phone
+    testImplementation("net.java.dev.jna:jna:5.19.1")
 }
