@@ -229,8 +229,7 @@ dialog .main { align-self: flex-start; margin-top: 10px; }
 #take-panel header { align-items: flex-start; }
 #take-panel header h2 { margin: 0; font-weight: 800; font-size: 34px; line-height: 1; letter-spacing: -.035em; }
 #take-panel header p { margin: 8px 0 0; }
-.dismiss { flex: none; width: 32px; height: 32px; margin: 0 -8px 0 0; padding: 0; border: 0; color: var(--dim);
-               background: linear-gradient(currentColor, currentColor) center / 16px 2px no-repeat, linear-gradient(currentColor, currentColor) center / 2px 16px no-repeat; rotate: 45deg; }
+.dismiss { flex: none; width: 32px; margin: 0 -8px 0 0; padding: 0; border: 0; color: var(--dim); font-size: 30px; line-height: 32px; font-weight: 400; text-align: center; }
 .dismiss:hover { color: var(--fg); }
 .scores { display: flex; align-items: flex-end; gap: 28px; margin-top: 30px; }
 .scores > div { display: flex; flex-direction: column; gap: 2px; }
@@ -293,12 +292,21 @@ tr.close .mark { color: var(--ok); }
 #s-play { background: var(--soft); color: var(--fg); }
 #s-record { box-shadow: -5px 0 var(--hot), -10px 0 var(--echo2), -15px 0 var(--echo3); margin-left: 15px; }
 #s-record:disabled { box-shadow: none; }
-#s-take { min-height: 32px; margin-top: 18px; }
+#s-take { min-width: 0; margin: 0; }
+#s-wait:empty { display: none; }
 .stage.recording .playing { visibility: hidden; }
 /* To play or record it; once it's begun, to move in it. */
 #sing:not(.begun) :is(.skip, .again), #sing.begun #s-record { display: none; }
-.stage .roll { height: clamp(230px, 100vh - 552px, 520px); }
-.stage .words { height: 118px; }
+/* All on one screen, the picture taking what room there is. */
+:is(#sing-view, #replay-view):not([hidden]) { display: flex; flex-direction: column; padding-top: 20px; padding-bottom: 20px; }
+#sing, #replay { flex: 1 0 auto; display: flex; flex-direction: column; }
+.stage .picture { position: relative; flex: 1 0 210px; margin: 12px 0; }
+.stage .picture .roll { position: absolute; inset: 0; height: 100%; margin: 0; }
+.stage .words { height: 108px; }
+.stage .judged { margin-top: 2px; }
+.stage .playing { margin-top: 8px; }
+.stage .sliders { margin-top: 14px; }
+.stage #s-under { margin-top: 8px; }
 .stage :is(.line, .next) { font: 700 23px/28px var(--heavy); letter-spacing: -.02em; min-height: 0; margin: 0; }
 .stage .line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .stage .next { opacity: .6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }

@@ -20,10 +20,10 @@ function Singing(box, mac, mic, leave, leaving, recorder) {
   box.innerHTML = Picture.markup("s", {
     under: `<span id="s-clock" class="dim"></span>`,
     beside: recorder ? `<button type="button" id="s-record" class="main">Record</button>` : "",
-    buttons: `
+    buttons: `${recorder ? `<div id="s-take" class="row" role="status"></div>` : ""}
     <button type="button" id="s-stop" class="under leave">${leaving}</button>
     <button type="button" id="s-more" class="under more phone-only" aria-expanded="false" aria-controls="s-sound">Sound</button>`,
-    after: `${recorder ? `<div id="s-take" class="row" role="status"></div>` : ""}
+    after: `
   <div id="s-sound" class="sound">
     <div class="sliders">
       <label for="s-band" class="dim">Band</label><input type="range" id="s-band" min="0" max="1" step="0.05">

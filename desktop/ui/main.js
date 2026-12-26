@@ -164,7 +164,7 @@ function openDialog(name, ...parts) {
 }
 
 function closeButton(pressed) {
-  const close = button("", pressed);
+  const close = button("×", pressed);
   close.className = "dismiss";
   close.setAttribute("aria-label", "Close");
   return close;
