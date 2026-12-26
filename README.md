@@ -602,15 +602,20 @@ Needs [uv](https://docs.astral.sh/uv/), ffmpeg and [Rust](https://rustup.rs) (`b
 ```sh
 uv sync
 uv run pytest
+uv run ruff check src tests
+uv run pyright
 uv run zong --help
 ```
 
 What rates a take and recognizes its song, once the models have read it, is in Rust (`core/`), for the Mac and the
 Android app alike. `uv` builds it again whenever it has changed; `cargo test --release` in `core/` runs its tests.
 
+`.github/workflows/checks.yml` runs all of this, Clippy and rustfmt, and the Android app's tests and build, on what's
+pushed to main and on pull requests.
+
 ## Releasing
 
-Pushing a version tag runs `.github/workflows/release.yml`. It runs the tests on an Apple
+Pushing a version tag runs `.github/workflows/release.yml`. It runs those checks, the tests on an Apple
 Silicon Mac with Homebrew's Python 3.14 (what the formula installs, and what `.python-version`
 pins for development). If they pass, it creates a GitHub release and publishes an updated
 formula (rendered from `packaging/zong.rb.in`) to

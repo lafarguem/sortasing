@@ -1,0 +1,85 @@
+# The tests, linters and type checks, on what's pushed to main and on pull requests; release.yml runs them too.
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # On an Apple Silicon Mac with Homebrew's Python, like the installed formula. Of the models, only the
+    # pitch one (181 MB) is downloaded, for the tests that rate synthetic takes; those that need the others
+    # (1.7 GB) skip themselves.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install ffmpeg, uv, and the Python the formula uses
+        run: brew install ffmpeg uv python@3.14
+
+      - name: Keep the pitch model from one run to the next
+        uses: actions/cache@v6
+        with:
+          # The whole cache: a model's own folder only links to its files, kept in a store all models share.
+          path: ~/.cache/huggingface/hub
+          key: huggingface-rmvpe
+
+      - name: Run the tests
+        env:
+          UV_PYTHON_DOWNLOADS: never
+        run: |
+          export UV_PYTHON="$(brew --prefix python@3.14)/bin/python3.14"
+          uv sync --frozen
+          uv run --frozen python -c "from huggingface_hub import hf_hub_download; from zong import rmvpe; hf_hub_download(rmvpe.HF_REPO, rmvpe.WEIGHTS)"
+          uv run --frozen pytest
+
+      - name: Lint and check the types
+        if: success() || failure()  # said even if a test fails
+        run: |
+          uv run --frozen ruff check src tests
+          uv run --frozen pyright
+
+  rust:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Run the tests
+        run: cargo test --release --manifest-path core/Cargo.toml
+
+      - name: Lint, and check the format
+        if: success() || failure()
+        run: |
+          cargo clippy --release --all-targets --manifest-path core/Cargo.toml -- -D warnings
+          cargo fmt --check --manifest-path core/Cargo.toml
+          cargo fmt --check --manifest-path desktop/src-tauri/Cargo.toml
+
+  android:
+    runs-on: macos-latest  # its build makes the core for a Mac too, to read its names from and to run the tests
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: 9.9.4
+
+      - name: Install what it's built with
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" "ndk;28.2.13676358" "cmake;3.31.6"
+          rustup target add aarch64-linux-android
+
+      - name: Test, lint and build the app
+        working-directory: android
+        run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug

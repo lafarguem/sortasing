@@ -346,7 +346,9 @@ function shownTake(take) {
     parts.push(titled("Keep this take?"), listenTo(take));
     const answer = (what) => () => { send(what, { take: take.id }); goOn(take); }, keep = button("Keep", answer("keep"));
     keep.className = "main";
-    row.append(keep, button("Delete", answer("discard")));
+    const drop = button("Delete", answer("discard"));
+    drop.classList.add("destroys");
+    row.append(keep, drop);
   } else {
     parts.push(titled(take.song || STATES[take.status] || STATES.waiting), listenTo(take));
     if (take.song) parts.push(make("p", STATES[take.status] || STATES.waiting));
