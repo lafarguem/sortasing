@@ -4,6 +4,7 @@ plugins {
 }
 
 val ndk = "28.2.13676358"
+val onMac = System.getProperty("os.name").startsWith("Mac")  // it's built on Linux too (checks.yml)
 
 android {
     namespace = "io.github.lafarguem.zong"
@@ -26,7 +27,7 @@ android {
     } }
     testOptions { unitTests {
         isReturnDefaultValues = true  // Android's log says nothing
-        all { it.systemProperty("jna.library.path", rootProject.file("../core/target/release").path) }  // the core, built for this Mac
+        all { it.systemProperty("jna.library.path", rootProject.file("../core/target/release").path) }  // the core, built for this computer
     } }
     buildTypes {
         release { signingConfig = signingConfigs.getByName("debug") }  // it's only ever installed from this Mac
@@ -40,6 +41,7 @@ abstract class Core : DefaultTask() {
     @get:Internal abstract val crate: DirectoryProperty
     @get:Input abstract val linker: Property<String>
     @get:Input abstract val cargo: Property<String>
+    @get:Input abstract val built: Property<String>  // what the core is called, built for this computer
     @get:OutputDirectory abstract val libraries: DirectoryProperty
     @get:OutputDirectory abstract val kotlin: DirectoryProperty
     @get:Inject abstract val run: ExecOperations
@@ -54,8 +56,8 @@ abstract class Core : DefaultTask() {
             commandLine(cargo.get(), *asked)
         }
         cargo("build", "--release", "--lib", "--target", "aarch64-linux-android", "--quiet")
-        cargo("build", "--release", "--lib", "--quiet")  // for this Mac, with the names the bindings are read from
-        cargo("run", "--release", "--quiet", "--bin", "uniffi-bindgen", "generate", "--library", "target/release/libzong_core.dylib",
+        cargo("build", "--release", "--lib", "--quiet")  // for this computer, with the names the bindings are read from
+        cargo("run", "--release", "--quiet", "--bin", "uniffi-bindgen", "generate", "--library", "target/release/${built.get()}",
             "--language", "kotlin", "--no-format", "--out-dir", kotlin.get().asFile.path)
         files.sync {
             from(File(folder, "target/aarch64-linux-android/release/libzong_core.so"))
@@ -68,7 +70,8 @@ androidComponents {
     val core = tasks.register<Core>("core") {
         crate = rootProject.layout.projectDirectory.dir("../core")
         sources.from(rootProject.fileTree("../core") { include("src/**", "Cargo.*", "build.rs") })
-        linker = sdkComponents.ndkDirectory.map { "$it/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android33-clang" }
+        linker = sdkComponents.ndkDirectory.map { "$it/toolchains/llvm/prebuilt/${if (onMac) "darwin" else "linux"}-x86_64/bin/aarch64-linux-android33-clang" }
+        built = if (onMac) "libzong_core.dylib" else "libzong_core.so"
         cargo = providers.environmentVariable("CARGO").orElse("${System.getProperty("user.home")}/.cargo/bin/cargo")
     }
     onVariants { variant ->

@@ -45,7 +45,7 @@ jobs:
           uv run --frozen pyright
 
   rust:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
 
@@ -61,7 +61,7 @@ jobs:
           rustup run 1.92.0 cargo fmt --check --manifest-path desktop/src-tauri/Cargo.toml
 
   android:
-    runs-on: macos-latest  # its build makes the core for a Mac too, to read its names from and to run the tests
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
 
