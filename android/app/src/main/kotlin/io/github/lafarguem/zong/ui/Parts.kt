@@ -87,10 +87,14 @@ val CLEAR = 64.dp  // the top of the screen, where a finger may not be felt: wha
     Box(Modifier.weight(1f), Alignment.CenterEnd) { what() }
 }
 
-/** Three steps of red behind it, on the left. */
-fun Modifier.echo(colors: Colors, step: Dp, radius: Dp) = drawBehind {
-    for ((n, color) in listOf(3 to colors.echo3, 2 to colors.echo2, 1 to colors.hot))
-        drawRoundRect(color, Offset(-n * step.toPx(), 0f), size, CornerRadius(radius.toPx()))
+/** The button that records, three steps of red behind it on the left: they're part of it, so they fade with it under the finger. */
+@Composable fun RecordButton(step: Dp, radius: Dp, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val colors = colors
+    Box(modifier.tap(enabled, onClick).semantics { contentDescription = "Record" }.drawBehind {
+        val whole = Size(size.width - 3 * step.toPx(), size.height)
+        for ((n, color) in listOf(colors.echo3, colors.echo2, colors.hot, colors.fg).withIndex())
+            drawRoundRect(color, Offset(n * step.toPx(), 0f), whole, CornerRadius(radius.toPx()))
+    }.padding(start = step * 3), Alignment.Center) { content() }
 }
 
 @Composable fun Loading(modifier: Modifier, color: Color = colors.soft) = Box(modifier.clip(RoundedCornerShape(10.dp)).background(color))

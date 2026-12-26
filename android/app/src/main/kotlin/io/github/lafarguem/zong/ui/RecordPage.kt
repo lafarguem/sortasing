@@ -11,16 +11,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.lafarguem.zong.Zong
@@ -43,8 +39,7 @@ interface May {
 }
 
 @Composable fun RecordPage(app: Zong, may: May, places: Places) = Column(Modifier.fillMaxSize()) {
-    Box(Modifier.weight(1f).fillMaxWidth().padding(start = EDGE + 42.dp, end = EDGE, top = 12.dp).echo(colors, 14.dp, 24.dp)
-        .clip(RoundedCornerShape(24.dp)).background(colors.fg).tap { may.recording { app.recorder.start() } }.semantics { contentDescription = "Record" }, Alignment.Center) {
+    RecordButton(14.dp, 24.dp, Modifier.weight(1f).fillMaxWidth().padding(start = EDGE, end = EDGE, top = 12.dp), onClick = { may.recording { app.recorder.start() } }) {
         Box(Modifier.size(132.dp).border(10.dp, colors.hot, CircleShape).padding(18.dp).background(colors.hot, CircleShape))
     }
     Box(Modifier.padding(horizontal = EDGE, vertical = 8.dp)) { Microphones(app.microphone, Use.Record, Modifier.fillMaxWidth(), up = true) }

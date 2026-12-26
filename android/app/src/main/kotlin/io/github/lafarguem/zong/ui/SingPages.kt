@@ -1,7 +1,6 @@
 package io.github.lafarguem.zong.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -100,8 +97,9 @@ import kotlin.math.roundToInt
             Box(Modifier.height(60.dp).tap { singing.skip(10.0) }, Alignment.Center) { Text("+10 s", Type.strong) }
         } else Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(16.dp)) {
             Slab("Play", Modifier.width(92.dp), colors.soft, free) { may.listening { singing.play() } }
-            Box(Modifier.weight(1f).padding(start = 21.dp).height(60.dp).tap(free) { may.recording(singing::record) }.echo(colors, 7.dp, 12.dp)
-                .clip(RoundedCornerShape(12.dp)).background(colors.fg), Alignment.Center) { Text("Record", Type.name, colors.bg.copy(alpha = if (free) 1f else 0.35f)) }
+            RecordButton(7.dp, 12.dp, Modifier.weight(1f).height(60.dp), free, { may.recording(singing::record) }) {
+                Text("Record", Type.name, colors.bg.copy(alpha = if (free) 1f else 0.35f))
+            }
         }
     }
 }
