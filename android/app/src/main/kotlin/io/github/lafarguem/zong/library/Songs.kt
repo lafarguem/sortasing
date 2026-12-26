@@ -189,7 +189,7 @@ class Songs(private val folder: File, private val heard: File, private val later
     /** The song's takes are to be got again: the Mac couldn't do what was asked. */
     fun renew(title: String) { known.objects().find { it.getString("title") == title }?.put("renew", true) }
 
-    private fun recording(take: Filed) = heard.resolve("${hashed("${take.song}/${take.file}")}.audio")
+    private fun recording(take: Filed) = heard.resolve("${hashed("${take.song}/${take.file}")}.sound")
 
     /** The recording of a take, got from the Mac if it hasn't come yet. Waits. */
     fun audio(take: Filed, mac: Mac?): File {

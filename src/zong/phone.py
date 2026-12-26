@@ -727,7 +727,10 @@ class _Handler(BaseHTTPRequestHandler):
             take = takes[int(number) - 1] if number.isascii() and number.isdigit() and 1 <= int(number[:7]) <= len(takes) else None
         if path != "/library/audio" or take is None:
             return self._json(404, error="that take isn't there")
-        self._reply(200, "audio/mpeg" if take.suffix.lower() == ".mp3" else "audio/mp4", take.read_bytes())
+        try:
+            self._reply(200, *audio.for_phones(take))
+        except audio.AudioError as e:
+            self._json(500, error=f"the take couldn't be read ({e})")
 
     def _sing(self, path: str) -> None:
         """Your pitch as you sing along: /sing/start says how fast the microphone samples and for which song,

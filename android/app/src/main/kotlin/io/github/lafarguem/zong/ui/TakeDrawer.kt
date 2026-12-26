@@ -172,33 +172,33 @@ import java.io.IOException
     LaunchedEffect(busy) { if (busy) listening.pause() }
     LaunchedEffect(listening.wanted) {
         if (!listening.wanted) return@LaunchedEffect
-        try { listening.play(withContext(Dispatchers.IO) { file() }) } catch (_: IOException) { listening.fail() }
+        try { listening.play(withContext(Dispatchers.IO) { file() }) } catch (_: IOException) { listening.fail("Not on this phone yet") }
         while (listening.wanted) { listening.look(); delay(50) }
     }
-    val (dim, fg, line) = Triple(colors.dim, colors.fg, colors.line)
+    val (dim, hot, line) = Triple(colors.dim, colors.hot, colors.line)
     Row(modifier, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(56.dp).tap(!busy) { if (listening.wanted) listening.pause() else listening.wanted = true }.background(if (busy) colors.line else colors.fg, CircleShape)
+        Box(Modifier.size(56.dp).tap(!busy) { if (listening.wanted) listening.pause() else listening.wanted = true }.background(if (busy) colors.line else hot, CircleShape)
             .semantics { contentDescription = if (listening.wanted) "Pause" else "Play" }, Alignment.Center) {
-            Icon(if (listening.wanted) Icons.Pause else Icons.Play, if (busy) colors.dim else colors.bg, 22.dp)
+            Icon(if (listening.wanted) Icons.Pause else Icons.Play, if (busy) colors.dim else colors.ink, 22.dp)
         }
         Canvas(Modifier.weight(1f).height(40.dp)) {
             val loud = shape
             if (loud == null) {
                 drawRoundRect(line, Offset(0f, center.y - 2.dp.toPx()), Size(size.width, 4.dp.toPx()), CornerRadius(4.dp.toPx()))
-                drawRoundRect(fg, Offset(0f, center.y - 2.dp.toPx()), Size(size.width * listening.at, 4.dp.toPx()), CornerRadius(4.dp.toPx()))
+                drawRoundRect(hot, Offset(0f, center.y - 2.dp.toPx()), Size(size.width * listening.at, 4.dp.toPx()), CornerRadius(4.dp.toPx()))
             } else for ((i, level) in loud.withIndex()) {
                 val high = 3.dp.toPx() + (size.height - 3.dp.toPx()) * level
-                drawRoundRect(if (i < listening.at * loud.size) fg else dim, Offset(size.width * i / loud.size, center.y - high / 2), Size(3.dp.toPx(), high), CornerRadius(3.dp.toPx()))
+                drawRoundRect(if (i < listening.at * loud.size) hot else dim, Offset(size.width * i / loud.size, center.y - high / 2), Size(3.dp.toPx(), high), CornerRadius(3.dp.toPx()))
             }
         }
-        if (listening.failed) Text("Not on this phone yet", Type.small, colors.dim)
-        else if (listening.seconds > 0) Text(clock((listening.seconds * (1 - listening.at)).toInt()), Type.small, colors.dim)
+        listening.failed?.let { Text(it, Type.small, colors.dim) }
+        if (listening.failed == null && listening.seconds > 0) Text(clock((listening.seconds * (1 - listening.at)).toInt()), Type.small, colors.dim)
     }
 }
 
 @Stable private class Listening {
     var wanted by mutableStateOf(false)
-    var failed by mutableStateOf(false); private set
+    var failed by mutableStateOf<String?>(null); private set  // why
     var at by mutableFloatStateOf(0f); private set  // from 0 to 1
     var seconds by mutableFloatStateOf(0f); private set
     var file by mutableStateOf<File?>(null); private set
@@ -207,14 +207,18 @@ import java.io.IOException
     fun play(from: File) {
         if (!wanted) return
         file = from
-        val player = player ?: MediaPlayer().apply { setDataSource(from.path); prepare(); setOnCompletionListener { wanted = false; at = 0f; seekTo(0) } }.also { player = it }
+        val player = player ?: MediaPlayer().also { player = it }.apply {
+            setOnCompletionListener { wanted = false; at = 0f; seekTo(0) }
+            setOnErrorListener { _, _, _ -> fail("It can't be played"); true }
+            try { setDataSource(from.path); prepare() } catch (_: IOException) { return fail("It can't be played") }
+        }
         seconds = player.duration / 1000f
-        failed = false
+        failed = null
         player.start()
     }
 
     fun look() { player?.let { if (it.isPlaying) at = it.currentPosition.toFloat() / maxOf(1, it.duration) } }
     fun pause() { wanted = false; player?.takeIf { it.isPlaying }?.pause() }
-    fun fail() { wanted = false; failed = true }
+    fun fail(why: String) { close(); failed = why }
     fun close() { wanted = false; player?.release(); player = null }
 }

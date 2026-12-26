@@ -2,10 +2,12 @@
 
 import re
 import subprocess
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
 import numpy as np
+from mutagen.mp4 import MP4
 
 from zong import zong_core
 
@@ -69,6 +71,18 @@ def to_mp3(src: Path, dst: Path) -> None:
     """The same, of a recording."""
     _run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(src), "-vn", "-map_metadata", "-1", "-codec:a", "libmp3lame", "-q:a", "4",
           "-f", "mp3", str(dst)])
+
+
+def for_phones(take: Path) -> tuple[str, bytes]:
+    """A take as a phone can play it, and what kind of file that is: Android has nothing to read Apple Lossless with."""
+    if take.suffix.lower() == ".mp3":
+        return "audio/mpeg", take.read_bytes()
+    if MP4(take).info.codec != "alac":
+        return "audio/mp4", take.read_bytes()
+    with tempfile.TemporaryDirectory() as folder:
+        copy = Path(folder) / "take.mp3"
+        to_mp3(take, copy)
+        return "audio/mpeg", copy.read_bytes()
 
 
 def to_wav(src: Path, dst: Path) -> None:

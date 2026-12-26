@@ -3,6 +3,7 @@ package io.github.lafarguem.zong.ui
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,12 +40,21 @@ fun Coming.said() = when (stage) {
 }
 
 /** A song's original, on its page: which it is, or how setting it goes. */
-@Composable fun OriginalRow(app: Zong, places: Places, song: Song) {
+@Composable fun OriginalRow(app: Zong, places: Places, song: Song, modifier: Modifier) {
     val coming = app.originals.coming(song.title)
     val going = coming?.stage == Stage.Getting || coming?.stage == Stage.Listening
-    if (coming == null && song.original == null) return Slab("Add the original", Modifier.fillMaxWidth().padding(horizontal = EDGE, vertical = 8.dp), soft = true) { places.original = Adding(song.title) }
-    Row("Original", coming?.said() ?: song.original!!.name, null, urgent = coming?.stage == Stage.Unlike || coming?.stage == Stage.Failed,
-        progress = if (going) app.originals.progress(coming!!) else null) { places.original = Adding(song.title) }
+    if (coming == null && song.original == null) return Slab("Add the original", modifier.fillMaxWidth(), colors.soft) { places.original = Adding(song.title) }
+    val wrong = coming?.stage == Stage.Unlike || coming?.stage == Stage.Failed
+    Column(modifier.fillMaxWidth().tap { places.original = Adding(song.title) }.padding(vertical = 14.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Original", Type.small, colors.dim)
+                Text(coming?.said() ?: song.original!!.name, Type.strong, if (wrong) colors.far else colors.fg, lines = 1)
+            }
+            Icon(Icons.Next, colors.dim, 16.dp)
+        }
+        if (going) Progress(app.originals.progress(coming!!), Modifier.padding(top = 12.dp))
+    }
 }
 
 /** A song's original, in a drawer: to be found for a song (a new one if it has no title), then changed. */
@@ -55,7 +65,7 @@ fun Coming.said() = when (stage) {
     if (open) there = adding.title?.let(app.originals::coming) to adding.title?.let { app.songs[it]?.original }  // it stays as it was while it closes
     val (coming, about) = there
     Drawer(below, open, { places.original = null }, {}) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = EDGE).padding(bottom = 24.dp), Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = EDGE).padding(bottom = 32.dp), Arrangement.spacedBy(24.dp)) {
             if (adding.title != null && coming != null && !replacing) OnItsWay(app, coming, { replacing = true }) { open = false }
             else if (adding.title != null && about != null && !replacing) Set(app, adding.title, about, { replacing = true }) { open = false }
             else Finder(app, adding.title) { title ->
@@ -88,18 +98,25 @@ fun Coming.said() = when (stage) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) app.preparer.readTab(title, it) }
     val idle = said?.busy != true
     Heading(about.name, "Original") { Delete { app.songs.removeOriginal(title); app.preparer.changed(); onClose() } }
+    Rule()
     Column {
-        Text("Tab", Type.strong)
-        Text(said?.what ?: about.tab?.name ?: "None", Type.body, if (said?.busy == false) colors.far else colors.dim, lines = 2)
-        if (about.tab != null && about.tab.tracks.size > 1) Menu(about.tab.tracks, about.tab.track, { it }, Modifier.fillMaxWidth(), enabled = idle) { app.preparer.pickTrack(title, about.tab, it) }
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Link("Songsterr", enabled = idle) { app.preparer.findTab(title) }
-            Link("Guitar Pro file", enabled = idle) { pick.launch(arrayOf("*/*")) }
-            if (about.tab != null) Link("Remove", enabled = idle) { app.preparer.removeTab(title) }
+        Text("Tab", Type.small, colors.dim)
+        Text(about.tab?.name ?: "None", Type.name, modifier = Modifier.padding(top = 2.dp), lines = 2)
+        if (said != null) Text(said.what, Type.small, if (said.busy) colors.dim else colors.far, Modifier.padding(top = 6.dp))
+        if (about.tab != null && about.tab.tracks.size > 1) Choice("Melody track") {
+            Menu(about.tab.tracks, about.tab.track, { it }, enabled = idle, atEnd = true) { app.preparer.pickTrack(title, about.tab, it) }
         }
+        Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
+            Slab("Songsterr", Modifier.weight(1f), colors.line, idle) { app.preparer.findTab(title) }
+            Slab("Guitar Pro file", Modifier.weight(1f), colors.line, idle) { pick.launch(arrayOf("*/*")) }
+        }
+        if (about.tab != null) Link("Remove the tab", Modifier.padding(top = 12.dp), enabled = idle) { app.preparer.removeTab(title) }
     }
-    Link("Replace the original", onClick = onReplace)
+    Rule()
+    Slab("Replace the original", Modifier.fillMaxWidth(), colors.line, onClick = onReplace)
 }
+
+@Composable private fun Rule() = Box(Modifier.fillMaxWidth().height(1.dp).background(colors.line))
 
 /** Finds a recording on YouTube, or picks one on this phone. */
 @Composable private fun Finder(app: Zong, song: String?, onAdded: (String) -> Unit) {
@@ -139,9 +156,9 @@ fun Coming.said() = when (stage) {
         Link("Choose a file", enabled = ready) { pick.launch(arrayOf("audio/*", "video/*")) }
     } else {
         val videos = found
-        if (videos == null) repeat(6) { Column(Modifier.height(48.dp), Arrangement.spacedBy(8.dp)) { Loading(Modifier.fillMaxWidth(0.8f).height(18.dp), colors.line); Loading(Modifier.fillMaxWidth(0.4f).height(14.dp), colors.line) } }
+        if (videos == null) repeat(6) { Column(Modifier.height(44.dp), Arrangement.spacedBy(8.dp)) { Loading(Modifier.fillMaxWidth(0.8f).height(18.dp), colors.line); Loading(Modifier.fillMaxWidth(0.4f).height(14.dp), colors.line) } }
         else if (videos.isEmpty()) Text("Nothing found", Type.body, colors.dim)
-        else for (video in videos) Column(Modifier.fillMaxWidth().height(48.dp).tap { title().let { app.preparer.add(it, singer(), video); app.sorter.soon(); onAdded(it) } }) {
+        else for (video in videos) Column(Modifier.fillMaxWidth().height(44.dp).tap { title().let { app.preparer.add(it, singer(), video); app.sorter.soon(); onAdded(it) } }) {
             Text(video.title, Type.strong, lines = 1)
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { Text(video.channel, Type.small, colors.dim, lines = 1) }

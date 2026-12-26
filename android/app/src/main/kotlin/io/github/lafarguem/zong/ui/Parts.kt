@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -66,10 +65,20 @@ val CLEAR = 64.dp  // the top of the screen, where a finger may not be felt: wha
     }
 }
 
-@Composable fun Slab(text: String, modifier: Modifier = Modifier, soft: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) =
-    Box(modifier.heightIn(min = 60.dp).tap(enabled, onClick).clip(RoundedCornerShape(12.dp)).background(if (soft) colors.soft else colors.fg), Alignment.Center) {
-        Text(text, Type.strong, (if (soft) colors.fg else colors.bg).copy(alpha = if (enabled) 1f else 0.35f))
+/** A button. What makes sound is on `colors.hot`. */
+@Composable fun Slab(text: String, modifier: Modifier = Modifier, back: Color = colors.fg, enabled: Boolean = true, icon: Drawing? = null, onClick: () -> Unit) {
+    val color = (when (back) { colors.fg -> colors.bg; colors.hot -> colors.ink; else -> colors.fg }).copy(alpha = if (enabled) 1f else 0.35f)
+    Row(modifier.heightIn(min = 60.dp).tap(enabled, onClick).clip(RoundedCornerShape(12.dp)).background(back), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+        icon?.let { Icon(it, color, 20.dp) }
+        Text(text, Type.strong, color)
     }
+}
+
+/** A name, and what's set at the end of its line. */
+@Composable fun Choice(name: String, what: @Composable () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+    Text(name, Type.body, colors.dim)
+    Box(Modifier.weight(1f), Alignment.CenterEnd) { what() }
+}
 
 /** Three steps of red behind it, on the left. */
 fun Modifier.echo(colors: Colors, step: Dp, radius: Dp) = drawBehind {
@@ -122,7 +131,7 @@ fun Modifier.echo(colors: Colors, step: Dp, radius: Dp) = drawBehind {
     Menu(microphone.inputs, microphone.input(use), { it.name }, modifier, up, enabled, atEnd) { microphone.choose(use, it) }
 
 @Composable fun Slider(value: Float, name: String, modifier: Modifier = Modifier, onChange: (Float) -> Unit) {
-    val (track, fill) = colors.line to colors.fg
+    val (track, fill) = colors.line to colors.hot
     val change by rememberUpdatedState(onChange)
     Canvas(modifier.height(44.dp).semantics { contentDescription = name }
         .pointerInput(Unit) { detectTapGestures { change((it.x / size.width).coerceIn(0f, 1f)) } }

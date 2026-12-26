@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -38,9 +39,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.lafarguem.zong.Zong
 import io.github.lafarguem.zong.library.Filed
@@ -111,7 +109,7 @@ import kotlinx.coroutines.launch
         } }
         items(app.songs.all.filter { it.title.contains(asked.trim(), ignoreCase = true) }, Song::title) { song ->
             val coming = app.originals.coming(song.title)
-            Row(song.title, coming?.said() ?: when (song.takes.size) { 0 -> "No takes yet"; 1 -> "1 take"; else -> "${song.takes.size} takes" }, song.rating,
+            Row(song.title, coming?.said() ?: takes(song), song.rating,
                 urgent = coming?.stage == Stage.Unlike || coming?.stage == Stage.Failed) { places.song = song.title }
         }
     }
@@ -124,37 +122,41 @@ import kotlinx.coroutines.launch
     val line = colors.line
     Column(Modifier.fillMaxSize()) { LazyColumn(Modifier.weight(1f)) {
         item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = EDGE), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                Text(song.title, Type.page, modifier = Modifier.weight(1f))
-                song.rating?.let { Text(outOfTen(it), Type.figure) }
+            Column(Modifier.padding(horizontal = EDGE).padding(top = 8.dp)) {
+                Text(song.title, Type.page)
+                Text(takes(song), Type.body, colors.dim, Modifier.padding(top = 6.dp))
+                Ratings(song, Modifier.padding(top = 28.dp)) { places.take = Shown.Filed(song.title, it.file) }
+                if (song.canSing) Slab("Sing along", Modifier.fillMaxWidth().padding(top = 32.dp), colors.hot, app.recorder.now == null, Icons.Sing) {
+                    app.singing.open(song.title)
+                    places.singing = true
+                }
+                OriginalRow(app, places, song, Modifier.padding(top = if (song.canSing) 12.dp else 32.dp))
+                if (song.takes.isNotEmpty()) Text("Takes", Type.name, modifier = Modifier.padding(top = 28.dp, bottom = 6.dp))
             }
-            Chart(song.takes, Modifier.fillMaxWidth().padding(horizontal = EDGE).padding(bottom = 16.dp)) { places.take = Shown.Filed(song.title, it.file) }
-            if (song.canSing) Slab("Sing along", Modifier.fillMaxWidth().padding(horizontal = EDGE), enabled = app.recorder.now == null) {
-                app.singing.open(song.title)
-                places.singing = true
-            }
-            OriginalRow(app, places, song)
         }
         items(song.takes.reversed(), Filed::file) { take ->
             Row(Modifier.fillMaxWidth().padding(horizontal = EDGE).drawBehind { drawRect(line, Offset(0f, size.height - 1), Size(size.width, 1f)) }
-                .tap { places.take = Shown.Filed(song.title, take.file) }.height(56.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                val more = colors.dim
-                val at = day(take.recorded)
-                Text(buildAnnotatedString {
-                    append("Take ${take.number}")
-                    withStyle(SpanStyle(more)) { append(" · $at${if (take.sungAlong) " · sung along" else ""}") }
-                }, Type.body, lines = 1, modifier = Modifier.weight(1f))
-                if (take.rated.overall != null) Text(outOfTen(take.rated.overall), Type.strong)
+                .tap { places.take = Shown.Filed(song.title, take.file) }.height(68.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Take ${take.number}", Type.strong)
+                    Text("${day(take.recorded)}${if (take.sungAlong) " · sung along" else ""}", Type.small, colors.dim, lines = 1)
+                }
+                take.rated.overall?.let { Text(outOfTen(it), Type.figures) }
             }
         }
+        item { Box(Modifier.height(24.dp)) }
     } }
 }
 
-/** How the takes rated: a line, and those sung along apart from it. Touched, it says how the take nearest rated: tapping that opens it. */
-@Composable private fun Chart(takes: List<Filed>, modifier: Modifier, onOpen: (Filed) -> Unit) {
-    val rated = remember(takes) { takes.filter { it.rated.overall != null } }
+private fun takes(song: Song) = when (song.takes.size) { 0 -> "No takes yet"; 1 -> "1 take"; else -> "${song.takes.size} takes" }
+
+/** How it rates, beside how its takes did: a line, and those sung along apart from it. Touched, it's how the take nearest rated instead:
+ * tapping that opens it. */
+@Composable private fun Ratings(song: Song, modifier: Modifier, onOpen: (Filed) -> Unit) {
+    val rated = remember(song.takes) { song.takes.filter { it.rated.overall != null } }
     var touched by remember(rated) { mutableStateOf<Filed?>(null) }
-    if (rated.size < 2) return Box(Modifier.height(20.dp))
+    val shown = touched?.rated?.overall ?: song.rating ?: rated.lastOrNull()?.rated?.overall ?: return
+    if (rated.size < 2) return Text(outOfTen(shown), Type.figure, modifier = modifier)
     val lined = rated.filterNot(Filed::sungAlong).ifEmpty { rated }
     val (dim, hot, bg) = Triple(colors.dim, colors.hot, colors.bg)
     val (fg, rule) = colors.fg to colors.line
@@ -162,16 +164,12 @@ import kotlinx.coroutines.launch
         val edge = 8.dp.toPx()
         touched = rated[((x - edge) / (size.width - 2 * edge) * (rated.size - 1)).roundToInt().coerceIn(rated.indices)]
     }
-    Column(modifier) {
-        Box(Modifier.fillMaxWidth().height(44.dp), Alignment.CenterStart) {
-            touched?.let { take ->
-                Row(Modifier.fillMaxSize().tap { onOpen(take) }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    Text(outOfTen(take.rated.overall!!), Type.figures)
-                    Text("Take ${take.number} · ${day(take.recorded)}${if (take.sungAlong) " · sung along" else ""}", Type.small, colors.dim, lines = 1)
-                }
-            }
+    Row(modifier.fillMaxWidth(), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
+        Column(Modifier.widthIn(min = 116.dp).tap(touched != null) { touched?.let(onOpen) }) {
+            Text(outOfTen(shown), Type.figure)
+            Text(touched?.let { "Take ${it.number}" } ?: "Latest", Type.small, colors.dim)
         }
-        Canvas(Modifier.fillMaxWidth().height(96.dp).pointerInput(rated) { detectTapGestures(onPress = { touch(it.x) }) }
+        Canvas(Modifier.weight(1f).height(112.dp).pointerInput(rated) { detectTapGestures(onPress = { touch(it.x) }) }
             .pointerInput(rated) { detectHorizontalDragGestures { event, _ -> event.consume(); touch(event.position.x) } }) {
             val (least, most) = rated.minOf { it.rated.overall!! } to rated.maxOf { it.rated.overall!! }
             val reach = maxOf(1.5, (most - least) / 2)
@@ -186,7 +184,7 @@ import kotlinx.coroutines.launch
                 val at = place(take)
                 val thin = Stroke(2.dp.toPx())
                 if (take == lined.last()) drawCircle(hot, 6.dp.toPx(), at)
-                else if (take in lined) { if (rated.size <= 30) { drawCircle(bg, 4.dp.toPx(), at); drawCircle(dim, 4.dp.toPx(), at, style = thin) } }
+                else if (take in lined) { if (rated.size <= 14) { drawCircle(bg, 4.dp.toPx(), at); drawCircle(dim, 4.dp.toPx(), at, style = thin) } }
                 else {
                     val r = 6.dp.toPx()
                     val diamond = Path().apply { moveTo(at.x, at.y - r); lineTo(at.x + r, at.y); lineTo(at.x, at.y + r); lineTo(at.x - r, at.y); close() }
