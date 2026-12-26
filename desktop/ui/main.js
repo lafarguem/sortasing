@@ -504,9 +504,12 @@ const heard = {
     mics = said;
     const list = picking?.querySelector(".list");
     if (list && !list.hidden) picking.refill(); else showMicrophone();
+    if (pickingTake && !pickingTake.querySelector(".list").hidden) pickingTake.refill(); else showTakeMic();
   },
+  "sung-lost"() { singing.finish(); },
   recording() { front = null; beginTaking(); showRecording(true); if (view !== "record") show("record"); },
   level({ seconds, db }) {
+    if (singingTake) return showLevel(seconds, db);  // it's sung along, and recorded with another microphone
     if (!recording) return;
     showLevel(seconds, db);
     if (db > -1) loudAt = seconds;

@@ -4,14 +4,15 @@
 "use strict";
 
 /** Drawn in `box`. `leave`: what "Another song" does. With `recorder`, you can record yourself while you sing: it's told when
- * it `began()`, how loud it `heard(seconds, db)` you, and that it `ended()`. */
+ * it `began()`, how loud it `heard(seconds, db)` you, and that it `ended()`, or `failed(why)`. `microphone()`: the one to record with, by its name,
+ * if it isn't the one listened to: the Mac then does, and says itself how loud it is. */
 function Singing(box, mac, mic, leave, leaving, recorder) {
   const $ = (id) => document.getElementById(id);
   const { fitPicture, followVoice, melodyNear, drawPicture, voiceAt, scoreText, showTuning, showLine } = Picture;
   const NOTHING = () => ({
     title: null, context: null, stream: null, another: null, session: false, pieces: [], anchors: [], sent: 0, song: null, buffers: {},
     gains: {}, sources: [], playing: false, startedAt: 0, offset: 0, seconds: 0, trace: [], screen: null, frame: 0, shownLine: -2,
-    scoredAt: 0, goal: null, recording: false, answered: 0, loud: { energy: 0, count: 0, all: 0 } });  // a view of the picture (see picture.js)
+    scoredAt: 0, goal: null, recording: false, elsewhere: false, answered: 0, loud: { energy: 0, count: 0, all: 0 } });  // a view of the picture (see picture.js)
   const singing = NOTHING();
   let shift = keptNumber("zong-sync", 0);
   let turn = {};  // whose song it is: another's, once it's left
@@ -29,7 +30,7 @@ function Singing(box, mac, mic, leave, leaving, recorder) {
       <label for="s-band" class="dim">Band</label><input type="range" id="s-band" min="0" max="1" step="0.05">
       <label for="s-voice" class="dim">Singer</label><input type="range" id="s-voice" min="0" max="1" step="0.05">
     </div>
-    <div class="row" id="s-under"><span id="s-mic"></span>
+    <div class="row" id="s-under"><span id="s-mic"></span>${recorder ? `<span id="s-take-mic"></span>` : ""}
       <div id="s-sync" class="dim"><span>Shift your notes</span>
         <button type="button" id="s-earlier">Earlier</button><span id="s-shift"></span><button type="button" id="s-later">Later</button>
       </div></div>
@@ -70,7 +71,7 @@ function Singing(box, mac, mic, leave, leaving, recorder) {
       if (left()) return;
       singing.another = await tap(context, stream, (samples, time) => {
         singing.pieces.push({ samples, time });
-        if (singing.recording) measure(samples);
+        if (singing.recording && !singing.elsewhere) measure(samples);
       });
       if (left()) return;
       Object.assign(singing, { song, buffers: { band, voice }, seconds: Math.min(band.duration, voice.duration) });
@@ -109,11 +110,15 @@ function Singing(box, mac, mic, leave, leaving, recorder) {
 
   /** Sings it from the top, keeping it as a take. */
   async function record() {
-    const { context } = singing;
+    const { context } = singing, microphone = recorder.microphone(), button = $("s-record");
     pause();
-    try { await inTurn("sing/record"); } catch (error) { $("s-wait").textContent = mac.why(error, "Couldn't record"); return; }
+    button.disabled = true;
+    try { await inTurn("sing/record", { microphone }); } catch (error) {
+      if (singing.context === context) recorder.failed(mac.why(error, "Couldn't record"));
+      return;
+    } finally { button.disabled = false; }
     if (singing.context !== context) return;
-    Object.assign(singing, { recording: true, loud: NOTHING().loud });
+    Object.assign(singing, { recording: true, elsewhere: Boolean(microphone), loud: NOTHING().loud });
     box.classList.add("recording");
     recorder.began();
     playFrom(0);
@@ -129,7 +134,7 @@ function Singing(box, mac, mic, leave, leaving, recorder) {
     ended();
     const all = singing.sent + singing.pieces.reduce((n, piece) => n + piece.samples.length, 0) - 0.05 * context.sampleRate;
     for (let waited = 0; singing.context === context && singing.answered < all && waited < 200; waited++) await sleep(10);
-    if (singing.context === context) inTurn("sing/recorded").catch((error) => { $("s-wait").textContent = mac.why(error, "Couldn't keep the take"); });
+    if (singing.context === context) inTurn("sing/recorded").catch((error) => recorder.failed(mac.why(error, "Couldn't keep the take")));
   }
 
   function rewind() {

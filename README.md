@@ -65,7 +65,8 @@ drag Zong into Applications.
   up to date by itself.
 - **Find a song,** above every list of songs, narrows it as you type, whatever the case and accents.
 - **Recording, singing along and tuning each have their own microphone,** picked there and kept for the next time. While
-  the one picked isn't connected, the Mac's usual one stands in for it.
+  the one picked isn't connected, the Mac's usual one stands in for it. Singing along, your pitch can be read from one
+  microphone and the take recorded with another: **Pitch** and **Record**, under the song.
 - **Your phone** pairs with the Mac by the QR code in the Phone tab, once it's turned on: scan it from the Zong app's
   Settings. Without the app, scan it with the camera: it opens the page `zong serve` puts up, to record from the browser
   (see [Recording from your phone](#recording-from-your-phone)). It's then up whenever the app is open.

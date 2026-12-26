@@ -9,6 +9,8 @@ const listening = { sing: Microphone("sing", { usual: () => mics.chosen }), tune
 const singing = Singing($("sing"), mac, listening.sing, leaveSing, "Back to the song", {
   began() { singingTake = true; sung = null; showSung(); beginTaking(); showTaking(); },
   heard: showLevel,
+  failed: (why) => refuse(why),
+  microphone: () => (takeMic() !== listening.sing.name() ? takeMic() : null),
   ended() { singingTake = false; sung = new Set(session.map((take) => take.id)); showTaking(); },
 });
 const replaying = Replaying($("replay"), mac, () => show("library"), "Back to the take");
@@ -27,8 +29,23 @@ async function showListening(use, relisten, ...places) {
     : [[USUAL, () => {}, true], ["Others…", async () => { await mic.allow(); again(); }, false]]);
   for (const place of places) {
     place.hidden = !any;
-    place.replaceChildren(menu(named.find(({ id }) => id === now)?.name || USUAL, options, { label: "Microphone", right: place.id !== "s-mic" }));
+    const chosen = menu(named.find(({ id }) => id === now)?.name || USUAL, options, { label: "Microphone", right: place.id !== "s-mic" });
+    place.replaceChildren(...(place.id === "s-mic" ? [make("span", "Pitch", "dim")] : []), chosen);
   }
+  showTakeMic();
+}
+
+// What's sung along is recorded with the microphone your pitch is read from, unless another is picked here.
+const SAME = "Same microphone";
+const takeMic = () => kept("zong-mic-take") || null;
+let pickingTake = null;
+function showTakeMic() {
+  const chosen = takeMic(), here = !chosen || !mics.microphones.length || mics.microphones.some(({ name }) => name === chosen);
+  const pickOne = (name) => () => { keep("zong-mic-take", name || ""); showTakeMic(); };
+  pickingTake = menu(!chosen ? SAME : here ? chosen : `${chosen} (not connected)`, () => [[SAME, pickOne(null), !chosen],
+    ...mics.microphones.map(({ name, note }) => [name, pickOne(name), name === chosen, note])],
+    { label: "Microphone to record with", opened: () => send("microphones") });
+  $("s-take-mic").replaceChildren(make("span", "Record", "dim"), pickingTake);
 }
 const showListenings = () => {
   showListening("sing", singing.relisten, $("s-mic"));

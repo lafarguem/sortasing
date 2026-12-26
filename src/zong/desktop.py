@@ -31,7 +31,8 @@ It says {"event": …}:
   setup  (why)                     it can't, until what's wrong with the settings is put right
   models  (names, bytes)           it can't, until these are downloaded
   downloading  (done)              how much of them is, from 0 to 1; null if it stopped, and "error" says why
-  recording / level (seconds, db) / recorded
+  recording / level (seconds, db) / recorded   level: also of what's sung along, with another microphone
+  sung-lost                        that one is gone: the take ends there
   takes  (takes)                   those of this session (phone.Session; also "short": keep or discard it?)
   waiting  (count)                 takes recorded before, not filed
   step  (doing)                    what's going on, null when it's done
@@ -67,6 +68,7 @@ import time
 import traceback
 import urllib.request
 from collections import Counter
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import asdict, fields
 from datetime import datetime
@@ -400,19 +402,10 @@ class App:
         started = datetime.now()
         raw = self.songs.raw_path(started)
         recording = raw.with_suffix(".recording")  # not waiting to be filed until it's finished
-        last, peak = 0.0, -120.0
-
-        def heard(seconds: float, db: float) -> None:
-            nonlocal last, peak
-            peak = max(peak, float(db))
-            if seconds - last >= 1 / LEVELS_PER_SECOND:
-                self.say("level", seconds=round(seconds, 2), db=round(peak, 1))
-                last, peak = seconds, -120.0
-
         self.say("recording")
         try:
             recorder.capture(recording, int(device) if device and device.isdigit() else device, 1, self._stop.is_set,
-                             heard)
+                             self._levels())
         except recorder.MicrophoneLost:
             self.say("error", text=f"“{device or 'Your default microphone'}” stopped sending sound, so the recording ended "
                                    "there. What came before is kept.")
@@ -426,6 +419,50 @@ class App:
                 recording.rename(raw)
             self.say("recorded")
         self._sort(raw, started)
+
+    def _levels(self) -> Callable[[float, float], None]:
+        """Says how long a take has been recorded and how loud it is, often enough to be shown."""
+        last, peak = 0.0, -120.0
+
+        def heard(seconds: float, db: float) -> None:
+            nonlocal last, peak
+            peak = max(peak, float(db))
+            if seconds - last >= 1 / LEVELS_PER_SECOND:
+                self.say("level", seconds=round(seconds, 2), db=round(peak, 1))
+                last, peak = seconds, -120.0
+
+        return heard
+
+    def _capture_sung(self, microphone: str, dest: Path, stopped: Callable[[], bool], heard: Callable[[float, float], None]) -> None:
+        """Records what's sung along with another microphone than the one the window listens to (along.Capture)."""
+        import sounddevice as sd
+
+        from zong import recorder
+
+        names = self._list_microphones()
+        if names and microphone not in names:
+            raise _Failed(f"“{microphone}” isn't connected")
+        if not self._listening.acquire(timeout=5):
+            raise _Failed("another take is being recorded")
+        said, any_sound = self._levels(), False
+
+        def told(seconds: float, db: float) -> None:
+            nonlocal any_sound
+            any_sound = True
+            heard(seconds, db)
+            said(seconds, db)
+
+        try:
+            recorder.capture(dest, microphone, 1, stopped, told)
+        except recorder.MicrophoneLost:
+            if not any_sound:
+                raise _Failed(f"“{microphone}” isn't sending any sound") from None
+            self.say("error", text=f"“{microphone}” stopped sending sound, so the recording ended there. What came before is kept.")
+            self.say("sung-lost")
+        except (ValueError, OSError, sd.PortAudioError) as e:
+            raise _Failed(f"can't record from “{microphone}”: {e}") from None
+        finally:
+            self._listening.release()
 
     def _sort(self, raw: Path, started: datetime) -> None:
         """Files a take just recorded, unless it's silent; if it's short, that's asked first."""
@@ -799,7 +836,7 @@ class App:
         self._server = phone.Server(self.songs, secrets.token_urlsafe(16), None, None, 0, lambda *take: None,
                                     sing=along.Session(lambda title: originals.to_sing_along(self.songs, title),
                                                        lambda: originals.sung_along(self.songs),
-                                                       songs=self.songs, recorded=self._sort),
+                                                       songs=self.songs, recorded=self._sort, capture=self._capture_sung),
                                     replay=originals.replayed(self.songs, lambda title, number: None))
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
         self._say_server()

@@ -16,7 +16,7 @@ import pytest
 from conftest import SONGS, add_take, hearing, mishear, recording
 from test_melody import LINES, sing
 
-from zong import config, desktop, filing, isolate, library, models, originals, recorder, rmvpe, shelf, songsterr, youtube
+from zong import along, audio, config, desktop, filing, isolate, library, models, originals, recorder, rmvpe, shelf, songsterr, youtube
 from zong.library import Note
 from zong.listener import Listener
 from zong.rating import Metrics
@@ -811,6 +811,51 @@ def test_a_take_being_sung_is_kept_when_the_app_closes_and_filed_the_next_time(s
     assert zong.library.noted(raw) == Note("Harbor Lights", sung_along=True)
     assert "Filed 1 take" in zong("add").output and zong.library.takes_of("Harbor Lights")[-1].sung_along
     assert not zong.library.waiting() and not list(zong.library.incoming.glob("*.json"))
+
+
+def test_a_take_sung_can_be_recorded_with_another_microphone(singer, zong, monkeypatch):
+    monkeypatch.setattr(singer, "_list_microphones", lambda: ["Built-in", "Interface"])
+    used, capture = [], recorder.capture
+    monkeypatch.setattr(recorder, "capture", lambda dest, device, *rest: (used.append(device), capture(dest, device, *rest)))
+    assert singer.sing.record("Interface")
+    assert singer.window.last("level")  # how loud that one is
+    assert singer.hear(2)[-1]  # your pitch is still read from the other
+    assert singer.sing.finish()
+    singer.window.wait(lambda: singer.window.status() == "filed")
+    take = zong.library.takes_of("Harbor Lights")[-1]
+    assert used == ["Interface"] and take.sung_along and audio.seconds(take.path) > 10  # what it heard, not the 2 s the window sent
+
+
+def test_another_microphone_that_cannot_record_is_said_and_leaves_nothing(singer, zong, monkeypatch):
+    monkeypatch.setattr(singer, "_list_microphones", lambda: ["Built-in", "Interface"])
+    with pytest.raises(along.Unheard, match="“Headset” isn't connected"):
+        singer.sing.record("Headset")
+
+    def silent(dest, *_):
+        shutil.copy(singer.mic, dest)
+        raise recorder.MicrophoneLost
+
+    monkeypatch.setattr(recorder, "capture", silent)
+    with pytest.raises(along.Unheard, match="isn't sending any sound"):
+        singer.sing.record("Interface")
+    assert not singer.sing.recording and [p.name for p in zong.library.incoming.iterdir()] == [".filing.lock"]
+    assert singer.sing.record()  # the one listened to still can
+
+
+def test_another_microphone_lost_while_singing_ends_the_take_and_keeps_it(singer, zong, monkeypatch):
+    monkeypatch.setattr(singer, "_list_microphones", lambda: ["Interface"])
+
+    def unplugged(dest, device, channels, stopped, heard):
+        shutil.copy(singer.mic, dest)
+        heard(0.1, -20.0)
+        raise recorder.MicrophoneLost
+
+    monkeypatch.setattr(recorder, "capture", unplugged)
+    assert singer.sing.record("Interface")
+    singer.window.wait(lambda: singer.window.last("sung-lost"))
+    assert "What came before is kept" in singer.window.last("error")["text"]
+    assert singer.sing.finish()  # as the window then asks
+    singer.window.wait(lambda: singer.window.status() == "filed")
 
 
 def test_nothing_is_recorded_without_a_song(singer):

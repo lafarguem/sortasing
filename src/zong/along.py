@@ -1,7 +1,7 @@
 """Singing along to a song's original, your pitch drawn as you sing (`zong serve`, the page's Sing
 tab): the recording plays in your headphones, its singer's melody scrolls by, and what you sing is drawn over it,
 a fifth of a second behind you. You can play your instrument along. Nothing is kept of it, unless you record yourself
-while you sing: then what the microphone sends is a take of that song, marked as sung along.
+while you sing: then what the microphone sends, or another one hears, is a take of that song, marked as sung along.
 
 - The recording sets the time: the melody was read from it, so what's drawn and what plays go together, and still
   do once you turn the recording down to sing on your own.
@@ -157,23 +157,70 @@ class Recording:
         return self._recording.rename(self._raw)
 
 
+class Unheard(Exception):
+    """Why a microphone can't be recorded with, as it's to be said."""
+
+
+# Records a microphone, by its name, into a file until it's told to stop, telling how long it has and how loud it is
+# (recorder.capture()). Raises an exception that says why if it can't.
+Capture = Callable[[str, Path, Callable[[], bool], Callable[[float, float], None]], None]
+
+
+class Elsewhere:
+    """A Recording made with another microphone than the one your pitch is read from. Raises Unheard if nothing comes of it."""
+
+    def __init__(self, songs: Library, song: str, microphone: str, capture: Capture):
+        self.started = datetime.now()
+        self._songs, self._raw = songs, songs.raw_path(self.started)
+        self._recording = self._raw.with_suffix(".recording")
+        songs.note(self._raw, Note(song, sung_along=True))
+        self._stop, self._heard, self._why = threading.Event(), threading.Event(), ""
+        self._thread = threading.Thread(target=self._run, args=(microphone, capture))
+        self._thread.start()
+        while self._thread.is_alive() and not self._heard.wait(0.02):  # a headset's may take seconds: the song waits for it
+            pass
+        if not self._heard.is_set():
+            self.drop()
+            raise Unheard(self._why or f"“{microphone}” isn't sending any sound")
+
+    def _run(self, microphone: str, capture: Capture) -> None:
+        try:
+            capture(microphone, self._recording, self._stop.is_set, lambda seconds, db: self._heard.set())
+        except Exception as e:
+            self._why = str(e)
+
+    def write(self, samples: np.ndarray) -> None:
+        """What the page's microphone heard: it isn't the one recorded."""
+
+    def finish(self) -> Path:
+        self._stop.set()
+        self._thread.join()
+        return self._recording.rename(self._raw)
+
+    def drop(self) -> None:
+        self._stop.set()
+        self._thread.join()
+        self._recording.unlink(missing_ok=True)
+        self._songs.forget(self._raw)
+
+
 class Session:
     """Singing along from the phone: the songs it can pick, what its page needs of one (song(), audio()), and your
     pitch read from its microphone as it comes (start(), hear()). One at a time, the phone's latest. The pitch
     tracker runs on the CPU here, as filing a take uses the GPU (rmvpe.pitch()): 45 ms a reading on an M4.
 
     With `songs` and `recorded`, what's sung can be recorded too (record()): `recorded(raw, started)` is told of each
-    take, once it's among those waiting to be filed."""
+    take, once it's among those waiting to be filed. With `capture`, it can be with another microphone."""
 
     def __init__(self, prepare: Callable[[str], Song], titles: list[str] | Callable[[], list[str]], device: str | None = "cpu",
                  started: Callable[[str], None] | None = None, songs: Library | None = None,
-                 recorded: Callable[[Path, datetime], None] | None = None):
+                 recorded: Callable[[Path, datetime], None] | None = None, capture: Capture | None = None):
         self._titles = titles
         self._prepare, self._device, self._started = prepare, device, started
         self._live: Live | None = None
         self._title = ""
-        self._songs, self._recorded = songs, recorded
-        self._recording: Recording | None = None
+        self._songs, self._recorded, self._capture = songs, recorded, capture
+        self._recording: Recording | Elsewhere | None = None
         self._lock = threading.Lock()
 
     @property
@@ -216,14 +263,26 @@ class Session:
                 self._recording.write(samples)
             return self._live.feed(samples)
 
-    def record(self) -> bool:
-        """Keeps what's heard from now on, as a take. False if it can't: nothing is being sung along to."""
+    def record(self, microphone: str | None = None) -> bool:
+        """Keeps what's heard from now on, as a take, or what another `microphone` hears, by its name. False if it can't:
+        nothing is being sung along to. Raises Unheard if that microphone can't be recorded with."""
         with self._lock:
-            if self._live is None or self._songs is None:
+            live, title = self._live, self._title
+            if live is None or self._songs is None:
                 return False
-            if self._recording is None:
-                self._recording = Recording(self._songs, self._title, self._live.rate)
-            return True
+            if self._recording is None and not microphone:
+                self._recording = Recording(self._songs, title, live.rate)
+            if self._recording:
+                return True
+        if self._capture is None:
+            raise Unheard("only the Mac app records with another microphone")
+        elsewhere = Elsewhere(self._songs, title, microphone, self._capture)  # your pitch is still read while it opens
+        with self._lock:
+            if self._live is live and self._recording is None:
+                self._recording = elsewhere
+                return True
+        elsewhere.drop()  # the song was left meanwhile
+        return False
 
     @property
     def recording(self) -> bool:

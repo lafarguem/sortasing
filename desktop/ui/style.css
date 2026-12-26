@@ -327,7 +327,10 @@ tr.close .mark { color: var(--ok); }
 .stage .judged { margin-top: 2px; }
 .stage .playing { margin-top: 8px; }
 .stage .sliders { margin-top: 14px; }
-.stage #s-under { margin-top: 8px; }
+.stage #s-under { margin-top: 8px; gap: 8px 28px; justify-content: flex-start; }
+.stage :is(#s-mic, #s-take-mic) { display: inline-flex; align-items: baseline; gap: 10px; min-width: 0; }
+.stage :is(#s-mic, #s-take-mic)[hidden] { display: none; }
+.stage.recording #s-take-mic { visibility: hidden; }
 .stage :is(.line, .next) { font: 700 23px/28px var(--heavy); letter-spacing: -.02em; min-height: 0; margin: 0; }
 .stage .line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .stage .next { font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }

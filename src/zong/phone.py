@@ -759,7 +759,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _sing(self, path: str) -> None:
         """Your pitch as you sing along: /sing/start says how fast the microphone samples and for which song,
         /sing/audio brings its sound and answers with the moments read (along.Live.feed()), /sing/stop ends it.
-        /sing/record keeps that sound as a take, until /sing/recorded (or /sing/stop)."""
+        /sing/record keeps that sound as a take, or what another `microphone` of this Mac hears, until /sing/recorded (or /sing/stop)."""
         sing = self.server.sing
         if sing is None:
             return self._json(404, error="this zong serve has no song to sing along to")
@@ -767,7 +767,15 @@ class _Handler(BaseHTTPRequestHandler):
             sing.stop()
             return self._json(200, ok=True)
         if path in ("/sing/record", "/sing/recorded"):
-            if not (sing.record() if path == "/sing/record" else sing.finish()):
+            from zong.along import Unheard
+
+            asked = self._sent_json()
+            microphone = asked.get("microphone") if isinstance(asked, dict) else None
+            try:
+                done = sing.record(microphone if isinstance(microphone, str) else None) if path == "/sing/record" else sing.finish()
+            except Unheard as e:
+                return self._json(409, error=str(e))
+            if not done:
                 return self._json(409, error="nothing is being " + ("sung along to" if path == "/sing/record" else "recorded"))
             return self._json(200, ok=True)
         if path == "/sing/start":

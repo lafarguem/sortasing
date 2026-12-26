@@ -53,6 +53,8 @@ function Microphone(use, { usual = () => null } = {}) {
       return { any: all.length > 0, named: named.map((input) => ({ id: input.deviceId, name: input.label })), now };
     },
     pick: keepIt,
+    /** What the one listened to now is called. */
+    name: () => track?.label,
     /** Asks for one, only so that the browser names them. */
     async allow() {
       try { release(await navigator.mediaDevices.getUserMedia({ audio: true })); } catch (_) { /* still unnamed */ }
