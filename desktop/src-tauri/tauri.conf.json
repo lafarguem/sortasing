@@ -65,7 +65,8 @@
       "../../src/zong/shared/*": "python/zong/shared/",
       "../../pyproject.toml": "python/pyproject.toml",
       "../../uv.lock": "python/uv.lock",
-      "../programs.txt": "python/programs.txt"
+      "../programs.txt": "python/programs.txt",
+      "licenses.txt": "licenses.txt"
     }
   }
 }

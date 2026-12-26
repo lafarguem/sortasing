@@ -53,12 +53,15 @@ sealed interface Shown {
 /** The original of a song being set or changed, in a drawer: of a new song if it has no `title`. */
 data class Adding(val title: String?)
 
+/** What's opened from Settings: the Mac's code to scan, or the licenses. */
+enum class Within { Code, Licenses }
+
 /** Where you are. */
 @Stable class Places {
     var tab by mutableStateOf(Tab.Record)
     var song by mutableStateOf<String?>(null)  // the one open in the Library
     var singing by mutableStateOf(false)  // …along to it: see SingPage
-    var scanning by mutableStateOf(false)  // the Mac's code, in Settings
+    var within by mutableStateOf<Within?>(null)  // in Settings
     var take by mutableStateOf<Shown?>(null)
     var original by mutableStateOf<Adding?>(null)
 }
@@ -102,7 +105,7 @@ fun <T> quick() = spring<T>(Spring.DampingRatioNoBouncy, 700f)
     fun go(tab: Tab) {
         places.take = null
         places.original = null
-        places.scanning = false
+        places.within = null
         when {
             tab == Tab.Record && full -> scope.launch { open.animateTo(1f, quick()) }
             tab == places.tab && tab == Tab.Library -> if (places.singing) places.singing = false else places.song = null
@@ -120,7 +123,7 @@ fun <T> quick() = spring<T>(Spring.DampingRatioNoBouncy, 700f)
                 Tab.Settings -> SettingsPages(app, may, places)
             }
         }
-        BackHandler(places.tab != Tab.Record && !(places.tab == Tab.Library && places.song != null) && !(places.tab == Tab.Settings && places.scanning)) {
+        BackHandler(places.tab != Tab.Record && !(places.tab == Tab.Library && places.song != null) && !(places.tab == Tab.Settings && places.within != null)) {
             if (recording != null && places.tab == Tab.Library) showRecording() else places.tab = Tab.Record
         }
         places.original?.let { OriginalDrawer(app, places, it, under + ICONS + if (recording != null) STRIP else 0.dp) }

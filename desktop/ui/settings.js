@@ -92,6 +92,7 @@ heard.settings = ({ settings, defaults }) => {
     more.onsubmit = (event) => { event.preventDefault(); if (input.value.trim()) { input.blur(); saveSettings({ genius_token: input.value.trim() }, token); } };
     token.append(more);
   }
+  line("Licenses", "Zong and what it's made with", button("Open", () => invoke("open_licenses").catch((why) => refuse(String(why)))));
   settingsView.replaceChildren(titled("Settings"), ...lines);
 };
 

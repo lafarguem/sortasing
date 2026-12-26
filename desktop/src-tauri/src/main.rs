@@ -8,6 +8,7 @@
 //! whether that was asked, by restart()).
 
 use std::collections::VecDeque;
+use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{ChildStdin, Command, Stdio};
@@ -215,14 +216,25 @@ async fn pick(
         .map_err(|e| e.to_string())
 }
 
-/// Opens the page the latest version is downloaded from, in the browser.
-#[tauri::command]
-fn open_release() -> Result<(), String> {
+fn open(what: impl AsRef<OsStr>) -> Result<(), String> {
     Command::new("open")
-        .arg(RELEASE)
+        .arg(what)
         .spawn()
         .map(|_| ())
         .map_err(|e| e.to_string())
+}
+
+/// Opens the page the latest version is downloaded from, in the browser.
+#[tauri::command]
+fn open_release() -> Result<(), String> {
+    open(RELEASE)
+}
+
+/// Opens the licenses of what the app includes (packaging/licenses.py), to read them.
+#[tauri::command]
+fn open_licenses(app: AppHandle) -> Result<(), String> {
+    let resources = app.path().resource_dir().map_err(|e| e.to_string())?;
+    open(resources.join("licenses.txt"))
 }
 
 fn tell(stdin: &mut ChildStdin, asked: &Value) -> Result<(), String> {
@@ -240,7 +252,8 @@ fn main() {
             install,
             send,
             pick,
-            open_release
+            open_release,
+            open_licenses
         ])
         .build(tauri::generate_context!())
         .expect("Zong couldn't open its window")

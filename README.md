@@ -630,4 +630,13 @@ publish is skipped with a warning.
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+Zong's own code is under the MIT license: see [LICENSE](LICENSE).
+
+- **The Android app as a whole is under the [GPL, version 3](packaging/licenses/GPL-3.0.txt),** as it includes
+  [youtubedl-android](https://github.com/JunkFood02/youtubedl-android), which is.
+- **The model that tells the voice from the instruments** (Demucs' `htdemucs`, downloaded the first time) has no clear
+  license: its author says it's [for scientific purposes only](https://github.com/facebookresearch/demucs/issues/327),
+  as [some of what it learned from](https://github.com/adefossez/demucs#license) could only be used for research. Zong is
+  free, and doesn't include it. Look into that before using Zong for anything commercial.
+- **What each app includes** has its own licenses, which Settings → Licenses shows. `python3 packaging/licenses.py` writes
+  them again: run it when the libraries change.

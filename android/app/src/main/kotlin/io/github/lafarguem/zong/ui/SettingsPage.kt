@@ -5,6 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -26,6 +28,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -44,8 +47,12 @@ import java.io.IOException
 import kotlin.math.roundToInt
 
 @Composable fun SettingsPages(app: Zong, may: May, places: Places) {
-    BackHandler(places.scanning) { places.scanning = false }
-    if (places.scanning) ScanPage(app) { places.scanning = false } else SettingsPage(app, may, places)
+    BackHandler(places.within != null) { places.within = null }
+    when (places.within) {
+        null -> SettingsPage(app, may, places)
+        Within.Code -> ScanPage(app) { places.within = null }
+        Within.Licenses -> LicensesPage()
+    }
 }
 
 private enum class Open { Ratings, Token }
@@ -64,7 +71,7 @@ private enum class Open { Ratings, Token }
         sync.there -> "Connected"
         sync.synced > 0 -> "Synced ${DateUtils.getRelativeTimeSpanString(sync.synced, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)}"
         else -> "Out of reach"
-    }, { if (sync.link == null || sync.refused) Link("Pair") { may.seeing { places.scanning = true } } else Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+    }, { if (sync.link == null || sync.refused) Link("Pair") { may.seeing { places.within = Within.Code } } else Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         Link("Sync", enabled = sync.asked != Sync.Asked.Going, onClick = sync::now)
         Link("Unpair", onClick = sync::unpair)
     } })
@@ -79,6 +86,21 @@ private enum class Open { Ratings, Token }
     }) { if (open == Open.Token) Token(app) { open = null } }
     val bytes by produceState(0L, app.songs.all, app.models.got) { value = withContext(Dispatchers.IO) { app.songs.bytes + app.models.bytes } }
     Setting("Storage", if (bytes >= 1_000_000_000) "%.1f GB".format(bytes / 1e9) else "${bytes / 1_000_000} MB")
+    Setting("Licenses", "Zong and what it's made with", { Link("Read") { places.within = Within.Licenses } })
+}
+
+/** The licenses of what the app includes (packaging/licenses.py). */
+@Composable private fun LicensesPage() {
+    val assets = LocalContext.current.assets
+    val parts by produceState(emptyList<String>()) { value = withContext(Dispatchers.IO) { assets.open("licenses.txt").reader().readText().split(Regex("\\n\\s*\\n")) } }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = EDGE)) {
+        item { Text("Licenses", Type.page, modifier = Modifier.padding(bottom = 16.dp)) }
+        items(parts) { part ->
+            val name = part.trim().removePrefix("== ")
+            if (part.trim().startsWith("== ")) Text(name, Type.strong, modifier = Modifier.padding(top = 28.dp, bottom = 8.dp))
+            else Text(part.trimEnd(), Type.small, colors.dim, Modifier.padding(bottom = 10.dp))
+        }
+    }
 }
 
 @Composable private fun Setting(name: String, value: String, action: @Composable () -> Unit = {}, more: @Composable () -> Unit = {}) {
