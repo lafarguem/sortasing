@@ -305,8 +305,19 @@ function goOn(take) {
   if (next) turnTo(next.id);
 }
 
+let sungTo = null;  // the song sung along to that the take on the page was opened from: going back is to there
+
+/** Shows a take just sung along, from there. */
+function openSung(take) {
+  front = take.id;
+  show("record");
+  $("record-view").scrollTop = 0;
+  sungTo = take.song;
+}
+
 /** Shows one of the new takes on the whole page, or their list again. */
 function turnTo(id) {
+  sungTo = null;
   front = id;
   showFront();
   $("record-view").scrollTop = 0;
@@ -328,7 +339,7 @@ function listenTo(take) {
 /** A take on a page of its own: hearing it, and what became of it, or what there is to say about it. */
 function shownTake(take) {
   const started = new Date(take.started), result = take.result, row = make("div", undefined, "row wrap");
-  const back = button("Back", () => turnTo(null)), parts = [back];
+  const back = button("Back", () => (sungTo && !taking() ? show("sing", { song: sungTo }) : turnTo(null))), parts = [back];
   back.classList.add("back");
   parts.push(make("p", `${take.name ? `${take.name} · ${started.toLocaleDateString()}`
     : dated(take.started)} · ${clock(take.seconds)}`, "dim"));
@@ -589,6 +600,7 @@ const BUSY = "Stop recording first.";
 function show(name, asked = {}) {
   if (taking() && (name === "replay" || asked.song)) return refuse(BUSY);  // it would be heard on the take
   views[view].leave?.();
+  sungTo = null;
   view = name;
   toast();
   const under = name === "replay" || name === "sing" ? "library" : name;  // both are opened from a song

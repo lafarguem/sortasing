@@ -314,6 +314,8 @@ tr.close .mark { color: var(--ok); }
 #s-record:active { --step: 2px; }
 #s-record:disabled { box-shadow: none; }
 #s-take { min-width: 0; margin: 0; }
+#s-take button:has(progress) { position: relative; border-color: transparent; }
+#s-take progress { position: absolute; left: 0; bottom: -2px; width: 100%; height: 3px; margin: 0; }
 #s-wait:empty { display: none; }
 .stage.recording .playing { visibility: hidden; }
 /* To play or record it; once it's begun, to move in it. */

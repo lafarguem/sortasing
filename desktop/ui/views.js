@@ -55,7 +55,7 @@ for (const mic of Object.values(listening)) mic.changed = showListenings;
 navigator.mediaDevices?.addEventListener("devicechange", showListenings);
 
 let sung = null;  // the takes there were before the one just sung, until another song is
-/** What becomes of the take just sung, under the song. */
+/** What becomes of the take just sung, under the song: it opens the take, to hear it and see how its rating goes. */
 function showSung() {
   const take = sung && session.find((one) => one.song === singing.title() && !sung.has(one.id)), place = $("s-take");
   if (!take) return place.replaceChildren();
@@ -63,10 +63,10 @@ function showSung() {
     const answer = (what) => () => send(what, { take: take.id });
     return place.replaceChildren(make("span", `Keep these ${Math.round(take.seconds)} seconds?`), button("Keep", answer("keep")), button("Discard", answer("discard")));
   }
-  if (take.status === "failed") return place.replaceChildren(make("span", take.error, "failed"));
-  if (take.status !== "filed") return place.replaceChildren(make("span", "Rating…"), ...(take.status === "filing" ? [progressOf(take)] : []));
-  const { song, take: number, overall } = take.result, rated = typeof overall === "number" ? ` · ${overall.toFixed(1)}` : "";
-  place.replaceChildren(button(`Take ${number}${rated}`, () => { show("library"); openSong(song); }));
+  const { take: number, overall } = take.result || {}, rated = typeof overall === "number" ? ` · ${overall.toFixed(1)}` : "";
+  const open = button(take.status === "filed" ? `Take ${number}${rated}` : take.status === "failed" ? "The take wasn't filed" : "Rating your take…", () => openSung(take));
+  if (take.status === "filing") open.append(progressOf(take));
+  place.replaceChildren(open);
 }
 
 /** Sings along to a song: the one being recorded stays. */
