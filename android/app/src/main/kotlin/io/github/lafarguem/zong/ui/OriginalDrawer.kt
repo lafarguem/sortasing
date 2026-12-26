@@ -52,7 +52,7 @@ fun Coming.said() = when (stage) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Original", Type.small, colors.dim)
-                Text(coming?.said() ?: song.original!!.name, Type.strong, if (wrong) colors.far else colors.fg, lines = 1)
+                Text(coming?.said() ?: song.original!!.name, Type.strong, if (wrong) colors.far else colors.fg)
             }
             Icon(Icons.Next, colors.dim, 16.dp)
         }

@@ -24,12 +24,47 @@ function openSong(title) {
 }
 
 /** A song as it will be, with what the list says of it. */
+const HEAD = 90, LARGEST = 58, NARROWEST = 300;  // the height a song's name has, how large it gets, and the least width it has
+const ruler = document.createElement("canvas").getContext("2d");
+/** How wide a text is in heavy type, for each pixel of its size. */
+function widthOf(text) {
+  ruler.font = `800 100px ${getComputedStyle(document.documentElement).getPropertyValue("--heavy")}`;
+  return ruler.measureText(text).width / 100 - .045 * text.length;
+}
+
+/** `text` on `count` lines at most, as even as they get. */
+function broken(text, count) {
+  const words = text.split(/\s+/);
+  for (let widest = Math.max(...words.map(widthOf)); ; widest += .1) {
+    const lines = [];
+    for (const word of words) {
+      const longer = lines.length ? `${lines.at(-1)} ${word}` : word;
+      if (lines.length && widthOf(longer) <= widest + .001) lines[lines.length - 1] = longer; else lines.push(word);
+    }
+    if (lines.length <= count) return { lines, wide: Math.max(...lines.map(widthOf)), most: Math.min(LARGEST, HEAD / count / 1.05) };
+  }
+}
+
+/** A song's name, whole, and its rating. The name is on as many lines however wide the page is: its size follows. */
+function headed(title, rating) {
+  const top = make("div", undefined, "titled song"), name = make("h1");
+  const size = ({ wide, most }) => Math.min(most, NARROWEST / wide);
+  const { lines, wide, most } = [1, 2, 3, 4].map((count) => broken(title, count)).reduce((best, one) => (size(one) > 1.25 * size(best) ? one : best));  // one more line only if it's clearly larger
+  name.append(...lines.flatMap((line) => [make("span", line), " "]));
+  name.style.setProperty("--wide", wide.toFixed(2));
+  name.style.setProperty("--most", `${most.toFixed(1)}px`);
+  top.append(name);
+  if (typeof rating === "number") {
+    top.append(make("span", rating.toFixed(1), "figure"));
+    top.style.setProperty("--figure", widthOf(rating.toFixed(1)).toFixed(2));
+  }
+  return top;
+}
+
 function showOpening({ title, takes, rating }) {
-  const back = button("All songs", backToSongs), top = make("div", undefined, "titled");
+  const back = button("All songs", backToSongs);
   back.classList.add("back");
-  top.append(titled(title));
-  if (takes && measure === "overall" && typeof rating === "number") top.append(make("span", rating.toFixed(1), "figure"));
-  library.replaceChildren(back, top, make("p", "", "dim"), ...(takes > 1 ? bones(1, "chart-bone") : []), ...bones(Math.min(takes, 8), "take-bone"));
+  library.replaceChildren(back, headed(title, takes && measure === "overall" ? rating : null), make("p", "", "dim"), ...(takes > 1 ? bones(1, "chart-bone") : []), ...bones(Math.min(takes, 8), "take-bone"));
 }
 
 function backToSongs() {
@@ -141,13 +176,11 @@ const count = (number, thing) => `${number} ${thing}${number === 1 ? "" : "s"}`;
 
 function showSong() {
   if (onOriginal) return showOriginal();
-  const { title, takes, lines: sung, original, unrated } = opened, top = make("div", undefined, "titled");
+  const { title, takes, lines: sung, original, unrated } = opened;
   const back = button("All songs", backToSongs), latest = [...alone(takes)].reverse().find((take) => typeof take[measure] === "number");
   back.classList.add("back");
-  top.append(titled(title));
-  if (latest) top.append(make("span", latest[measure].toFixed(1), "figure"));
   const left = make("p", unrated ? `${count(unrated, "take")} ${unrated === 1 ? "isn't" : "aren't"} rated yet.` : "", "dim doing");
-  const parts = [back, top, left];
+  const parts = [back, headed(title, latest?.[measure]), left];
   if (takes.length) {
     const row = make("div", undefined, "row"), measures = make("div", undefined, "segments");
     measures.setAttribute("role", "group");

@@ -240,9 +240,11 @@ dialog .main { align-self: flex-start; margin-top: 10px; }
 #take-panel > div > .row:last-child { margin-top: 32px; }
 /* As the panel slides, the page follows it: what's in it is sized by its width, on as many lines all along. */
 #library-view { container-type: inline-size; transition: padding var(--slide); }
-#library-view .titled:has(.figure) { --size: clamp(60px, 14.7cqw, 112px); height: 90px; }
-#library-view .titled .figure { font-size: var(--size); }
-#library-view .titled:has(.figure) h1 { font-size: clamp(24px, (100cqw - 28px - 1.35 * var(--size)) / (.52 * var(--letters)), 58px); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.titled.song { --size: clamp(60px, 14.7cqw, 112px); --taken: 0px; height: 90px; }
+.titled.song:has(.figure) { --taken: calc(28px + var(--figure) * var(--size)); }
+.titled.song .figure { font-size: var(--size); }
+.titled.song h1 { font-size: min(var(--most), (100cqw - var(--taken)) / var(--wide) * .97); line-height: 1.05; white-space: nowrap; }
+.titled.song h1 span { display: block; }
 #library-view .row:has(> .segments) { gap: clamp(10px, 2.8cqw, 22px); }
 #library-view .segments { gap: clamp(10px, 2.3cqw, 18px); }
 #library-view .to-original { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
