@@ -240,10 +240,16 @@ dialog .main { align-self: flex-start; margin-top: 10px; }
 #take-panel > div > .row:last-child { margin-top: 32px; }
 /* As the panel slides, the page follows it: what's in it is sized by its width, on as many lines all along. */
 #library-view { container-type: inline-size; transition: padding var(--slide); }
-.titled.song { --size: clamp(60px, 14.7cqw, 112px); --taken: 0px; height: 90px; }
+/* A song's name and rating go from their size beside the panel to their size without it over the whole slide, at the page's own pace: hence
+   --page, how wide it is once it's still, rather than its width along the way. */
+#library-view { --page: min(100vw - 96px, 880px); }
+.beside.open > #library-view { --page: calc(100vw - 380px - 32px - max(48px, (100vw - 1260px) / 2)); }
+.titled.song { --size: clamp(60px, .147 * var(--page), 112px); --taken: 0px; height: 90px; }
 .titled.song:has(.figure) { --taken: calc(28px + var(--figure) * var(--size)); }
+.titled.song > * { transition: font-size var(--slide); }
 .titled.song .figure { font-size: var(--size); }
-.titled.song h1 { font-size: min(var(--most), (100cqw - var(--taken)) / var(--wide) * .97); line-height: 1.05; white-space: nowrap; }
+.titled.song .name { flex: 1; min-width: 0; font-size: min(var(--most), (var(--page) - var(--taken)) / var(--wide) * .97); }  /* around the h1: animating an h1's own size gives it back WebKit's margins meanwhile */
+.titled.song h1 { font-size: 1em; line-height: 1.05; white-space: nowrap; }
 .titled.song h1 span { display: block; }
 #library-view .row:has(> .segments) { gap: clamp(10px, 2.8cqw, 22px); }
 #library-view .segments { gap: clamp(10px, 2.3cqw, 18px); }
@@ -325,6 +331,7 @@ tr.close .mark { color: var(--ok); }
 .code { display: block; width: 100%; border-radius: 12px; background: #fff; }
 
 @media (max-width: 720px) {
+  #library-view { --page: calc(100vw - 62px); }
   .view { padding-left: 38px; padding-right: 24px; }
   #tabs { gap: 14px; padding-right: 14px; }
   #strip { padding-left: 38px; padding-right: 24px; }

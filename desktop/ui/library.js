@@ -47,12 +47,13 @@ function broken(text, count) {
 
 /** A song's name, whole, and its rating. The name is on as many lines however wide the page is: its size follows. */
 function headed(title, rating) {
-  const top = make("div", undefined, "titled song"), name = make("h1");
+  const top = make("div", undefined, "titled song"), name = make("div", undefined, "name"), heading = make("h1");
   const size = ({ wide, most }) => Math.min(most, NARROWEST / wide);
   const { lines, wide, most } = [1, 2, 3, 4].map((count) => broken(title, count)).reduce((best, one) => (size(one) > 1.25 * size(best) ? one : best));  // one more line only if it's clearly larger
-  name.append(...lines.flatMap((line) => [make("span", line), " "]));
+  heading.append(...lines.flatMap((line) => [make("span", line), " "]));
   name.style.setProperty("--wide", wide.toFixed(2));
   name.style.setProperty("--most", `${most.toFixed(1)}px`);
+  name.append(heading);
   top.append(name);
   if (typeof rating === "number") {
     top.append(make("span", rating.toFixed(1), "figure"));
