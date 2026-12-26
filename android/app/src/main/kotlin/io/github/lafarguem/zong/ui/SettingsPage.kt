@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.lafarguem.zong.Zong
 import io.github.lafarguem.zong.library.Sync
@@ -55,12 +56,10 @@ import kotlin.math.roundToInt
     }
 }
 
-private enum class Open { Ratings, Token }
+enum class Adjusting(val title: String) { Ratings("Ratings"), Token("Genius token") }
 
 @Composable private fun SettingsPage(app: Zong, may: May, places: Places) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = EDGE)) {
     val sync = app.sync
-    var open by remember { mutableStateOf<Open?>(null) }
-    fun toggle(which: Open) { open = if (open == which) null else which }
     Text("Settings", Type.page, modifier = Modifier.padding(bottom = 16.dp))
     Setting("Your Mac", when {
         sync.link == null -> "Not paired"
@@ -76,14 +75,13 @@ private enum class Open { Ratings, Token }
         Link("Unpair", onClick = sync::unpair)
     } })
     val weight = app.shared.marks.pitchWeightPercent
-    Setting("Ratings", "Pitch ${figure(weight)}%, timing ${figure(100 - weight)}%",
-        { Link(if (open == Open.Ratings) "Done" else "Adjust") { toggle(Open.Ratings) } }) { if (open == Open.Ratings) Ratings(app) }
+    Setting("Ratings", "Pitch ${figure(weight)}%, timing ${figure(100 - weight)}%", { Link("Adjust") { places.adjusting = Adjusting.Ratings } })
     Setting("Genius token", if (app.shared.token == null) "Not set" else "Saved", {
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            if (app.shared.token != null && open != Open.Token) Link("Remove") { app.shared.change(null as String?); sync.soon() }
-            Link(if (open == Open.Token) "Cancel" else if (app.shared.token == null) "Add" else "Replace") { toggle(Open.Token) }
+            if (app.shared.token != null) Link("Remove") { app.shared.change(null as String?); sync.soon() }
+            Link(if (app.shared.token == null) "Add" else "Replace") { places.adjusting = Adjusting.Token }
         }
-    }) { if (open == Open.Token) Token(app) { open = null } }
+    })
     val bytes by produceState(0L, app.songs.all, app.models.got) { value = withContext(Dispatchers.IO) { app.songs.bytes + app.models.bytes } }
     Setting("Storage", if (bytes >= 1_000_000_000) "%.1f GB".format(bytes / 1e9) else "${bytes / 1_000_000} MB")
     Setting("Licenses", "Zong and what it's made with", { Link("Read") { places.within = Within.Licenses } })
@@ -103,14 +101,25 @@ private enum class Open { Ratings, Token }
     }
 }
 
-@Composable private fun Setting(name: String, value: String, action: @Composable () -> Unit = {}, more: @Composable () -> Unit = {}) {
+@Composable private fun Setting(name: String, value: String, action: @Composable () -> Unit = {}) {
     val line = colors.line
-    Column(Modifier.fillMaxWidth().drawBehind { drawRect(line, Offset(0f, size.height - 1), Size(size.width, 1f)) }.padding(vertical = 14.dp)) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Text(name, Type.strong); Text(value, Type.small, colors.dim) }
-            action()
+    Row(Modifier.fillMaxWidth().drawBehind { drawRect(line, Offset(0f, size.height - 1), Size(size.width, 1f)) }.padding(vertical = 14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text(name, Type.strong); Text(value, Type.small, colors.dim) }
+        action()
+    }
+}
+
+/** One of the settings that take more than a tap, in a drawer. */
+@Composable fun AdjustingDrawer(app: Zong, places: Places, what: Adjusting, below: Dp) {
+    var open by remember(what) { mutableStateOf(true) }
+    Drawer(below, open, { places.adjusting = null }, {}) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = EDGE).padding(bottom = 28.dp), Arrangement.spacedBy(16.dp)) {
+            Text(what.title, Type.title)
+            when (what) {
+                Adjusting.Ratings -> Ratings(app)
+                Adjusting.Token -> Token(app) { open = false }
+            }
         }
-        more()
     }
 }
 
@@ -119,7 +128,7 @@ private enum class Open { Ratings, Token }
     var again by remember { mutableStateOf(0) }  // the defaults were restored: the fields are written again
     fun change(marks: Marks) { if (makeSense(marks)) { app.shared.change(marks); app.sorter.rate(); app.sync.soon() } }
     val marks = app.shared.marks
-    Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
             Text("", modifier = Modifier.weight(1f))
             for (head in listOf("10/10 at", "0/10 at")) Text(head, Type.small.copy(textAlign = TextAlign.End), colors.dim, Modifier.width(76.dp))

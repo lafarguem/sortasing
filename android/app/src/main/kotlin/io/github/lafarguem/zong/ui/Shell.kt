@@ -63,6 +63,7 @@ enum class Within { Code, Licenses }
     var singing by mutableStateOf(false)  // …along to it: see SingPage
     var sound by mutableStateOf(false)  // how singing along to it sounds, in a drawer
     var within by mutableStateOf<Within?>(null)  // in Settings
+    var adjusting by mutableStateOf<Adjusting?>(null)  // …one of them, in a drawer
     var take by mutableStateOf<Shown?>(null)
     var original by mutableStateOf<Adding?>(null)
 }
@@ -108,6 +109,7 @@ fun <T> quick() = spring<T>(Spring.DampingRatioNoBouncy, 700f)
         places.original = null
         places.sound = false
         places.within = null
+        places.adjusting = null
         when {
             tab == Tab.Record && full -> scope.launch { open.animateTo(1f, quick()) }
             tab == places.tab && tab == Tab.Library -> if (places.singing) places.singing = false else places.song = null
@@ -128,9 +130,11 @@ fun <T> quick() = spring<T>(Spring.DampingRatioNoBouncy, 700f)
         BackHandler(places.tab != Tab.Record && !(places.tab == Tab.Library && places.song != null) && !(places.tab == Tab.Settings && places.within != null)) {
             if (recording != null && places.tab == Tab.Library) showRecording() else places.tab = Tab.Record
         }
-        places.original?.let { OriginalDrawer(app, places, it, under + ICONS + if (recording != null) STRIP else 0.dp) }
-        if (places.sound) SoundDrawer(app, places, under + ICONS + if (recording != null) STRIP else 0.dp)
-        places.take?.let { TakeDrawer(app, places, it, under + ICONS + if (recording != null) STRIP else 0.dp) }
+        val below = under + ICONS + if (recording != null) STRIP else 0.dp
+        places.original?.let { OriginalDrawer(app, places, it, below) }
+        if (places.sound) SoundDrawer(app, places, below)
+        places.adjusting?.let { AdjustingDrawer(app, places, it, below) }
+        places.take?.let { TakeDrawer(app, places, it, below) }
         if (recording != null) Red(recording, open, full, under + ICONS, app.microphone, onOpen = ::showRecording, onShrink = ::shrink, onShrinking = { if (places.tab == Tab.Record) places.tab = Tab.Library }, onStop = app.singing::finish)
         Row(Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, ((under + ICONS).toPx() * (open.value * 5).coerceAtMost(1f)).toInt()) }
             .fillMaxWidth().height(under + ICONS).shadeAbove(colors.shade).background(colors.front).mark(places.tab, recording != null).padding(bottom = under), Arrangement.SpaceEvenly) {

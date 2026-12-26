@@ -217,7 +217,7 @@
   .phone main > div:is(#sing-view, #replay-view):has(> :is(#sing, #replay):not([hidden])) { padding-bottom: 0; }
   .phone .words:has(~ .sound.open) { display: none; }  /* the picture stays, to set it by */
   .phone .playing .grow { display: none; }
-  .phone .playing .main { grid-column: 4 / 10; grid-row: 1; min-height: 60px; font-size: 20px; }
+  .phone .playing .main { background: var(--hot) !important; color: #1b0906 !important; grid-column: 4 / 10; grid-row: 1; min-height: 60px; font-size: 20px; }
   .phone .playing .skip { grid-row: 1; min-height: 48px; font-size: 17px; border: 0; }
   .phone .playing .skip.on-left { grid-column: 1 / 4; justify-self: start; }
   .phone .playing .skip.on-right { grid-column: 10 / 13; justify-self: end; }

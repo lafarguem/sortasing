@@ -42,6 +42,7 @@ function Singing(box, mac, mic, leave, leaving, recorder) {
 
   async function start(title) {
     stop();
+    showPlaying();
     const mine = turn = {}, left = () => mine !== turn;
     singing.title = title;
     $("s-song").textContent = title;
@@ -124,11 +125,22 @@ function Singing(box, mac, mic, leave, leaving, recorder) {
     const { context } = singing;
     singing.recording = false;
     pause();
-    singing.offset = 0;
+    rewind();
     ended();
     const all = singing.sent + singing.pieces.reduce((n, piece) => n + piece.samples.length, 0) - 0.05 * context.sampleRate;
     for (let waited = 0; singing.context === context && singing.answered < all && waited < 200; waited++) await sleep(10);
     if (singing.context === context) inTurn("sing/recorded").catch((error) => { $("s-wait").textContent = mac.why(error, "Couldn't keep the take"); });
+  }
+
+  function rewind() {
+    pause();
+    singing.offset = 0;
+    showPlaying();
+  }
+
+  function showPlaying() {
+    $("s-play").textContent = singing.playing ? "Pause" : "Play";
+    box.classList.toggle("begun", singing.playing || singing.offset > 0);
   }
 
   function ended() {
@@ -186,9 +198,9 @@ function Singing(box, mac, mic, leave, leaving, recorder) {
       return source;
     });
     const [playing] = singing.sources;
-    playing.onended = () => { if (singing.sources[0] === playing) finish(); };  // sung to the end
+    playing.onended = () => { if (singing.sources[0] === playing) { if (singing.recording) finish(); else rewind(); } };  // sung to the end
     Object.assign(singing, { playing: true, startedAt: when, offset });
-    $("s-play").textContent = "Pause";
+    showPlaying();
   }
 
   function pause() {
@@ -196,7 +208,7 @@ function Singing(box, mac, mic, leave, leaving, recorder) {
     const at = position();
     for (const source of singing.sources) { try { source.stop(); } catch (_) { /* not started */ } }
     Object.assign(singing, { playing: false, offset: at, sources: [] });
-    $("s-play").textContent = "Play";
+    showPlaying();
   }
 
   // A pitch read by the Mac, `seconds` after the first sample sent: drawn at the time in the song it was sung at, at

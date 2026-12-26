@@ -8,7 +8,6 @@ import android.media.AudioFormat
 import android.media.AudioTimestamp
 import android.media.AudioTrack
 import android.os.Process
-import java.io.File
 import kotlin.concurrent.thread
 
 /** Plays recordings together, each as loud as `volumes` says, and tells what your ears hear at any time. */

@@ -147,6 +147,29 @@ function menu(text, options, { label, right, opened } = {}) {
   return box;
 }
 
+/** Something to fill in, over the rest, until it's closed: with Esc, its cross, or a click beside it. */
+function openDialog(name, ...parts) {
+  const box = make("dialog"), top = make("header", undefined, "row"), close = closeButton(() => box.close());
+  top.append(make("h2", name), close);
+  box.setAttribute("aria-label", name);
+  box.append(top, ...parts);
+  box.onclose = () => box.remove();
+  box.onpointerdown = ({ target, clientX: x, clientY: y }) => {
+    const { left, right, top: over, bottom } = box.getBoundingClientRect();
+    if (target === box && (x < left || x > right || y < over || y > bottom)) box.close();
+  };
+  document.body.append(box);
+  box.showModal();
+  return box;
+}
+
+function closeButton(pressed) {
+  const close = button("", pressed);
+  close.className = "dismiss";
+  close.setAttribute("aria-label", "Close");
+  return close;
+}
+
 function showRecording(on) {
   recording = on;
   $("record").textContent = on ? "Stop" : "Record";

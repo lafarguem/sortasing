@@ -65,24 +65,29 @@ function showSongs() {
   order.title = "Change the order";
   head.classList.add("row");
   head.append(find, order, menu("Add…", () => [
-    ["Song from YouTube", () => { adding.hidden = false; title.focus(); }],
+    ["Song from YouTube…", addSong],
     ["Recordings…", async () => add(await pick("Choose recordings", kinds, true))],
     ["Folder of recordings…", async () => add(await pick("Choose a folder of recordings"))],
     ...(songs?.length ? [["Originals for several songs", startBatch]] : [])], { right: true }));
-  const adding = make("form", undefined, "adding");
-  adding.hidden = true;
-  const title = make("input"), artist = make("input");
-  title.placeholder = "Song";
-  artist.placeholder = "Original artist (optional)";
-  for (const input of [title, artist]) input.setAttribute("aria-label", input.placeholder);
-  adding.append(title, artist, make("button", "Add", "main"), button("Cancel", () => { adding.hidden = true; }));
-  adding.onsubmit = (event) => {
-    event.preventDefault();
-    if (title.value.trim()) send("add-song", { title: title.value.trim(), artist: artist.value.trim() || null });
-  };
   listed = make("div", undefined, "songs");
   fillSongs();
-  library.replaceChildren(head, adding, listed);
+  library.replaceChildren(head, listed);
+}
+
+function addSong() {
+  const form = make("form"), title = make("input"), artist = make("input");
+  title.placeholder = "Song";
+  title.autofocus = true;
+  artist.placeholder = "Original artist (optional)";
+  for (const input of [title, artist]) input.setAttribute("aria-label", input.placeholder);
+  form.append(title, artist, make("button", "Add", "main"));
+  const dialog = openDialog("Add a song", form);
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    if (!title.value.trim()) return;
+    send("add-song", { title: title.value.trim(), artist: artist.value.trim() || null });
+    dialog.close();
+  };
 }
 
 function fillSongs() {
@@ -108,8 +113,10 @@ heard["added-song"] = ({ title, new: added, why }) => {
 };
 
 function toSing(title) {
-  const made = button("Sing along", () => show("sing", { song: title }));
-  made.className = "main";
+  const made = button("Sing along", () => show("sing", { song: title })), icon = drawn("svg", { viewBox: "0 0 24 24", "aria-hidden": true });
+  icon.append(drawn("path", { d: "M12 2.4a3.4 3.4 0 0 1 3.4 3.4v4.8a3.4 3.4 0 0 1 -6.8 0v-4.8a3.4 3.4 0 0 1 3.4 -3.4zM4.8 11a7.2 7.2 0 0 0 14.4 0M12 18.2v3.4" }));
+  made.prepend(icon);
+  made.className = "main plays";
   return made;
 }
 

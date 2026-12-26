@@ -38,11 +38,9 @@ function showTake() {
 }
 
 function takeShown(title, take, replayed) {
-  const top = make("header", undefined, "row"), name = make("div", undefined, "grow"), close = button("", closeTake);
-  close.className = "close-panel";
-  close.setAttribute("aria-label", "Close");
+  const top = make("header", undefined, "row"), name = make("div", undefined, "grow");
   name.append(make("h2", `Take ${take.number}`), make("p", take.sung_along ? `${take.recorded} · sung along` : take.recorded, "dim"));
-  top.append(name, close);
+  top.append(name, closeButton(closeTake));
 
   const listen = make("div", undefined, "listen");
   listen.append(playButton(() => playTake(take.file)));
@@ -96,7 +94,7 @@ function playTake(file) {
 }
 
 document.addEventListener("keydown", (event) => {
-  if (panel.inert || view !== "library" || event.defaultPrevented || event.target.closest("input, .menu")) return;
+  if (panel.inert || view !== "library" || event.defaultPrevented || event.target.closest("input, .menu, dialog")) return;
   const step = { ArrowUp: 1, ArrowDown: -1 }[event.key], { takes } = opened;  // the latest is at the top
   if (step) {
     openTake((takes[takes.findIndex((take) => take.file === held) + step] || { file: held }).file);

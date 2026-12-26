@@ -1,6 +1,6 @@
 /* The same look as the phone's page (src/zong/phone.html), which shares Sing, Replay and Tune (src/zong/shared): heavy type, no boxes, and the logo's echo behind whatever's
    picked or pointed at. Its red is for that, and for marks; how in tune you are is green, yellow or red. */
-:root { --bg: #f7f4ee; --fg: #1b1916; --dim: #6d675d; --soft: #ece7dd; --line: #ddd7ca; --hot: #ff4b33; --echo2: #fb9a8b;
+:root { --bg: #f7f4ee; --fg: #1b1916; --dim: #6d675d; --soft: #ece7dd; --line: #ddd7ca; --hot: #ff4b33; --ink: #1b0906; --echo2: #fb9a8b;
         --echo3: #f6c9c1; --ok: #23804a; --near: #8f7000; --far: #c8301b; --heavy: "Helvetica Neue", Helvetica, sans-serif;
         color-scheme: light dark; }
 @media (prefers-color-scheme: dark) {
@@ -30,6 +30,10 @@ button:disabled { opacity: .45; }
 .main, .slab { background: var(--fg); color: var(--bg); border: 0; border-radius: 8px; padding: 9px 20px; font-weight: 700;
                transition: box-shadow .15s ease-out; }
 .main:hover:not(:disabled) { box-shadow: -5px 0 var(--hot), -10px 0 var(--echo2), -15px 0 var(--echo3); }
+/* What makes sound is on red. */
+.plays, .begun #s-play, #r-play { background: var(--hot); color: var(--ink); }
+:is(.plays, .begun #s-play, #r-play):hover:not(:disabled) { box-shadow: -5px 0 var(--echo2), -10px 0 var(--echo3); }
+.plays svg { width: 17px; height: 17px; margin-right: 8px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 2.7; stroke-linecap: round; }
 .slab { --step: 14px; width: min(470px, 100%); height: 148px; margin-left: 42px; border-radius: 14px; font-weight: 800;
         font-size: 58px; line-height: 1; letter-spacing: -.045em; text-align: center; transition: box-shadow .15s ease-out;
         box-shadow: calc(-1 * var(--step)) 0 var(--hot), calc(-2 * var(--step)) 0 var(--echo2), calc(-3 * var(--step)) 0 var(--echo3); }
@@ -69,15 +73,15 @@ input[type=checkbox] { -webkit-appearance: none; appearance: none; flex: none; d
                        border: 2px solid var(--dim); border-radius: 6px; vertical-align: -5px; }
 input[type=checkbox]:hover { border-color: var(--fg); }
 input[type=checkbox]:checked { border-color: var(--hot); background: var(--hot); }
-input[type=checkbox]:checked::before { content: ""; width: 10px; height: 5px; margin-top: -3px; border: solid #1b0906; border-width: 0 0 2.5px 2.5px; rotate: -45deg; }
+input[type=checkbox]:checked::before { content: ""; width: 10px; height: 5px; margin-top: -3px; border: solid var(--ink); border-width: 0 0 2.5px 2.5px; rotate: -45deg; }
 input[type=checkbox]:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 input[type=search] { -webkit-appearance: none; appearance: none; }
 input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; height: 22px; margin: 0; padding: 0; border: 0;
                     --to: calc(7px + var(--at, 0) * (100% - 14px)); }
 input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
-  background: linear-gradient(to right, var(--fg) var(--to), var(--line) var(--to)); }
+  background: linear-gradient(to right, var(--hot) var(--to), var(--line) var(--to)); }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border: 0;
-                                          border-radius: 50%; background: var(--fg); }
+                                          border-radius: 50%; background: var(--hot); }
 progress { -webkit-appearance: none; appearance: none; display: block; width: min(320px, 100%); height: 4px; border: 0; margin: 14px 0;
            border-radius: 2px; overflow: hidden; background: var(--line); }
 progress::-webkit-progress-bar { background: var(--line); }
@@ -127,7 +131,7 @@ progress:not([value])::-webkit-progress-bar { background: none; }
 .takes { margin-top: 10px; }
 
 /* A take being recorded, in the views but Record */
-#strip { --ink: #1b0906; flex: none; display: flex; align-items: center; gap: 24px; height: 72px; padding: 0 max(48px, calc(50vw - 440px)); background: var(--hot);
+#strip { flex: none; display: flex; align-items: center; gap: 24px; height: 72px; padding: 0 max(48px, calc(50vw - 440px)); background: var(--hot);
          color: var(--ink); animation: rise .18s ease-out; }
 #strip button { border: 0; color: var(--ink); }
 #strip-open { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 24px; }
@@ -136,7 +140,7 @@ progress:not([value])::-webkit-progress-bar { background: none; }
 #strip #strip-stop { padding: 11px 30px; border-radius: 8px; background: var(--ink); color: #ffe9e4; font: 800 20px/1.1 var(--heavy); letter-spacing: -.025em; }
 #strip :focus-visible { outline-color: var(--ink); }
 @keyframes rise { from { transform: translateY(100%); } }
-#toast.wrong { background: var(--hot); color: #1b0906; box-shadow: -5px 0 var(--echo2), -10px 0 var(--echo3); }
+#toast.wrong { background: var(--hot); color: var(--ink); box-shadow: -5px 0 var(--echo2), -10px 0 var(--echo3); }
 body:has(#strip:not([hidden])) #toast { bottom: 96px; }
 
 /* Record */
@@ -167,14 +171,14 @@ body:has(#strip:not([hidden])) #toast { bottom: 96px; }
 .listen + p { margin-top: 24px; }
 .listen .bar { flex: 1; margin: 0; }
 .listen .bar input { flex: 1; min-width: 0; }
-.listen .play { flex: none; width: 52px; height: 52px; margin: 0; border-radius: 50%; background: var(--fg); color: var(--bg); }
+.listen .play { flex: none; width: 52px; height: 52px; margin: 0; border-radius: 50%; background: var(--hot); color: var(--ink); }
 .listen .play::before { width: 16px; height: 18px; }
 #takes .asking .dim { color: var(--hot); }
 #front .choices .row { margin-top: 22px; }
 .said { font-weight: 600; }
 .choices { margin-top: 26px; }
-.choices form, .adding, .referring form { display: flex; gap: 18px; align-items: center; margin: 20px 0 0; }
-.choices form input, .adding input, .referring form input { flex: 1; }
+.choices form, .referring form { display: flex; gap: 18px; align-items: center; margin: 20px 0 0; }
+.choices form input, .referring form input { flex: 1; }
 #takes h2 { margin: 52px 0 10px; font-weight: 800; font-size: 40px; line-height: 1; letter-spacing: -.04em; }
 .heard-lines { list-style: none; padding: 0; margin: 0; }
 .heard-lines li { margin: 4px 0; }
@@ -184,7 +188,6 @@ body:has(#strip:not([hidden])) #toast { bottom: 96px; }
 /* Library */
 .head { margin-bottom: 22px; }
 .head input { flex: 1; border-color: transparent; }
-.adding { margin: 0 0 26px; }
 .segments { display: flex; flex: 1; gap: 18px; }
 .segments button { border: 0; color: var(--dim); }
 .segments button[aria-pressed=true] { color: var(--fg); box-shadow: 0 2px 0 var(--hot); }
@@ -204,6 +207,17 @@ body:has(#strip:not([hidden])) #toast { bottom: 96px; }
 .play { width: 26px; height: 26px; margin: -4px 0 -4px -4px; border: 0; padding: 0; display: grid; place-items: center; color: inherit; }
 .play::before { content: ""; width: 12px; height: 14px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .playing .play::before { clip-path: polygon(0 0, 35% 0, 35% 100%, 65% 100%, 65% 0, 100% 0, 100% 100%, 0 100%); }
+/* Something to fill in, over the rest */
+dialog { width: min(500px, calc(100vw - 48px)); max-height: calc(100vh - 96px); overflow-y: auto; border: 0; border-radius: 18px; padding: 28px 30px 30px; background: var(--soft);
+         color: var(--fg); animation: dialog .16s ease-out; }
+dialog::backdrop { background: rgb(0 0 0 / .5); animation: coming .16s ease-out; }
+@keyframes dialog { from { transform: translateY(10px) scale(.98); opacity: 0; } }
+dialog header { margin-bottom: 20px; }
+dialog h2 { flex: 1; margin: 0; font-weight: 800; font-size: 30px; line-height: 1.05; letter-spacing: -.035em; }
+dialog form:not(.points) { display: flex; flex-direction: column; gap: 14px; }
+dialog p, dialog .answer { margin: 14px 0 0; }
+dialog .main { align-self: flex-start; margin-top: 10px; }
+
 /* A take, beside its song */
 .beside { flex: 1; min-height: 0; display: flex; }
 .beside:has(> #library-view[hidden]) { display: none; }
@@ -213,15 +227,14 @@ body:has(#strip:not([hidden])) #toast { bottom: 96px; }
 #take-panel header { align-items: flex-start; }
 #take-panel header h2 { margin: 0; font-weight: 800; font-size: 34px; line-height: 1; letter-spacing: -.035em; }
 #take-panel header p { margin: 8px 0 0; }
-.close-panel { flex: none; width: 32px; height: 32px; margin: 0 -8px 0 0; padding: 0; border: 0; color: var(--dim);
+.dismiss { flex: none; width: 32px; height: 32px; margin: 0 -8px 0 0; padding: 0; border: 0; color: var(--dim);
                background: linear-gradient(currentColor, currentColor) center / 16px 2px no-repeat, linear-gradient(currentColor, currentColor) center / 2px 16px no-repeat; rotate: 45deg; }
-.close-panel:hover { color: var(--fg); }
+.dismiss:hover { color: var(--fg); }
 .scores { display: flex; align-items: flex-end; gap: 28px; margin-top: 30px; }
 .scores > div { display: flex; flex-direction: column; gap: 2px; }
 .scores strong { font: 800 28px/1 var(--heavy); letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
 .scores .overall strong { font-size: 68px; line-height: .8; letter-spacing: -.055em; }
 #take-panel .listen { gap: 16px; margin-top: 30px; }
-#take-panel .play { background: var(--hot); color: #1b0906; }
 #take-panel h2 { margin-top: 28px; }
 #take-panel > div > .row:last-child { margin-top: 32px; }
 #library-view { transition: padding .24s ease; }
@@ -244,8 +257,11 @@ tr.close .mark { color: var(--ok); }
 .opt > .value { min-width: 0; overflow-wrap: anywhere; }
 .opt > .row:not(.more) { justify-content: flex-end; }
 .opt > .more { grid-column: 2 / -1; }
-.opt > .more input:not([type=checkbox]) { width: 100%; }
-.points { display: grid; grid-template-columns: 1fr 70px 70px auto; gap: 4px 18px; align-items: center; margin-bottom: 16px; }
+.points { display: grid; grid-template-columns: 1fr 76px 76px; gap: 10px 18px; text-align: right; align-items: center; margin-bottom: 22px; }
+.points input { width: 100%; text-align: right; -webkit-appearance: textfield; appearance: textfield; }
+.points input::-webkit-inner-spin-button { display: none; }
+.points > :nth-child(3n + 1) { text-align: left; }
+.points small { display: block; font-size: 13px; }
 #settings-view h1, #library-view h1 + .opt { margin-bottom: 18px; }
 .referring { margin-top: 18px; }
 .referring > * + * { margin-top: 18px; }
@@ -265,6 +281,7 @@ tr.close .mark { color: var(--ok); }
 /* Sing, Replay and Tune: what's particular to the window */
 #tune-view header { justify-content: space-between; }
 .stage .playing .main { min-width: 104px; padding: 10px 22px; text-align: center; }
+#s-play { background: var(--soft); color: var(--fg); }
 #s-record { box-shadow: -5px 0 var(--hot), -10px 0 var(--echo2), -15px 0 var(--echo3); margin-left: 15px; }
 #s-record:disabled { box-shadow: none; }
 #s-take { min-height: 32px; margin-top: 18px; }
@@ -295,7 +312,7 @@ tr.close .mark { color: var(--ok); }
   .beside.open > #take-panel { width: 100%; transition: none; }
   #take-panel > div { width: 100%; padding-left: 38px; padding-right: 24px; }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } #strip { animation: none; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } #strip, dialog, dialog::backdrop { animation: none; } }
 
 /* The opening (opening.js) */
 #opening { position: fixed; inset: 0; z-index: 10; width: 100vw; height: 100vh; background: var(--bg); }
