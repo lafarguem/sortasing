@@ -26,7 +26,9 @@ jobs:
           npx --yes @tauri-apps/cli@2 build --config "{\"version\": \"$version\"}"
 
       - name: Check its Rust code  # here, as it only compiles once what the app includes is there
-        run: cargo clippy --release --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings
+        run: |
+          rustup toolchain install 1.92.0 --profile minimal --component clippy
+          rustup run 1.92.0 cargo clippy --release --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings
 
       - uses: actions/upload-artifact@v7
         with:

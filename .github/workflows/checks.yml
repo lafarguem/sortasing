@@ -55,9 +55,10 @@ jobs:
       - name: Lint, and check the format
         if: success() || failure()
         run: |
-          cargo clippy --release --all-targets --manifest-path core/Cargo.toml -- -D warnings
-          cargo fmt --check --manifest-path core/Cargo.toml
-          cargo fmt --check --manifest-path desktop/src-tauri/Cargo.toml
+          rustup toolchain install 1.92.0 --profile minimal --component clippy,rustfmt  # each version of Clippy finds more
+          rustup run 1.92.0 cargo clippy --release --all-targets --manifest-path core/Cargo.toml -- -D warnings
+          rustup run 1.92.0 cargo fmt --check --manifest-path core/Cargo.toml
+          rustup run 1.92.0 cargo fmt --check --manifest-path desktop/src-tauri/Cargo.toml
 
   android:
     runs-on: macos-latest  # its build makes the core for a Mac too, to read its names from and to run the tests
@@ -82,4 +83,7 @@ jobs:
 
       - name: Test, lint and build the app
         working-directory: android
-        run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+        run: |
+          export CARGO="$(rustup which cargo)"
+          export PATH="$(dirname "$CARGO"):$PATH"  # its own rustc
+          gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
